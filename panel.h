@@ -1,0 +1,275 @@
+#pragma once
+#include "controls.h"
+#include "icons.h"
+#include "letters.h"
+#include <stdio.h>
+
+// One pixel canvas for the Windows panel and the animation. Transparent
+// corners match the native window region. No external fonts or assets.
+typedef uint32_t PanelImage[PANEL_H][PANEL_W];
+static PanelImage panelImage;
+enum {
+  INK = 0x39243f,
+  OUTLINE = 0x58354b,
+  PAPER = 0xfff4da,
+  HILITE = 0xfffbea
+};
+
+static void uiBox(int x, int y, int width, int height, int color) {
+  int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
+  int x1 = x + width > PANEL_W ? PANEL_W : x + width;
+  int y1 = y + height > PANEL_H ? PANEL_H : y + height;
+  for (int j = y0; j < y1; j++)
+    for (int i = x0; i < x1; i++)
+      panelImage[j][i] = 0xff000000u | color;
+}
+static void uiRound(int x, int y, int width, int height, int radius,
+                    int color) {
+  uiBox(x, y + radius, width, height - 2 * radius, color);
+  for (int j = 0; j < radius; j++) {
+    int cut = radius - j;
+    uiBox(x + cut, y + j, width - 2 * cut, 1, color);
+    uiBox(x + cut, y + height - 1 - j, width - 2 * cut, 1, color);
+  }
+}
+static void uiStar(int x, int y, int radius, int color) {
+  uiBox(x - radius, y, 2 * radius + 1, 1, color);
+  uiBox(x, y - radius, 1, radius * 2 + 1, color);
+}
+static void uiSprite(int x, int y, int u, int v, int width, int height,
+                     int scale) {
+  for (int j = 0; j < height; j++)
+    for (int i = 0; i < width; i++) {
+      uint32_t pixel = pixels[v + j][u + i];
+      if (pixel)
+        uiBox(x + i * scale, y + j * scale, scale, scale, pixel & 0xffffff);
+    }
+}
+static void uiIcon(int x, int y, Symbol s) {
+  makeSymbol(s);
+  uiSprite(x, y, 0, 0, 18, 18, 1);
+}
+static int letterWidth(int ch) {
+  switch (ch) {
+  case 'i':
+  case '!':
+    return 1;
+  case ',':
+  case 'l':
+    return 2;
+  case 'j':
+  case ' ':
+    return 3;
+  case 't':
+  case 'k':
+    return 4;
+  default:
+    return 5;
+  }
+}
+static int textSpan(const char *text, int scale, int bold) {
+  int width = 0;
+  while (*text)
+    width += (letterWidth(*text++) + 1) * scale + bold;
+  return width ? width - scale : 0;
+}
+static void uiText(int x, int y, const char *text, int scale, int bold,
+                   int color) {
+  for (; *text; text++) {
+    int ch = (unsigned char)*text;
+    const uint8_t *glyph = deskFont[ch];
+    for (int j = 0; j < 9; j++)
+      for (int i = 0; i < 5; i++)
+        if (glyph[j] & (16 >> i))
+          uiBox(x + i * scale, y + j * scale, scale + bold, scale, color);
+    x += (letterWidth(ch) + 1) * scale + bold;
+  }
+}
+
+static void titleBar(const PanelState *ui) {
+  uiRound(2, 2, PANEL_W - 4, 26, 4, 0xffdda1);
+  uiRound(3, 4, PANEL_W - 6, 22, 3, 0xffac7e);
+  uiBox(2, 23, PANEL_W - 4, 2, 0xe87863);
+  uiBox(2, 25, PANEL_W - 4, 2, INK);
+  uiIcon(7, 4, ICON_PAW);
+  uiText(29, 9, "DESKIES", 1, 1, INK);
+  for (int i = 0; i < 3; i++) {
+    uiBox(85, 8 + i * 4, 57, 1, 0xe9876d);
+    uiBox(85, 9 + i * 4, 57, 1, 0xffcf92);
+  }
+  for (Control k = UI_MINIMIZE; k <= UI_CLOSE; k++) {
+    ButtonRect b = buttons[k];
+    int x = b.x, y = b.y, d = ui->pressed == k ? 1 : 0;
+    uiRound(x, y + d, 18, 17 - d, 2, INK);
+    uiRound(x + 1, y + d + 1, 16, 15 - d, 1,
+            k == UI_CLOSE ? 0xc85a68 : 0xcf8864);
+    uiRound(x + 1, y + d + 1, 16, 13, 1,
+            ui->hot == k    ? HILITE
+            : k == UI_CLOSE ? 0xff8a88
+                            : 0xffe0ae);
+    uiBox(x + 2, y + d + 1, 14, 1, k == UI_CLOSE ? 0xffc6a7 : HILITE);
+    if (k == UI_MINIMIZE)
+      uiBox(x + 5, y + 9 + d, 8, 2, INK);
+    else
+      for (int i = 0; i < 7; i++) {
+        uiBox(x + 5 + i, y + 4 + i + d, 2, 1, INK);
+        uiBox(x + 11 - i, y + 4 + i + d, 2, 1, INK);
+      }
+  }
+}
+
+static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
+  const int sky[] = {0x453e77, 0x504681, 0x5b4c8e, 0x68549e,
+                     0x795fa7, 0x926bb1, 0xb27bb5};
+  for (int j = 0; j < 7; j++)
+    uiBox(2, 27 + 8 * j, 192, 8, sky[j]);
+  for (int i = 0; i < 30; i++) {
+    int x = 5 + (i * 47) % 185, y = 30 + (i * 17) % 38;
+    if (x >= 68 && x < 167 && y >= 33)
+      continue;
+    double phase = sin(p->time * 2 + 3 * i);
+    uiStar(x, y, phase > .55, phase > .55 ? 0xffdfa5 : 0xaea0d7);
+  }
+  // Far mountains, near foothills and a crescent moon.
+  for (int x = 2; x < 194; x++) {
+    int y = 72 + (int)(4 * cos(.12 * x) - 2 * sin(.32 * x));
+    uiBox(x, y, 1, 83 - y, 0x70589a);
+    y = 76 + (int)(3 * sin(.101 * x));
+    uiBox(x, y, 1, 83 - y, 0x544483);
+  }
+  for (int j = -7; j <= 7; j++)
+    for (int i = -7; i <= 7; i++)
+      if (i * i + j * j <= 54 && (i - 3) * (i - 3) + (j + 3) * (j + 3) > 43)
+        uiBox(177 + i, 42 + j, 1, 1, i + j < 4 ? 0xffefa6 : 0xffc975);
+  uiStar(163, 47, 1, 0xffffcf);
+  uiStar(164, 32, 1, 0xffdaab);
+  // The portrait responds to the same activity as the cat on the desktop.
+  int asleep = p->activity == NAP;
+  int play = t->focus == BALL || t->focus == LASER;
+  int pressed = ui->pressed == UI_PET;
+  int bob = (sinf(p->time * (play ? 7 : 3.8)) > 0) + pressed;
+  int chewing = p->activity == EAT && fmodf(p->elapsed, .61f) < .31f;
+  Face mood = asleep || chewing || fmod(p->time, 3.8) < .11 ? DREAM
+              : pressed || p->love > 0                      ? SMILE
+              : p->activity == STRETCH                      ? YAWN
+              : play                                        ? HUNT
+                                                            : BRIGHT;
+  memset(pixels, 0, sizeof pixels);
+  body(24, 35, 12, 9);
+  scarf(24, 26 + bob);
+  face(24, 8 + bob + (asleep ? 2 : 0), mood);
+  uiSprite(10, 31, 11, 8, 27, 26, 2);
+  if (asleep) {
+    int rise = (int)fmod(p->elapsed * 5, 6);
+    uiText(62, 42 - rise, "z", 1, 0, HILITE);
+    uiText(68, 35 - rise, "Z", 1, 0, HILITE);
+  } else if (ui->hot == UI_PET || p->love > 0) {
+    uiIcon(51, 28 + (int)(2 * sin(p->time * 6)), ICON_HEART);
+  }
+  uiText(75, 39, "Mochi", 2, 1, INK);
+  uiText(75, 37, "Mochi", 2, 1, 0xffedc6);
+  const char *status = activityText(p, t);
+  uiText(75, 59, status, 1, 0, 0x402c5e);
+  uiText(75, 58, status, 1, 0, HILITE);
+  uiBox(2, 82, 192, 2, INK);
+}
+
+static void meter(const PanelState *ui, int i) {
+  static const char *names[] = {"Hunger", "Happiness", "Energy"};
+  static const int colors[][3] = {{0xffdb81, 0xffae54, 0xdc7650},
+                                  {0xffa9b2, 0xf66c86, 0xc54b6d},
+                                  {0xb1f6c8, 0x61d3ad, 0x3a9e93}};
+  int y = 90 + i * 25, x = 36;
+  int n = meterNumber(ui, i);
+  uiIcon(11, y + 1, (Symbol)(ICON_HUNGER + i));
+  uiText(x, y, names[i], 1, 0, INK);
+  char value[8];
+  snprintf(value, sizeof value, "%d%%", n);
+  uiText(184 - textSpan(value, 1, 0), y, value, 1, 0, OUTLINE);
+  int top = y + 10, width = 149;
+  uiRound(x, top, width, 9, 2, OUTLINE);
+  uiRound(x + 1, top + 1, width - 2, 7, 1, 0xe1c3ae);
+  uiRound(x + 1, top + 2, width - 2, 6, 1, 0xf4dfc4);
+  int fill = (width - 4) * n;
+  fill = (fill + 50) / 100;
+  if (fill > 0) {
+    uiBox(x + 2, top + 1, fill, 7, colors[i][1]);
+    uiBox(x + 2, top + 1, fill, 2, colors[i][0]);
+    uiBox(x + 2, top + 6, fill, 2, colors[i][2]);
+    if (fill > 4)
+      uiBox(x + 3, top + 2, 3, 1, HILITE);
+  }
+  for (int j = 1; j < 10; j++) {
+    int at = (width - 4) * j / 10;
+    uiBox(x + 2 + at, top + 1, 1, 7, at < fill ? colors[i][2] : 0xe5c8b1);
+  }
+}
+static void toyButton(Control k, const Pet *p, const Toys *t,
+                      const PanelState *ui) {
+  static const int colors[][3] = {{0xffedb1, 0xffda85, 0xe59c62},
+                                  {0xffd6c6, 0xffaeaa, 0xe17782},
+                                  {0xefe2ff, 0xd1b9f7, 0x9d7ec3},
+                                  {0xc4f6de, 0x93e6cc, 0x54afaa}};
+  const int *c = colors[k - UI_FEED];
+  const char *text = k == UI_FEED   ? "Feed"
+                     : k == UI_BALL ? "Toss ball"
+                     : k == UI_BED  ? (p->activity == NAP ? "Wake up" : "Bed")
+                                    : (t->focus == LASER ? "Stop" : "Laser");
+  ButtonRect r = buttons[k];
+  int active = selected(k, t, p), hot = ui->hot == k;
+  int d = ui->pressed == k ? 3 : active ? 1 : 0;
+  int x = r.x, y = r.y + d, h = r.h - d;
+  uiRound(x, y, r.w, h, 3, INK);
+  uiRound(x + 1, y + 1, r.w - 2, h - 2, 2, c[2]);
+  uiRound(x + 1, y + 1, r.w - 2, h - 5 + d, 2, hot ? HILITE : c[0]);
+  uiRound(x + 2, y + 3, r.w - 4, h - 8 + d, 1, hot ? c[0] : c[1]);
+  if (active) {
+    uiRound(x + r.w - 9, y + 4, 5, 5, 1, k == UI_LASER ? 0xea4664 : OUTLINE);
+    uiBox(x + r.w - 8, y + 5, 2, 1, HILITE);
+  }
+  int combined = 22 + textSpan(text, 1, 0);
+  int left = x + (r.w - combined) / 2;
+  uiIcon(left, y + 3, (Symbol)(ICON_BOWL + k - UI_FEED));
+  uiText(left + 22, y + 8, text, 1, 0, INK);
+}
+static void renderPanel(const Pet *p, const Toys *t, const PanelState *ui) {
+  memset(panelImage, 0, sizeof panelImage);
+  uiRound(0, 0, PANEL_W, PANEL_H, 6, INK);
+  uiRound(2, 2, PANEL_W - 4, PANEL_H - 4, 4, 0xd29077);
+  uiRound(2, 2, PANEL_W - 4, PANEL_H - 7, 4, 0xffd5a4);
+  uiRound(4, 3, PANEL_W - 8, PANEL_H - 10, 3, PAPER);
+  titleBar(ui);
+  profile(p, t, ui);
+  for (int i = 0; i < 3; i++)
+    meter(ui, i);
+  uiText(12, 170, "CARE & PLAY", 1, 0, OUTLINE);
+  uiBox(83, 173, 31, 1, 0xddb79f);
+  ButtonRect b = buttons[UI_CLEAR];
+  int ok = hasObjects(t), d = ui->pressed == UI_CLEAR;
+  if (ok) {
+    uiRound(b.x, b.y + 1 + d, b.w, b.h - 1 - d, 2, 0xe9bb99);
+    uiRound(b.x, b.y + 1 + d, b.w, b.h - 2, 2,
+            ui->hot == UI_CLEAR ? 0xffc794 : 0xffe1b7);
+    uiIcon(b.x + 4, b.y + 3 + d, ICON_BOX);
+  } else {
+    uiRound(b.x, b.y + 1, b.w, b.h - 2, 2, 0xf4e3c7);
+    uiRound(b.x + 4, b.y + 4, 9, 7, 1, 0xb39580);
+    uiBox(b.x + 4, b.y + 6, 9, 1, 0xf4e3c7);
+    uiBox(b.x + 8, b.y + 6, 1, 2, 0xb39580);
+  }
+  uiText(b.x + 16, b.y + 4 + d, "Put away", 1, 0, ok ? INK : 0x9e7969);
+  for (Control k = UI_FEED; k <= UI_LASER; k++)
+    toyButton(k, p, t, ui);
+  if (ui->focus > UI_NONE && ui->focus < UI_COUNT) {
+    b = buttons[ui->focus];
+    int color = ui->focus == UI_PET ? HILITE : 0x3c3586;
+    for (int x = 4; x < b.w - 3; x += 3) {
+      uiBox(b.x + x, b.y + 2, 2, 1, color);
+      uiBox(b.x + x, b.y + b.h - 4, 2, 1, color);
+    }
+    for (int y = 5; y < b.h - 4; y += 3) {
+      uiBox(b.x + 2, b.y + y, 1, 2, color);
+      uiBox(b.x + b.w - 3, b.y + y, 1, 2, color);
+    }
+  }
+}

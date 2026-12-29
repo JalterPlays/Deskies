@@ -1,14 +1,18 @@
-// Scripted Cloud desktop. Drive real Mochi with pointer samples and menu
-// commands.
+// Scripted cloud desktop. Drive Mochi through the real panel controls.
+#include "panel.h"
 #include "props.h"
 #include <assert.h>
 #include <stdio.h>
-#define W 448
-#define H 252
+#define W 544
+#define H 306
 #define FPS 25
-#define FLOOR 232
+#define FLOOR 286
+enum { LEFT = 15, TOP = 15, ROOM_X = 126, ROOM_Y = 36 };
+static int offsetX, offsetY;
 static uint32_t scene[H][W], wallpaper[H][W], frame[2 * H][2 * W];
 static void dot(int x, int y, int c) {
+  x += offsetX;
+  y += offsetY;
   if ((unsigned)x < W && (unsigned)y < H)
     scene[y][x] = 0xff000000 | c;
 }
@@ -69,11 +73,13 @@ static void glint(int x, int y, int r) {
 static void lampGlow(int x, int y, int r, float amount) {
   for (int v = y - r; v <= y + r; v++)
     for (int u = x - r; u <= x + r; u++) {
-      if ((unsigned)v >= H || (unsigned)u >= W)
+      if ((unsigned)(v + offsetY) >= H || (unsigned)(u + offsetX) >= W)
         continue;
       float f = 1 - hypotf(x - u, y - v) / r;
       if (f > 0)
-        dot(u, v, blend(scene[v][u], 0xffce7c, amount * floorf(f * 12) / 12));
+        dot(u, v,
+            blend(scene[v + offsetY][u + offsetX], 0xffce7c,
+                  amount * floorf(f * 12) / 12));
     }
 }
 static void plant(int x, int y, int size) {
@@ -117,11 +123,11 @@ static void background(void) {
   // A moonlit lake outside a bedroom window. All scenery is preview-only.
   for (int x = 0; x < W; x++) {
     int c = (x % 17 < 3) ? 0x784963 : 0x834e6f;
-    for (int y = 0; y < 208; y++)
-      dot(x, y, blend(c, 0x493159, y / 235.f));
+    for (int y = 0; y < 246; y++)
+      dot(x, y, blend(c, 0x493159, y / 273.f));
   }
-  for (int y = 203; y < FLOOR; y++) {
-    int k = (y - 203) % 10;
+  for (int y = 246; y < FLOOR; y++) {
+    int k = (y - 246) % 10;
     rect(0, y, W, 1,
          k == 0   ? 0x613450
          : k == 1 ? 0xfcb67e
@@ -131,11 +137,13 @@ static void background(void) {
       for (int j = 0; j < 44; j++)
         rect(dice(W), y + dice(3), 3 + dice(14), 1, 0xb96360);
   }
-  for (int y = 203; y < FLOOR; y += 10)
+  for (int y = 246; y < FLOOR; y += 10)
     for (int x = (y % 3) * 42; x < W; x += 113)
       rect(x, y, 1, 10, 0x754257);
-  rect(0, 195, W, 8, 0x472546);
-  rect(0, 196, W, 2, 0xab5e64);
+  rect(0, 238, W, 8, 0x472546);
+  rect(0, 239, W, 2, 0xab5e64);
+  offsetX = ROOM_X;
+  offsetY = ROOM_Y;
   panel(88, 12, 272, 150, 6, 0x36203e);
   panel(91, 15, 266, 144, 5, 0xbe7673);
   panel(94, 18, 260, 138, 3, 0x59304d);
@@ -191,7 +199,7 @@ static void background(void) {
       for (int j = 0; j < width; j++) {
         int x = 78 + j;
         if (i)
-          x = W - 1 - x;
+          x = 447 - x;
         int fold = (int)(j * 5.f / width * 14) % 14;
         int c = fold < 3    ? 0x512f62
                 : fold < 8  ? 0x784878
@@ -204,8 +212,9 @@ static void background(void) {
         dot(x, y, c);
       }
     }
+  offsetX = offsetY = 0;
   for (int x = 0; x < W; x++) {
-    int y = (int)(6 + 18 * fabsf(sinf(x * 3.141593f / 149.f)));
+    int y = (int)(4 + 21 * fabsf(sinf((x + 47) * 3.141593f / 143.f)));
     dot(x, y, 0x372243);
     dot(x, y + 1, 0x432649);
     if (x % 25 == 12) {
@@ -215,7 +224,9 @@ static void background(void) {
       rect(x - 1, y + 4, 3, 4, 0xfff4b9);
     }
   }
-  cabinet(-9, 136, 87);
+  offsetX = 487;
+  offsetY = 38;
+  cabinet(8, 136, 87);
   book(48, 126, 29, 0x4b9092);
   book(45, 119, 30, 0xfd8b78);
   lampGlow(28, 100, 72, .70f);
@@ -231,13 +242,13 @@ static void background(void) {
   }
   rect(43, 108, 1, 9, 0x4b2b46);
   disc(43, 117, 2, 0xffc86a);
-  cabinet(369, 145, 95);
-  plant(417, 142, 20);
-  book(374, 135, 30, 0xf29c89);
-  book(378, 128, 28, 0x8b73c8);
+  offsetX = ROOM_X;
+  offsetY = ROOM_Y;
   plant(121, 151, 12);
   book(303, 145, 31, 0x8065ac);
   book(300, 138, 29, 0x628b8e);
+  offsetX = 110;
+  offsetY = -6;
   // Paw print in a small wooden frame.
   panel(380, 46, 52, 49, 2, 0x4c2948);
   panel(382, 48, 48, 45, 2, 0xf2a273);
@@ -246,9 +257,12 @@ static void background(void) {
   panel(396, 69, 20, 11, 4, 0xcb6954);
   for (int i = 0; i < 4; i++)
     disc(394 + 8 * i, i == 0 || i == 3 ? 67 : 62, 3, 0xcb6954);
+  offsetX = offsetY = 0;
   memcpy(wallpaper, scene, sizeof scene);
 }
 static void sparkle(float t) {
+  offsetX = ROOM_X;
+  offsetY = ROOM_Y;
   for (int i = 0; i < 13; i++) {
     int x = 131 + (i * 47) % 173;
     if (x > 153 && x < 165)
@@ -259,28 +273,11 @@ static void sparkle(float t) {
     if (f > .35f)
       rect(241 + i * 2, 133 + i, 3 + 4 * f, 1, 0xffedb0);
   }
+  offsetX = offsetY = 0;
 }
-// 5 by 7 bitmap lettering, high bit at left.
-static const uint8_t font[128][7] = {
-    ['A'] = {14, 17, 17, 31, 17, 17, 17}, ['B'] = {30, 17, 17, 30, 17, 17, 30},
-    ['C'] = {15, 16, 16, 16, 16, 16, 15}, ['D'] = {30, 17, 17, 17, 17, 17, 30},
-    ['E'] = {31, 16, 16, 30, 16, 16, 31}, ['F'] = {31, 16, 16, 30, 16, 16, 16},
-    ['G'] = {15, 16, 16, 19, 17, 17, 15}, ['H'] = {17, 17, 17, 31, 17, 17, 17},
-    ['I'] = {14, 4, 4, 4, 4, 4, 14},      ['J'] = {7, 2, 2, 2, 2, 18, 12},
-    ['K'] = {17, 18, 20, 24, 20, 18, 17}, ['L'] = {16, 16, 16, 16, 16, 16, 31},
-    ['M'] = {17, 27, 21, 21, 17, 17, 17}, ['N'] = {17, 25, 21, 21, 19, 17, 17},
-    ['O'] = {14, 17, 17, 17, 17, 17, 14}, ['P'] = {30, 17, 17, 30, 16, 16, 16},
-    ['Q'] = {14, 17, 17, 17, 21, 18, 13}, ['R'] = {30, 17, 17, 30, 20, 18, 17},
-    ['S'] = {15, 16, 16, 14, 1, 1, 30},   ['T'] = {31, 4, 4, 4, 4, 4, 4},
-    ['U'] = {17, 17, 17, 17, 17, 17, 14}, ['V'] = {17, 17, 17, 17, 17, 10, 4},
-    ['W'] = {17, 17, 17, 21, 21, 21, 10}, ['X'] = {17, 17, 10, 4, 10, 17, 17},
-    ['Y'] = {17, 17, 10, 4, 4, 4, 4},     ['Z'] = {31, 1, 2, 4, 8, 16, 31},
-    ['0'] = {14, 17, 19, 21, 25, 17, 14}, ['2'] = {14, 17, 1, 2, 4, 8, 31},
-    ['3'] = {30, 1, 1, 14, 1, 1, 30},     ['.'] = {0, 0, 0, 0, 0, 6, 6},
-    [39] = {4, 4, 8, 0, 0, 0, 0}};
 static void label(int x, int y, const char *s, int c) {
   while (*s) {
-    const uint8_t *g = font[(unsigned char)*s++];
+    const uint8_t *g = deskFont[(unsigned char)*s++];
     for (int j = 0; j < 7; j++)
       for (int i = 0; i < 5; i++)
         if (g[j] & (16 >> i))
@@ -296,26 +293,22 @@ static void pawIcon(int x, int y, int c) {
   panel(x + 7, y, 3, 4, 1, c);
 }
 static void taskbar(int part) {
-  rect(0, FLOOR, W, 20, 0x231e41);
-  pawIcon(10, 236, 0xff996b);
-  label(30, 239, "DESKIES", 0xffefd7);
-  rect(86, 237, 1, 10, 0x675272);
-  label(96, 239, "V0.3", 0xe3bed0);
-  const char *title[] = {"BALL TOSS", "LASER CHASE", "DINNER TIME",
-                         "SWEET DREAMS"};
-  int offset = (W - 7 * strlen(title[part])) / 2;
-  label(offset, 239, title[part], 0xffebcc);
-  for (int i = 0; i < 4; i++)
-    panel(325 + 10 * i, 240, 5, 5, 1, i == part ? 0x9ee8ce : 0x594d71);
-  for (int i = 0; i < 3; i++) {
-    int x = 395 + 17 * i;
-    for (int j = 0; j < 7; j++) {
-      int d = j < 2 ? j + 3 : 7 - j;
-      rect(x - d, 239 + j, 2 * d + 1, 1, 0xff8b8b);
-    }
-    dot(x, 239, 0x231e41);
-    rect(x - 2, 240, 2, 1, 0xffddbd);
-  }
+  rect(0, FLOOR, W, H - FLOOR, 0x261f40);
+  rect(0, FLOOR, W, 1, 0x5f4166);
+  pawIcon(12, FLOOR + 5, 0xffa67c);
+  label(31, FLOOR + 7, "DESKIES", 0xffefd7);
+  rect(88, FLOOR + 5, 1, 11, 0x765575);
+  label(98, FLOOR + 7, "V0.4", 0xe3bed0);
+  const char *title[] = {"FEED MOCHI", "TOSS THE BALL", "LASER CHASE",
+                         "TIDY UP",    "NAP TIME",      "WAKE UP",
+                         "PET MOCHI"};
+  int start = (W - 7 * strlen(title[part])) / 2;
+  label(start, FLOOR + 7, title[part], 0xffebcc);
+  for (int i = 0; i < 7; i++)
+    panel(W - 97 + 12 * i, FLOOR + 8, i == part ? 9 : 5, 5, 1,
+          i == part  ? 0xffab82
+          : i < part ? 0xffdcaa
+                     : 0x68577f);
 }
 static void arrow(int x, int y) {
   const char *rows[] = {"#",         "##",         "#w#",         "#ww#",
@@ -340,18 +333,28 @@ static uint32_t over(uint32_t bg, uint32_t fg) {
   }
   return c;
 }
-static void compose(World *w, Pet p, Toys *t, int part, float time, int cursor,
-                    int cx, int cy) {
+static void compose(World *w, Pet p, Toys *t, PanelState *ui, int part,
+                    float time, int cx, int cy) {
   memcpy(scene, wallpaper, sizeof scene);
   sparkle(time);
   taskbar(part);
+  // A small shadow separates the window from the preview wallpaper.
+  for (int y = 0; y < PANEL_H; y++)
+    for (int x = 0; x < PANEL_W; x++) {
+      int i = x + LEFT + 4, j = y + TOP + 5;
+      dot(i, j, blend(scene[j][i], 0x2f1a40, .55));
+    }
+  renderPanel(&p, t, ui);
+  for (int y = 0; y < PANEL_H; y++)
+    for (int x = 0; x < PANEL_W; x++)
+      if (panelImage[y][x])
+        scene[TOP + y][LEFT + x] = panelImage[y][x];
   if (p.support)
-    panel((int)p.x / 2 - 24, (int)p.y / 2 - 2, 48, 3, 1, 0x874852);
+    panel((int)p.x / 2 - 32, (int)p.y / 2 - 2, 64, 3, 1, 0x874852);
   for (int y = 0; y < H * 2; y++)
     for (int x = 0; x < W * 2; x++)
       frame[y][x] = scene[y / 2][x / 2];
   int s = w->scale;
-
   for (int k = 0; k < LAYER_COUNT; k++) {
     Layer layer = order[k];
     if (!visibleLayer(t, layer))
@@ -367,118 +370,127 @@ static void compose(World *w, Pet p, Toys *t, int part, float time, int cursor,
           frame[y][x] = over(frame[y][x], c);
       }
   }
-  if (cursor) {
-    int x = cx / 2, y = cy / 2;
-    memset(scene, 0, sizeof scene);
-    arrow(x, y);
-    for (int j = y; j < y + 19; j++)
-      for (int i = x; i < x + 12; i++) {
-        if ((unsigned)i >= W || (unsigned)j >= H || !scene[j][i])
-          continue;
-        for (int a = 0; a < 2; a++)
-          for (int b = 0; b < 2; b++)
-            frame[j * 2 + a][i * 2 + b] = scene[j][i];
-      }
-  }
-  fwrite(frame, 1, sizeof frame, stdout);
+  memset(scene, 0, sizeof scene);
+  arrow(cx, cy);
+  for (int j = cy; j < cy + 19; j++)
+    for (int i = cx; i < cx + 12; i++) {
+      if ((unsigned)i >= W || (unsigned)j >= H || !scene[j][i])
+        continue;
+      for (int a = 0; a < 2; a++)
+        for (int b = 0; b < 2; b++)
+          frame[j * 2 + a][i * 2 + b] = scene[j][i];
+    }
+  if (fwrite(frame, 1, sizeof frame, stdout) != sizeof frame)
+    exit(1);
 }
 
-static float ease(float t, float lo, float hi) {
-  float u = clamp((t - lo) / (hi - lo), 0, 1);
-  return u * u * (3 - 2 * u);
+// Absolute frames are used for button down/up events. The pointer path has
+// smooth starts and stops. No pet, toy or meter coordinates are keyframed.
+typedef struct {
+  int at, x, y;
+  Control click;
+} Key;
+static const Key path[] = {{0, 227, 129, 0},   {9, 227, 129, 0},
+                           {26, 87, 216, 0},   {33, 87, 216, UI_FEED},
+                           {47, 218, 213, 0},  {101, 218, 213, 0},
+                           {115, 172, 217, 0}, {122, 172, 217, UI_BALL},
+                           {140, 218, 154, 0}, {204, 218, 154, 0},
+                           {219, 178, 248, 0}, {226, 178, 248, UI_LASER},
+                           {240, 349, 267, 0}, {254, 349, 265, 0},
+                           {275, 473, 172, 0}, {293, 473, 172, 0},
+                           {316, 302, 259, 0}, {329, 302, 259, 0},
+                           {343, 178, 248, 0}, {350, 178, 248, UI_LASER},
+                           {364, 178, 191, 0}, {370, 178, 191, UI_CLEAR},
+                           {388, 89, 248, 0},  {395, 89, 248, UI_BED},
+                           {414, 218, 212, 0}, {512, 218, 212, 0},
+                           {528, 89, 248, 0},  {535, 89, 248, UI_BED},
+                           {553, 218, 213, 0}, {576, 218, 213, 0},
+                           {596, 58, 69, 0},   {603, 58, 69, UI_PET},
+                           {619, 208, 109, 0}, {650, 208, 109, 0}};
+static void scriptPointer(int frameNo, PanelState *ui, int *cx, int *cy,
+                          Control *click) {
+  int i = 1;
+  while (frameNo > path[i].at)
+    i++;
+  Key a = path[i - 1], b = path[i];
+  float f = (frameNo - a.at) / (float)(b.at - a.at);
+  f = f * f * (3 - 2 * f);
+  *cx = (int)roundf(a.x + f * (b.x - a.x));
+  *cy = (int)roundf(a.y + f * (b.y - a.y));
+  ui->hot = controlAt(*cx - LEFT, *cy - TOP);
+  ui->pressed = (frameNo >= b.at - 5 && frameNo < b.at) ? b.click : UI_NONE;
+  *click = frameNo == b.at ? b.click : UI_NONE;
+  if (ui->pressed || *click)
+    assert(ui->hot == b.click);
 }
-
 int main(int argc, char **argv) {
   int trace = argc > 1 && !strcmp(argv[1], "--trace");
-  World w = {.area = {0, 0, W * 2, FLOOR * 2}, .scale = 3};
-  Pet p = {.x = 304,
+  World w = {.area = {430, 0, W * 2, FLOOR * 2}, .scale = 4};
+  Pet p = {.x = 695,
            .y = FLOOR * 2,
            .support = FLOOR_ID,
            .dir = 1,
            .wait = 2,
            .settle = 2,
            .time = .4,
-           .cooldown = 1};
-  Toys toys = {0};
+           .cooldown = 1,
+           .care = INITIAL_CARE};
+  Toys t = {0};
+  PanelState ui = {0};
+  updateMeters(&ui, &p, 0);
   background();
-  float x0[] = {0, 776, 96, 425};
-  for (int k = BED; k <= BALL; k++) {
-    toys.items[k] =
-        (Item){.visible = 1, .x = x0[k], .y = w.area.b, .support = FLOOR_ID};
-  }
-  Item *ball = &toys.items[BALL];
-  int part = 0;
-  int phases = 0, bites = 0;
-
-  Flick flick = {.x = 425, .y = 443, .time = .4};
-  for (int i = 0; i < 19 * FPS; i++) {
-    float t = i / (float)FPS;
-    int cx = 425, cy = 443, visible = 0;
-    if (i <= 24) {
-      visible = 1;
-      if (i < 10) {
-        cx = 425 + 92 * (1 - ease(t, 0, .4f));
-        cy = 443 - 80 * (1 - ease(t, 0, .4f));
-      }
-      if (i == 10)
-        grabItem(&toys, &p, BALL);
-      if (i >= 10) {
-        float f = (i - 10) / 14.f;
-        cx = 425 - 36 * sinf(f * 3.141593f) + 40 * f * f;
-        cy = 443 - 74 * f * f * f;
-        ball->x = cx;
-        ball->y = cy + 21;
-        flickSample(&flick, cx, cy, t);
-        if (i == 24)
-          releaseItem(&w, &toys, &p, &flick, t);
-      }
+  int part = 0, phases = 0, bites = 0, activated = 0;
+  double beforeSleep = 0, beforePet = 0;
+  for (int i = 0; i < path[sizeof path / sizeof path[0] - 1].at; i++) {
+    float time = i / (float)FPS;
+    int x, y;
+    Control click;
+    scriptPointer(i, &ui, &x, &y, &click);
+    if (i == 105 || i == 209 || i == 352 || i == 373 || i == 518 || i == 579)
+      part++;
+    if (click) {
+      assert(controlEnabled(click, &t));
+      activated |= 1 << click;
+      if (click == UI_BALL)
+        assert(t.food == 0 && p.care.hunger < 20);
+      if (click == UI_LASER && t.focus != LASER)
+        assert(t.hits == 2 && p.care.happiness >= 75);
+      if (click == UI_CLEAR)
+        assert(!t.focus && t.items[BALL].visible);
+      if (click == UI_BED && p.activity != NAP)
+        beforeSleep = p.care.energy;
+      else if (click == UI_BED)
+        assert(t.inBed && p.care.energy > beforeSleep + 10);
+      if (click == UI_PET)
+        beforePet = p.care.happiness;
+      playCommand(&w, &t, &p, click);
+      if (click == UI_CLEAR)
+        assert(!hasObjects(&t));
     }
-    if (i == FPS * 4) {
-      assert(toys.hits == 2);
-      part = 1;
-      useItem(&w, &toys, &p, LASER);
-    }
-    if (part == 1) {
-      cx = 196 + 450 * ease(t, 5.5, 6.8) - 278 * ease(t, 7.45, 8.48);
-      cy = 442 - 10 * cosf(t * 6) - 174 * ease(t, 5.56, 6.7) +
-           174 * ease(t, 7.36, 7.97);
-      visible = 1;
-    }
-    if (i == FPS * 9 + 10) {
-      part = 2;
-      useItem(&w, &toys, &p, BOWL);
-    }
-    if (part == 2 && t < 9.76f) {
-      cx = x0[BOWL] + 8;
-      cy = 433;
-      visible = 1;
-    }
-    if (i == FPS * 13) {
-      assert(toys.food == 0);
-      part = 3;
-      useItem(&w, &toys, &p, BED);
-    }
-    if (part == 3 && t < 13.36f) {
-      cx = x0[BED] + 8;
-      cy = 440;
-      visible = 1;
-    }
-    pointAt(&w, &toys, &p, visible, cx, cy);
+    int outside =
+        x < LEFT || x >= LEFT + PANEL_W || y < TOP || y >= TOP + PANEL_H;
+    pointAt(&w, &t, &p, outside, x * 2, y * 2);
     for (int j = 0; j < 8; j++)
-      advance(&w, &toys, &p, .005f);
+      advance(&w, &t, &p, .005f);
+    updateMeters(&ui, &p, 1. / FPS);
     phases |= 1 << p.activity;
     if (p.activity == EAT)
-      bites |= 1 << toys.food;
-    if (trace && i % 5 == 0)
+      bites |= 1 << t.food;
+    if (trace && (click || i % 5 == 0))
       fprintf(stderr,
-              "%4.1f %3.0f,%3.0f act=%2d focus=%d ball=%3.0f,%3.0f hits=%d "
-              "food=%d bed=%d dot=%3d,%3d\n",
-              t, p.x, p.y, p.activity, toys.focus, ball->x, ball->y, toys.hits,
-              toys.food, toys.inBed, cx, cy);
+              "%3d %4.1f x%4.0f y%3.0f act=%2d focus=%d hits=%d food=%d bed=%d "
+              "ballX=%3.0f | %d %d %d %s\n",
+              i, time, p.x, p.y, p.activity, t.focus, t.hits, t.food, t.inBed,
+              t.items[BALL].x, meterNumber(&ui, 0), meterNumber(&ui, 1),
+              meterNumber(&ui, 2), activityText(&p, &t));
     if (!trace)
-      compose(&w, p, &toys, part, t, visible, cx, cy);
+      compose(&w, p, &t, &ui, part, time, x, y);
   }
-  assert(toys.inBed && p.activity == NAP && bites == 14);
-  assert((phases & (1 << POUNCE)) && (phases & (1 << SWAT)));
+  assert(part == 6 && activated == ((1 << (UI_PET + 1)) - 2));
+  assert(bites == 14 && (phases & (1 << NAP)) && (phases & (1 << STRETCH)));
+  assert((phases & (1 << BAT_BALL)) && (phases & (1 << SWAT)) &&
+         (phases & (1 << POUNCE)));
+  assert(beforeSleep > 0 && beforeSleep < 65 && beforePet > 0 &&
+         p.care.happiness > beforePet + 3);
   return 0;
 }

@@ -3,6 +3,7 @@
 #define UNICODE
 #include <stdio.h>
 #include <stdlib.h>
+#include <wchar.h>
 #include <windows.h>
 static void pump(void) {
   MSG message;
@@ -16,6 +17,35 @@ static void pump(void) {
 static void sendKey(HWND cat, UINT key) {
   PostMessage(cat, WM_KEYDOWN, key, 1);
   PostMessage(cat, WM_KEYUP, key, 0xc0000001);
+}
+static int visible(HWND h, BOOL shown) {
+  for (int i = 0; i < 250; i++) {
+    pump();
+    if (!!IsWindowVisible(h) == !!shown)
+      return 1;
+  }
+  return 0;
+}
+static int named(HWND h, const WCHAR *expected) {
+  WCHAR label[64] = {0};
+  SendMessage(h, WM_GETTEXT, 64, (LPARAM)label);
+  return wcscmp(expected, label) == 0;
+}
+static int level(HWND window, const WCHAR *name) {
+  WCHAR title[128] = {0};
+  GetWindowText(window, title, 128);
+  const WCHAR *pos = wcsstr(title, name);
+  return pos ? _wtoi(pos + wcslen(name)) : -1;
+}
+static int hasFocus(HWND h) {
+  GUITHREADINFO info = {.cbSize = sizeof info};
+  for (int i = 0; i < 80; i++) {
+    pump();
+    if (GetGUIThreadInfo(GetWindowThreadProcessId(h, NULL), &info) &&
+        info.hwndFocus == h)
+      return 1;
+  }
+  return 0;
 }
 static int choose(HWND cat, int row, HWND item, BOOL expected) {
   if (!PostMessage(cat, WM_RBUTTONUP, 0, 0))
@@ -75,6 +105,18 @@ int main(void) {
          (WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE)) ==
         (WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE));
   CHECK(GetForegroundWindow() != cat);
+  HWND panel = FindWindow(L"DeskiesPanel", NULL);
+  CHECK(panel && visible(panel, TRUE) && GetForegroundWindow() != panel);
+  CHECK(!(GetWindowLong(panel, GWL_EXSTYLE) & WS_EX_TOPMOST));
+  CHECK(GetClientRect(panel, &r) && r.right == 392 && r.bottom == 512);
+  HWND feed = GetDlgItem(panel, 201), ball = GetDlgItem(panel, 202),
+       bed = GetDlgItem(panel, 203), laser = GetDlgItem(panel, 204),
+       clear = GetDlgItem(panel, 205), portrait = GetDlgItem(panel, 206),
+       minimize = GetDlgItem(panel, 207), close = GetDlgItem(panel, 208);
+  CHECK(feed && ball && bed && laser && clear && portrait && minimize && close);
+  CHECK(named(feed, L"Fill food bowl") && named(portrait, L"Pet Mochi"));
+  CHECK(level(panel, L"Hunger ") == 63 && level(panel, L"Happiness ") == 58 &&
+        level(panel, L"Energy ") == 76 && !IsWindowEnabled(clear));
   CHECK(GetWindowRect(cat, &r) && r.right - r.left == 144 &&
         r.bottom - r.top == 144);
   puts("PASS layered topmost window and no focus theft");
@@ -131,6 +173,88 @@ int main(void) {
     CHECK(!IsWindowVisible(items[k]));
   puts("PASS popup commands, independent object windows, click-through laser "
        "and clearing all objects");
+  SendMessage(close, BM_CLICK, 0, 0);
+  CHECK(visible(panel, FALSE) && IsWindowVisible(cat));
+  CHECK(choose(cat, 12, panel, TRUE));
+  sendKey(panel, VK_TAB);
+  CHECK(hasFocus(feed));
+  sendKey(feed, VK_TAB);
+  CHECK(hasFocus(ball));
+  sendKey(ball, VK_RETURN);
+  CHECK(visible(items[0], TRUE) && IsWindowEnabled(clear));
+  int hungry = level(panel, L"Hunger ");
+  sendKey(ball, VK_LEFT);
+  CHECK(hasFocus(feed));
+  sendKey(feed, VK_SPACE);
+  CHECK(visible(items[1], TRUE));
+  sendKey(feed, VK_ESCAPE);
+  CHECK(visible(panel, FALSE) && IsWindowVisible(cat));
+  puts("PASS hide, menu reopen, Tab, arrows, Enter, Space and Escape");
+  // Open the executable again during the meal. It should restore this session.
+  PROCESS_INFORMATION again = {0};
+  CHECK(CreateProcess(L"Deskies.exe", NULL, NULL, NULL, FALSE, 0, NULL, NULL,
+                      &si, &again));
+  DWORD didExit = WaitForSingleObject(again.hProcess, 3000);
+  CloseHandle(again.hThread);
+  CloseHandle(again.hProcess);
+  CHECK(didExit == WAIT_OBJECT_0 && visible(panel, TRUE));
+  CHECK(FindWindow(L"DeskiesMochi", NULL) == cat && IsWindowVisible(items[1]));
+  start = GetTickCount64();
+  while (GetTickCount64() - start < 8500 &&
+         level(panel, L"Hunger ") > hungry - 44)
+    pump();
+  CHECK(level(panel, L"Hunger ") >= 0 &&
+        level(panel, L"Hunger ") <= hungry - 44);
+  puts("PASS second launch restored the same panel and a meal reduced hunger");
+  SendMessage(laser, BM_CLICK, 0, 0);
+  CHECK(visible(items[3], TRUE) && named(laser, L"Stop laser"));
+  SendMessage(laser, BM_CLICK, 0, 0);
+  CHECK(visible(items[3], FALSE) && named(laser, L"Laser pointer"));
+  SendMessage(bed, BM_CLICK, 0, 0);
+  CHECK(visible(items[2], TRUE));
+  start = GetTickCount64();
+  while (GetTickCount64() - start < 8000 && !named(bed, L"Wake up"))
+    pump();
+  CHECK(named(bed, L"Wake up"));
+  int energy = level(panel, L"Energy ");
+  start = GetTickCount64();
+  while (GetTickCount64() - start < 2500 &&
+         level(panel, L"Energy ") < energy + 2)
+    pump();
+  CHECK(energy > 0 && level(panel, L"Energy ") >= energy + 2);
+  SendMessage(bed, BM_CLICK, 0, 0);
+  CHECK(named(bed, L"Send to bed"));
+  int happiness = level(panel, L"Happiness ");
+  SendMessage(portrait, BM_CLICK, 0, 0);
+  start = GetTickCount64();
+  while (GetTickCount64() - start < 1200 &&
+         level(panel, L"Happiness ") < happiness + 3)
+    pump();
+  CHECK(happiness > 0 && level(panel, L"Happiness ") >= happiness + 3);
+  SendMessage(clear, BM_CLICK, 0, 0);
+  CHECK(!IsWindowEnabled(clear));
+  for (int i = 0; i < 4; i++)
+    CHECK(!IsWindowVisible(items[i]));
+  SendMessage(minimize, BM_CLICK, 0, 0);
+  CHECK(IsIconic(panel) && IsWindowVisible(cat));
+  CHECK(choose(cat, 12, panel, TRUE));
+  for (int i = 0; i < 150 && IsIconic(panel); i++)
+    pump();
+  CHECK(!IsIconic(panel) && IsWindowVisible(panel));
+  puts("PASS laser toggle, energy gain, wake, pet, happiness, clear and "
+       "minimize");
+  CHECK(SetWindowPos(panel, NULL, 1550, 810, 0, 0,
+                     SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER));
+  SendMessage(panel, WM_DISPLAYCHANGE, 32, MAKELPARAM(1280, 800));
+  for (int i = 0; i < 100; i++) {
+    pump();
+    CHECK(GetWindowRect(panel, &r));
+    if (r.right <= work.right && r.bottom <= work.bottom)
+      break;
+  }
+  CHECK(r.left >= work.left && r.top >= work.top && r.right <= work.right &&
+        r.bottom <= work.bottom);
+  puts("PASS restored an off-screen panel after a simulated display change");
   status = 0;
 cleanup:
   if (cat && owner == pi.dwProcessId && owner)

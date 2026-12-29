@@ -245,7 +245,7 @@ static void eatPose(Pet p) {
     ink(41, 26 - u, 'y');
   }
 }
-static void render(Pet p) {
+static inline void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
   if (p.held)
     standing(p);

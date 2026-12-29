@@ -196,7 +196,7 @@ static void useItem(World *w, Toys *t, Pet *p, Layer k) {
       t->napLength = 15;
   }
 }
-static void grabItem(Toys *t, Pet *p, Layer k) {
+static inline void grabItem(Toys *t, Pet *p, Layer k) {
   if (t->focus == LASER || t->focus == k || (t->inBed && k == BED))
     stopPlay(t, p);
   t->dragging = k;
@@ -210,7 +210,7 @@ typedef struct {
   float x, y, vx, vy;
   double time;
 } Flick;
-static void flickSample(Flick *f, float x, float y, double time) {
+static inline void flickSample(Flick *f, float x, float y, double time) {
   float dt = time - f->time;
   if (dt <= 0 || (x == f->x && y == f->y))
     return;
@@ -221,8 +221,8 @@ static void flickSample(Flick *f, float x, float y, double time) {
   f->y = y;
   f->time = time;
 }
-static void releaseItem(World *w, Toys *t, Pet *p, const Flick *f,
-                        double time) {
+static inline void releaseItem(World *w, Toys *t, Pet *p, const Flick *f,
+                               double time) {
   Layer k = t->dragging;
   if (!k)
     return;
@@ -367,8 +367,11 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
   if (p->activity == EAT) {
     if (a->support == p->support && fabsf(a->x - p->x) < 23 * s) {
       int remaining = 3 - (int)clamp(p->elapsed / .61f, 0, 3);
-      if (remaining < t->food)
+      if (remaining < t->food) {
+        int bites = t->food - remaining;
+        adjustCare(&p->care, -15 * bites, 2 * bites, 0);
         t->food = remaining;
+      }
       if (!t->food)
         finish(t, p);
       return;
@@ -403,9 +406,14 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
     int d = p->dir;
 
     a->support = 0;
-    a->vx = d * (t->hits ? 65 : 118) * s;
+    // Soften a swipe close to a wall. Otherwise a hard rebound puts the
+    // ball back in Mochi's face before his paw even comes down.
+    float room = (d > 0 ? w->area.r - a->x : a->x - w->area.x) - 7 * s;
+    float speed = fminf((t->hits ? 65 : 118) * s, fmaxf(6 * s, room * 3.2f));
+    a->vx = d * speed;
     a->vy = -(t->hits ? 94 : 144) * s;
     t->hits++;
+    adjustCare(&p->care, 1, 6, -3);
     t->glow = .22f;
     return;
   }
@@ -422,8 +430,11 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
       detach(p);
       p->vy = -sqrtf(2 * gravity(w) * lift);
       change(p, POUNCE);
-    } else
+      adjustCare(&p->care, 1, 4, -4);
+    } else {
       change(p, SWAT);
+      adjustCare(&p->care, .5, 3, -2);
+    }
     t->glow = .30f;
     return;
   }
@@ -486,6 +497,7 @@ static void advance(World *w, Toys *t, Pet *p, float dt) {
     Item *a = &t->items[t->focus];
     p->destination = a->support ? a->support : FLOOR_ID;
   }
+  double energy = p->care.energy;
   step(w, p, dt);
   if (t->focus) {
     toyStep(w, t, p, dt);
@@ -500,4 +512,8 @@ static void advance(World *w, Toys *t, Pet *p, float dt) {
     t->napLength = p->napFor;
     beginPlay(t, p, BED);
   }
+  // Crossing the tired threshold brings the next autonomous nap forward.
+  // A pause, a toy or grabbing Mochi still takes precedence over this nap.
+  if (energy > 15 && p->care.energy <= 15)
+    p->nextNap = fmin(p->nextNap, p->time + 5);
 }

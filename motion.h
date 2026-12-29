@@ -1,4 +1,5 @@
 #pragma once
+#include "care.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -50,6 +51,7 @@ typedef struct {
   float elapsed, napFor, cooldown, settle;
   Pointer pointer;
   Route route;
+  Care care;
 } Pet;
 #define FLOOR_ID UINTPTR_MAX
 static float clamp(float v, float a, float b) { return fmaxf(a, fminf(b, v)); }
@@ -125,6 +127,7 @@ static inline void petMochi(Pet *p) {
   else if (p->support)
     relax(p);
   p->love = 1.2f;
+  adjustCare(&p->care, 0, 4, 0);
 }
 
 // Pointer samples only. Never move, capture, or synthesize the user's input.
@@ -161,6 +164,7 @@ static void pursue(World *w, Pet *p, float dt) {
   if (gap <= 1 * s) {
     p->vx = 0;
     change(p, SWAT);
+    adjustCare(&p->care, 0, 1, -.5);
     return;
   }
   float speed = p->dir * fminf(123 * s, sqrtf(2 * 620 * s * gap));
@@ -226,7 +230,7 @@ static int startClimb(World *w, Pet *p) {
   p->nextClimb = p->time + 14 + rand() % 15;
   return 1;
 }
-static int onWall(Pet *p) {
+static int onWall(const Pet *p) {
   return p->activity == SPRING || p->activity == CLIMB || p->activity == MANTLE;
 }
 
@@ -343,6 +347,7 @@ static void step(World *w, Pet *p, float dt) {
   p->ignoreTime -= dt;
   if (p->held)
     return;
+  passTime(&p->care, dt, p->activity == NAP, !p->support || fabsf(p->vx) > 0);
   if (p->support == FLOOR_ID)
     p->y = w->area.b;
   else if (p->support) {

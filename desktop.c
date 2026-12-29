@@ -1,10 +1,11 @@
 #define UNICODE
 #include "props.h"
+#include "win_panel.h"
 #include <dwmapi.h>
 #include <windows.h>
 
 static World w = {.scale = 3};
-static Pet p = {.dir = 1};
+static Pet p = {.dir = 1, .care = INITIAL_CARE};
 static Toys toys;
 typedef struct {
   HWND hwnd;
@@ -40,10 +41,13 @@ enum Command {
   CMD_BED,
   CMD_LASER,
   CMD_CLEAR,
-  CMD_REMOVE
+  CMD_REMOVE,
+  CMD_PANEL
 };
 
 static BOOL CALLBACK collect(HWND h, LPARAM unused) {
+  if (h == controls.hwnd)
+    return TRUE;
   for (int k = 0; k < LAYER_COUNT; k++)
     if (views[k].hwnd == h)
       return TRUE;
@@ -126,15 +130,25 @@ static void paintAll(void) {
     }
 }
 
+static void fromPanel(Control k) {
+  if (drag.hwnd || menu)
+    return;
+  playCommand(&w, &toys, &p, k);
+  paintAll();
+}
+
 static void command(int action, Layer k) {
   samplePointer(&p, 0, 0, 0);
+  if (action == CMD_PANEL) {
+    openPanel();
+    return;
+  }
   if (action == CMD_REMOVE) {
     putAway(&toys, &p, k);
     return;
   }
   if (action == CMD_CLEAR) {
-    for (int i = BED; i < LAYER_COUNT; i++)
-      putAway(&toys, &p, i);
+    playCommand(&w, &toys, &p, UI_CLEAR);
     return;
   }
   if (action == CMD_STAY) {
@@ -149,13 +163,13 @@ static void command(int action, Layer k) {
     }
   }
   if (action == CMD_BALL)
-    useItem(&w, &toys, &p, BALL);
+    playCommand(&w, &toys, &p, UI_BALL);
   if (action == CMD_FOOD)
-    useItem(&w, &toys, &p, BOWL);
+    playCommand(&w, &toys, &p, UI_FEED);
   if (action == CMD_BED)
     useItem(&w, &toys, &p, BED);
   if (action == CMD_LASER)
-    useItem(&w, &toys, &p, LASER);
+    playCommand(&w, &toys, &p, UI_LASER);
   if (action == CMD_NAP || action == CMD_STRETCH || action == CMD_CLIMB ||
       action == CMD_JUMP)
     stopPlay(&toys, &p);
@@ -216,6 +230,7 @@ static void showMenu(HWND h, Layer k, POINT q) {
   else
     AppendMenu(m, 0, CMD_REMOVE, L"Put this away");
   AppendMenu(m, MF_SEPARATOR, 0, NULL);
+  AppendMenu(m, 0, CMD_PANEL, L"Open control panel");
   AppendMenu(m, 0, CMD_QUIT, L"Quit Deskies");
   menu = 1;
   SetForegroundWindow(h);
@@ -262,8 +277,7 @@ static void endDrag(HWND h, Layer k, int cancelled) {
     if (drag.moved)
       drop(&p);
     else if (!cancelled) {
-      stopPlay(&toys, &p);
-      petMochi(&p);
+      playCommand(&w, &toys, &p, UI_PET);
     }
   } else if (drag.moved) {
     releaseItem(&w, &toys, &p, cancelled ? NULL : &drag.flick,
@@ -299,14 +313,21 @@ static void tickScene(void) {
   CURSORINFO ci = {.cbSize = sizeof ci};
   int watch =
       toys.focus == LASER || (!toys.focus && !p.paused && !p.pointer.disabled);
-  BOOL visible = watch && GetCursorInfo(&ci) && ci.flags == CURSOR_SHOWING;
-  pointAt(&w, &toys, &p, visible, ci.ptScreenPos.x, ci.ptScreenPos.y);
+  BOOL visible = (watch || panelVisible()) && GetCursorInfo(&ci) &&
+                 ci.flags == CURSOR_SHOWING;
+  int overPanel = visible && pointerOnPanel(ci.ptScreenPos);
+  if (!visible)
+    controls.ui.hot = UI_NONE;
+  pointAt(&w, &toys, &p, watch && visible && !overPanel, ci.ptScreenPos.x,
+          ci.ptScreenPos.y);
+  double elapsed = dt;
   while (dt > 0) {
     float d = fminf(.008f, dt);
     advance(&w, &toys, &p, d);
     dt -= d;
   }
   paintAll();
+  refreshPanel(elapsed, 0);
 }
 static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
   Layer k = (Layer)GetWindowLongPtr(h, GWLP_USERDATA);
@@ -396,8 +417,16 @@ static int createLayer(HINSTANCE instance, Layer k) {
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   SetProcessDPIAware();
   HANDLE lock = CreateMutex(NULL, FALSE, L"Local\\DeskiesMochi01");
-  if (!lock || GetLastError() == ERROR_ALREADY_EXISTS)
+  if (!lock)
+    return 1;
+  if (GetLastError() == ERROR_ALREADY_EXISTS) {
+    // Launching again brings back the existing session without a second pet.
+    HWND existing = FindWindow(L"DeskiesPanel", NULL);
+    if (existing)
+      PostMessage(existing, WM_APP + 1, 0, 0);
+    CloseHandle(lock);
     return 0;
+  }
   srand(GetTickCount());
   scan();
   p.x = w.area.x + (w.area.r - w.area.x) * .32f;
@@ -416,12 +445,17 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
       return 1;
   if (!SetTimer(views[CAT].hwnd, 1, 16, NULL))
     return 1;
+  if (!createPanel(instance, &w, &p, &toys, fromPanel))
+    return 1;
   paintAll();
   MSG msg;
   while (GetMessage(&msg, NULL, 0, 0) > 0) {
+    if (panelKey(&msg))
+      continue;
     TranslateMessage(&msg);
     DispatchMessage(&msg);
   }
+  destroyPanel();
   for (int i = 0; i < LAYER_COUNT; i++) {
     Surface *v = &views[i];
     if (IsWindow(v->hwnd))

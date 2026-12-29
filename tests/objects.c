@@ -163,6 +163,26 @@ static void testBall(void) {
   puts("PASS throw velocity, held drop, swipes, rolling, wall, window and bed "
        "bounces");
 }
+static void testWallSwipes(void) {
+  for (int d = -1; d <= 1; d += 2) {
+    setup();
+    int s = w.scale;
+    // The ball starts 15 pixels from either wall, in reach of the front paw.
+    float x = d > 0 ? w.area.r - 15 * s : w.area.x + 15 * s;
+    p.x = x - d * 23 * s;
+    p.dir = d;
+    Item *ball = &toys.items[BALL];
+    *ball = (Item){.visible = 1, .x = x, .y = w.area.b, .support = FLOOR_ID};
+    beginPlay(&toys, &p, BALL);
+    waitForActivity(BAT_BALL);
+    assert(ball->vx * d > 0 && fabsf(ball->vx) < 118 * s);
+    for (int i = 0; i < 76; i++) {
+      run(1);
+      assert((ball->x - p.x) * d >= 21 * s);
+    }
+  }
+  puts("PASS short swipes near either wall keep rebounds in front of the paw");
+}
 static void testLaser(void) {
   setup();
   p.pointer.disabled = 1;
@@ -285,6 +305,7 @@ int main(void) {
   testFood();
   testBed();
   testBall();
+  testWallSwipes();
   testLaser();
   testPartialCover();
   testArt();

@@ -4,7 +4,8 @@ SHELL := /bin/bash
 ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
-HEADERS = motion.h pixel.h toys.h props.h
+HEADERS = motion.h pixel.h toys.h props.h care.h
+PANEL_HEADERS = controls.h letters.h icons.h panel.h
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
 .PHONY: all test sanitize preview windows smoke
@@ -14,12 +15,13 @@ build:
 	mkdir -p build
 
 windows: build/Deskies.exe
-build/Deskies.exe: desktop.c $(HEADERS) | build
+build/Deskies.exe: desktop.c win_panel.h $(HEADERS) $(PANEL_HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< -luser32 -lgdi32 -ldwmapi -o $@
 
-test: build/test build/objects build/preview
+test: build/test build/objects build/test-panel build/preview
 	build/test
 	build/objects
+	build/test-panel
 	build/preview --trace 2> build/trajectory.txt
 
 build/test: test.c $(HEADERS) | build
@@ -28,23 +30,32 @@ build/test: test.c $(HEADERS) | build
 build/objects: tests/objects.c $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
+build/test-panel: tests/panel.c $(HEADERS) $(PANEL_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
 sanitize: | build
 	$(CC) $(WARN) -O1 -g $(SANITIZE) test.c -lm -o build/sanitize
 	build/sanitize
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/objects.c -lm -o build/sanitize-objects
 	build/sanitize-objects
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/panel.c -lm -o build/sanitize-panel
+	build/sanitize-panel
 	$(CC) $(WARN) -O1 -g $(SANITIZE) preview.c -lm -o build/sanitize-preview
 	build/sanitize-preview > /dev/null
 
-build/preview: preview.c $(HEADERS) | build
+build/preview: preview.c $(HEADERS) $(PANEL_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 preview: build/Mochi.gif build/Mochi.mp4
 build/scene.mkv: build/preview
-	$< | ffmpeg -loglevel error -f rawvideo -pixel_format bgra -video_size 896x504 -framerate 25 -i - -c:v ffv1 -y $@
+	$< | ffmpeg -loglevel error -f rawvideo -pixel_format bgra -video_size 1088x612 -framerate 25 -i - -c:v ffv1 -y $@
 
-build/Mochi.gif: build/scene.mkv
-	ffmpeg -loglevel error -i $< -filter_complex 'split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none' -loop 0 -y $@
+# Generate a palette separately so FFmpeg needn't queue all 650 full frames.
+build/palette.png: build/scene.mkv
+	ffmpeg -loglevel error -i $< -vf palettegen -frames:v 1 -y $@
+
+build/Mochi.gif: build/scene.mkv build/palette.png
+	ffmpeg -loglevel error -i $< -i build/palette.png -lavfi 'paletteuse=dither=none' -loop 0 -y $@
 
 build/Mochi.mp4: build/scene.mkv
 	ffmpeg -loglevel error -i $< -an -c:v libx264 -crf 13 -preset fast -pix_fmt yuv420p -movflags +faststart -y $@
