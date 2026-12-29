@@ -210,8 +210,11 @@ int main(void) {
     Sleep(10);
   CHECK(level(0) == 18);
   click(PORTRAIT);
-  Sleep(650);
-  CHECK(level(1) >= 67);
+  // Wait for the post-meal animation and the first energy tick. A fixed
+  // delay can sample 75.50%, which rounds differently a frame later.
+  for (int i = 0; i < 350 && (level(1) < 68 || level(2) >= 76); i++)
+    Sleep(10);
+  CHECK(level(1) == 68 && level(2) == 75);
   int meters[] = {level(0), level(1), level(2)};
   CHECK(IsWindowVisible(bed) && GetWindowRect(bed, &bedAt));
   CHECK(IsWindowVisible(ball) && GetWindowRect(ball, &ballAt));
@@ -220,6 +223,8 @@ int main(void) {
   CHECK(readSave(home.primary, saved) && readSave(home.backup, other));
   CHECK(!memcmp(saved, other, sizeof saved) && !memcmp(saved, "Deskies", 7));
   CHECK(GetFileAttributesW(home.pending) == INVALID_FILE_ATTRIBUTES);
+  for (int i = 0; i < 3; i++)
+    CHECK(round(takeLevel(saved + 8 + 8 * i)) == meters[i]);
   CHECK(launch());
   for (int i = 0; i < 3; i++)
     CHECK(level(i) == meters[i]);

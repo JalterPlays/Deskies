@@ -123,10 +123,16 @@ static void book(int x, int y, int width, int c) {
 #include "finishes.h"
 #include "furnishings.h"
 
+static int roomForFrame(const Decor *d) {
+  for (int i = 0; i < d->count; i++)
+    if (d->pieces[i].kind == CAT_TOWER && d->pieces[i].x > 226)
+      return 0;
+  return 1;
+}
 static void background(float day, const Decor *d) {
   memset(scene, 0, sizeof scene);
-  paperArt(d->choice[WALL], day);
-  floorArt(d->choice[FLOORING]);
+  paperArt(d->wall, day);
+  floorArt(d->flooring);
   noise = 101;
   offsetX = ROOM_X;
   offsetY = ROOM_Y;
@@ -215,12 +221,12 @@ static void background(float day, const Decor *d) {
                     : fold < 11 ? 0x9cd5bb
                                 : 0x568c94;
         c = blend(c, light, day);
-        if (d->choice[WALL]) {
+        if (d->wall) {
           int shade[3][4] = {{0x286266, 0x498e78, 0x81b687, 0x356959},
                              {0x35305b, 0x56539e, 0x8a80c2, 0x443777},
                              {0x984054, 0xca655b, 0xf49876, 0xaa5057}};
           int idx = fold < 3 ? 0 : fold < 8 ? 1 : fold < 11 ? 2 : 3;
-          c = blend(shade[d->choice[WALL] - 1][idx], 0xffde95, day * .14f);
+          c = blend(shade[d->wall - 1][idx], 0xffde95, day * .14f);
         }
         if (y >= 106 && y <= 112)
           c = y == 108 ? 0xffcc73 : 0xb8726b;
@@ -248,14 +254,16 @@ static void background(float day, const Decor *d) {
   book(300, 138, 29, 0x628b8e);
   offsetX = -117;
   offsetY = -12;
-  // Paw print in a small wooden frame.
-  panel(380, 46, 52, 49, 2, 0x4c2948);
-  panel(382, 48, 48, 45, 2, 0xf2a273);
-  rect(385, 51, 42, 39, 0x885161);
-  rect(387, 53, 38, 35, 0xffd699);
-  panel(396, 69, 20, 11, 4, 0xcb6954);
-  for (int i = 0; i < 4; i++)
-    disc(394 + 8 * i, i == 0 || i == 3 ? 67 : 62, 3, 0xcb6954);
+  // Leave an uncluttered backdrop when the high perch sits here.
+  if (roomForFrame(d)) {
+    panel(380, 46, 52, 49, 2, 0x4c2948);
+    panel(382, 48, 48, 45, 2, 0xf2a273);
+    rect(385, 51, 42, 39, 0x885161);
+    rect(387, 53, 38, 35, 0xffd699);
+    panel(396, 69, 20, 11, 4, 0xcb6954);
+    for (int i = 0; i < 4; i++)
+      disc(394 + 8 * i, i == 0 || i == 3 ? 67 : 62, 3, 0xcb6954);
+  }
   offsetX = offsetY = 0;
   if (day > 0) {
     for (int y = 0; y < (ROOM_H / 2); y++)
@@ -311,7 +319,7 @@ typedef enum {
 typedef struct {
   HomeControl hot, pressed, focus;
   const RoomEditor *editor;
-  int saved;
+  int saved, hint;
 } HomeUI;
 static const ButtonRect homeButtons[HC_COUNT] = {
     [HC_TRAVEL] = {178, 4, 73, 19},
@@ -418,15 +426,20 @@ static uint32_t over(uint32_t bg, uint32_t fg) {
 
 static void arrangementGuide(const RoomEditor *e) {
   Movable k = e->moving ? e->moving : e->hover;
+  if (!k && e->selected >= 0)
+    k = (Movable)(MOVE_UNIT + e->selected);
   if (!k)
     return;
   const Decor *d = &e->draft.decor;
   int x, y, w, height;
-  if (k == MOVE_UNIT) {
-    x = d->furnitureX;
+  if (k >= MOVE_UNIT) {
+    int i = k - MOVE_UNIT;
+    if (i >= d->count)
+      return;
+    x = d->pieces[i].x;
     y = 239;
     w = 30;
-    height = 239 - ((int[]){107, 91, 113, 90})[d->choice[FURNITURE]];
+    height = 239 - pieceTop(d->pieces[i].kind);
   } else if (k == MOVE_RUG) {
     x = d->rugX;
     y = 278;
@@ -458,22 +471,32 @@ static inline void renderHome(const Home *live, const Pet *p, const HomeUI *ui,
   const Home *h = e ? &e->draft : live;
   const Decor *d = &h->decor;
   static float cachedDay = -1;
-  static int wall = -1, floor = -1;
-  if (day != cachedDay || wall != d->choice[WALL] ||
-      floor != d->choice[FLOORING]) {
+  static int wall = -1, floor = -1, framed = -1;
+  if (day != cachedDay || wall != d->wall || floor != d->flooring ||
+      framed != roomForFrame(d)) {
+    framed = roomForFrame(d);
     background(day, d);
     cachedDay = day;
-    wall = d->choice[WALL];
-    floor = d->choice[FLOORING];
+    wall = d->wall;
+    floor = d->flooring;
   }
   memcpy(scene, wallpaper, sizeof scene);
   float time = p->time + (e ? e->elapsed : 0);
   sparkle(time, day);
   drawFurniture(d, time, day);
-  rugArt(d->rugX, d->choice[RUG]);
+  rugArt(d->rugX, d->rug);
+  if (h->indoors && !h->trip.active)
+    tankShelf(p);
   if (e)
     arrangementGuide(e);
-  if (ui->saved && !e) {
+  if (!e && !h->trip.active && h->indoors && !visiting(p) &&
+      playful(ui->hint)) {
+    const char *tip = ui->hint == CAT_TOWER ? "Climb tower" : "Watch fish";
+    int w = textSpan(tip, 1, 0);
+    panel(160 - w / 2 - 13, 10, w + 26, 21, 4, INK);
+    panel(162 - w / 2 - 13, 12, w + 22, 17, 3, 0xffedbf);
+    roomText(160 - w / 2, 17, tip, 0, INK);
+  } else if (ui->saved && !e) {
     panel(105, 12, 110, 23, 4, INK);
     panel(107, 14, 106, 19, 3, 0x97ebcb);
     roomText(125, 19, "Layout saved!", 0, INK);
@@ -508,7 +531,7 @@ static inline void renderHome(const Home *live, const Pet *p, const HomeUI *ui,
       continue;
     int x, y;
     layerOrigin(t, p, k, s, &x, &y);
-    drawStyledLayer(t, *p, k, h->decor.choice[CUSHION]);
+    drawStyledLayer(t, *p, k, h->decor.cushion);
     for (int j = 0; j < 48 * s; j++) {
       if ((unsigned)(y + j) >= ROOM_H)
         continue;
@@ -539,7 +562,7 @@ static inline Layer roomHit(const Home *h, const Pet *p, int x, int y) {
     if ((unsigned)(x - ox) >= (unsigned)(s * 48) ||
         (unsigned)(y - oy) >= (unsigned)(s * 48))
       continue;
-    drawStyledLayer(t, *p, k, h->decor.choice[CUSHION]);
+    drawStyledLayer(t, *p, k, h->decor.cushion);
     if (pixels[(y - oy) / s][(x - ox) / s] >> 24)
       return k;
   }
@@ -550,27 +573,6 @@ static inline Layer roomHit(const Home *h, const Pet *p, int x, int y) {
 // Feet stay anchored to the same pixel used by layerOrigin throughout.
 static inline void jumpSprite(JumpFrame f) {
   memset(pixels, 0, sizeof pixels);
-  float stretch = f.flying ? sinf(3.141593f * f.progress) : 0;
-  int reach = roundf(stretch * 10), dip = roundf(5 * f.dip);
-  int y = 35 + dip - reach / 2;
-  int head = 26 + reach / 2 + dip / 2;
-  int paws = 46 - roundf(stretch * (14 - 8 * f.progress));
-  int rear = 46 - reach / 2;
-  tail(16, y, 3, y + 1, 5, y - 14 + dip + reach / 2);
-  limb(16, y + 2, 18 - reach / 2, rear - 4, 's');
-  paw(18 - reach / 2, rear - 1);
-  limb(26, y + 2, 27 + reach, paws - 4, 's');
-  paw(27 + reach, paws - 1);
-  body(21, y, 12 + reach / 4, 8 - dip / 2);
-  oval(27, y, 5, 6 - dip / 2, 'w');
-  limb(15, y + 1, 14 - reach * 3 / 4, rear - 3, 'o');
-  paw(14 - reach * 3 / 4, rear);
-  limb(27, y + 2, 29 + reach + reach / 3, paws - 3, 'o');
-  paw(29 + reach + reach / 3, paws);
-  scarf(head, y - 7);
-  face(head, y - 25 + dip / 2,
-       f.dip > .65f        ? DREAM
-       : f.progress > .55f ? BRIGHT
-                           : LOOK_UP);
+  jumpPose(f.flying, f.progress, f.dip);
   faceDirection(f.dir);
 }

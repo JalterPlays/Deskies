@@ -26,8 +26,25 @@ typedef enum {
   TRACK,
   BAT_BALL,
   EAT,
-  POUNCE
+  POUNCE,
+  VISIT_LAND,
+  VISIT_APPROACH,
+  TOWER_SPRING,
+  TOWER_SCRAMBLE,
+  TOWER_PULL,
+  TOWER_PERCH,
+  TANK_JUMP,
+  WATCH_FISH,
+  VISIT_RETURN
 } Activity;
+
+// A room visit is transient. The current stage is the pet's activity.
+// Coordinates are the same 640x560 space as Mochi's ordinary movement.
+typedef struct {
+  int index, kind, side, automatic;
+  float center, walkX, seatX, fromX, fromY;
+  float gazeX, gazeY, paw, progress;
+} Visit;
 
 typedef struct {
   float x, y, recent;
@@ -51,6 +68,8 @@ typedef struct {
   float elapsed, napFor, cooldown, settle;
   Pointer pointer;
   Route route;
+  Visit visit;
+  double nextVisit;
   Care care;
 } Pet;
 #define FLOOR_ID UINTPTR_MAX
@@ -79,6 +98,25 @@ static int exposed(World *w, int i, float x) {
 static void change(Pet *p, Activity a) {
   p->activity = a;
   p->elapsed = 0;
+}
+#define FURNITURE_ID (UINTPTR_MAX - 1)
+static inline int visiting(const Pet *p) {
+  return p->activity >= VISIT_LAND && p->activity <= VISIT_RETURN;
+}
+// An interrupted climb must never leave a floating support or turn a
+// piece of furniture into a desktop window.
+static inline void endVisit(Pet *p) {
+  if (!visiting(p))
+    return;
+  if (p->support == FURNITURE_ID)
+    p->support = 0;
+  p->vx = p->vy = 0;
+  p->destination = 0;
+  p->wait = 1.6f;
+  p->settle = .45f;
+  p->nextVisit = p->time + 28;
+  p->pointer.recent = 0;
+  change(p, ROAM);
 }
 static void detach(Pet *p) {
   p->ignore = p->support;

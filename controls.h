@@ -1,4 +1,5 @@
 #pragma once
+#include "decor.h"
 #include "toys.h"
 
 // Stable child-control IDs for the Win32 panel. The preview drives the same
@@ -120,6 +121,19 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
     return "Picked up";
   if (p->activity == NAP)
     return "Sweet dreams";
+  if (visiting(p)) {
+    if (p->activity == WATCH_FISH)
+      return "Watching fish";
+    if (p->activity == TOWER_PERCH)
+      return "Up on top!";
+    if (p->activity == VISIT_RETURN)
+      return "Jumping down";
+    if (p->visit.kind == AQUARIUM)
+      return "Off to the fish";
+    if (p->activity == VISIT_APPROACH || p->activity == VISIT_LAND)
+      return "To the tower";
+    return "Climbing tower";
+  }
   if (p->love > 0) {
     if (t->reward == BOWL)
       return "That was tasty!";

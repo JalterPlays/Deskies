@@ -1,6 +1,6 @@
 #pragma once
-// The large furniture pieces are decorative. Their footprints use the back
-// wall, behind the play surfaces. The bed stays part of the toy simulation.
+// Each piece has a 60-pixel footprint. Keep the posts, platforms and fish
+// on the same grid as the routes used by Mochi.
 static void nightstand(int x, float day) {
   offsetX = x - 32;
   offsetY = 32;
@@ -114,9 +114,8 @@ static void aquarium(float time, float day) {
     dot(x + 1, y + 1, 0x74cef9);
   }
   for (int n = 0; n < 2; n++) {
-    float t = time * .9f + 3.141593f * n;
-    goldfish(30 + roundf(12 * sinf(t)), 137 + 15 * n + roundf(2 * cosf(t * 2)),
-             cosf(t) < 0 ? -1 : 1, n ? 0xff8950 : 0xffbf53);
+    Fish f = swimmingFish(time, n);
+    goldfish(30 + f.x, f.y, f.dir, n ? 0xff8950 : 0xffbf53);
   }
   rect(6, 122, 48, 2, 0xe4ffff);
   rect(7, 126, 2, 11, 0xdbffef);
@@ -163,24 +162,57 @@ static void catTower(float t) {
   disc(33, 190, 3, 0xffe78c);
   glint(33, 190, 4);
 }
-static void drawFurniture(const Decor *d, float t, float day) {
+static void drawPiece(Piece a, float t, float day) {
   noise = 129;
-  int x = d->furnitureX;
+  int x = a.x;
   rugOval(x, 237, 29, 3, 0x562d46);
   offsetX = x - 30;
   offsetY = 0;
-  switch (d->choice[FURNITURE]) {
-  case 1:
+  switch (a.kind) {
+  case BOOKSHELF:
     bookshelf();
     break;
-  case 2:
+  case AQUARIUM:
     aquarium(t, day);
     break;
-  case 3:
+  case CAT_TOWER:
     catTower(t);
     break;
   default:
     nightstand(x, day);
   }
   offsetX = offsetY = 0;
+}
+static void drawFurniture(const Decor *d, float t, float day) {
+  for (int i = 0; i < d->count; i++)
+    drawPiece(d->pieces[i], t, day);
+}
+// A little padded shelf slides out from the cabinet for an eye-level view.
+static void tankShelf(const Pet *p) {
+  if (!visiting(p) || p->visit.kind != AQUARIUM)
+    return;
+  float f = p->activity == TANK_JUMP      ? clamp(p->elapsed * 3.2f, 0, 1)
+            : p->activity == WATCH_FISH   ? 1
+            : p->activity == VISIT_RETURN ? clamp(1 - p->elapsed * 2.7f, 0, 1)
+                                          : 0;
+  if (f <= 0)
+    return;
+  int sign = -p->visit.side;
+  int u = roundf(p->visit.center * .5f) + sign * 20;
+  int span = roundf((fabsf(p->visit.seatX - p->visit.center) * .5f + 6) * f);
+  if (span < 6)
+    return;
+  int x = u - (sign < 0 ? span : 0), y = TANK_SEAT_Y / 2;
+  for (int i = 0; i < span / 2; i++) {
+    rect(u + i * sign, y + 8 + span / 2 - i, 3, 4, INK);
+    rect(u + i * sign, y + 9 + span / 2 - i, 2, 2, 0xe79967);
+  }
+  panel(x, y, span, 10, 3, INK);
+  rect(x + 2, y + 2, span - 4, 5, 0xab6659);
+  rect(x + 2, y + 1, span - 4, 4, 0x62c7ac);
+  rect(x + 3, y + 1, span - 6, 1, 0xc5f9cb);
+  if (p->activity == WATCH_FISH && p->visit.paw > .86f) {
+    int sx = roundf(p->visit.center * .5f) - p->visit.side * 26;
+    glint(sx, 148, 2 + roundf(2 * p->visit.paw));
+  }
 }

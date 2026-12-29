@@ -1,4 +1,4 @@
-# Deskies · Mochi 0.8
+# Deskies · Mochi 0.9
 
 Mochi is a pixel-art orange tabby with a little room of his own. Let him live in **Deskies Home** or invite him onto your Windows desktop to explore, chase the pointer, and climb your windows.
 
@@ -13,11 +13,21 @@ New profiles start in a furnished room. Drag the peach title bar to move Home. T
 
 There's one Mochi and one set of care levels. Home and the desktop each keep their own bed, ball, bowl and food. The panel controls the space Mochi is in. His desktop toys disappear when he comes inside and return on his next outing. He leaves the room furniture behind when he goes out. Inside Home, try moving the bed to the other side of the sill, tossing the ball, or clicking Mochi to pet him. The laser and casual cursor chase stay inside his current play area.
 
+## Climb the tower and watch the fish
+
+![Mochi scrambles up the cat tower, rests on the top perch, then hops across to watch two fish and raises a paw to the glass](docs/home-play.gif)
+
+Add a **Cat tower** and an **Aquarium** in **Decorate** and choose **Save layout**. Mochi visits them on his own when he's home and has time to play. Meals, naps and your commands take priority. **Stay here** pauses spontaneous visits.
+
+To invite him over, click the tower or aquarium in the room. He'll climb the post, settle on the top perch and jump back down, or hop onto the aquarium shelf and follow the fish with his eyes and a paw. Each activity can earn him three happiness points.
+
+With Home focused, press **T** for the tower or **F** for fish. You can also right-click Mochi and choose **Climb cat tower** or **Watch fish**. Repeating a command cycles through matching pieces. Click a particular copy to choose it directly. Right-click Mochi and choose **Jump down** to end a visit early. If you move the piece he's sitting on and save, he moves with it.
+
 ## Decorating Home
 
-![Deskies Home with a moonlit window, aquarium and the five rows of decorating options](docs/home-editor.png)
+![Deskies Home with an aquarium, bookshelf, cat tower and nightstand in the moonlit room and the decorating controls alongside](docs/home-editor.png)
 
-Choose **Decorate** in the title bar. The room changes as you pick swatches. Each row shows the selected design and a checkmark. While you decorate, Mochi peeks over the picker, the care panel steps aside and the simulation pauses. You can decorate even when Mochi is out on the desktop.
+Choose **Decorate** in the title bar. The room changes as you pick swatches. Checkmarks show the current finishes. The furniture row shows how many pieces are in the room. While you decorate, Mochi peeks over the picker, the care panel steps aside and the simulation pauses. You can decorate even when Mochi is out on the desktop.
 
 | Change | Choices |
 | --- | --- |
@@ -27,8 +37,12 @@ Choose **Decorate** in the title bar. The room changes as you pick swatches. Eac
 | Bed | Lavender, Strawberry, Water lily, Moon cloud |
 | Rug | Off, Sunflower, Ocean braid, Peach paws |
 
-Mix the five rows for **1,024 combinations** before moving anything. Choose one large piece of furniture and an optional rug. Slide the furniture along the back wall and the rug across the floor. Drag the bed, bowl or ball onto the floor or windowsill. They snap to the nearest open spot. Choosing a bed brings it back if it was put away. If Mochi is asleep in it, he stays asleep when you move it.
+The back wall fits **up to four pieces** in any combination, including duplicates. You can also leave it empty. The rug, bed, bowl and ball have their own space.
 
+- **Add** a piece by clicking its furniture swatch. Click again to add another copy. A small number shows how many you have of each kind.
+- **Move** a piece by dragging it along the back wall. Neighbours slide aside to make room. Drag past another piece to swap sides.
+- **Remove** a piece by selecting it and clicking **Remove** or pressing Delete. You can also right-click it while decorating. Other copies stay in place.
+- Slide the rug across the floor. Drag the bed, bowl or ball onto the floor or windowsill. They snap to the nearest open spot. Choosing a bed brings it back if it was put away. If Mochi is asleep in it, he stays asleep when you move it.
 - **Undo** and **Redo** work with Ctrl+Z and Ctrl+Y. Each drag counts as one change.
 - **Reset** restores the original design and positions of visible items. You can undo it. The amount of food in the bowl stays the same.
 - **Save layout** or Ctrl+S saves one room per Windows user and returns to play. Look for **Layout saved!**. If writing fails, your draft stays open so you can retry. Read-only profiles can preview designs with saving disabled.
@@ -70,17 +84,17 @@ Use **Save & quit** in the title bar or right-click Mochi and choose **Quit Desk
 
 Mochi starts at 63% hunger, 58% happiness and 76% energy on the first launch. After that, he remembers all three levels, including fractional points. They stay frozen while Deskies is closed. If he's already tired when you return, he'll look for a nap soon.
 
-On launch, Mochi starts in the space you last chose. The room opens in its default window position. Quitting during a jump saves the intended destination. Profiles from 0.5 and 0.6 reopen on the desktop with the original stats and layout. Their first save adds a furnished Home automatically. Profiles from 0.7 keep their existing room and desktop arrangements and start with the original finishes.
+On launch, Mochi starts in the space you last chose. The room opens in its default window position. Quitting during a jump saves the intended destination. Profiles from 0.5 and 0.6 reopen on the desktop with the original stats and layout. Their first save adds a furnished Home automatically. Profiles from 0.7 keep their existing room and desktop arrangements and start with the original finishes. Profiles from 0.8 keep their finishes and the exact position of their original piece. Each new piece and its position are saved too. Mochi starts a fresh activity when you reopen the app.
 
 The bed, bowl and ball return to their saved positions with any leftover food in the bowl. Positions scale with the usable desktop. If a window has an exposed edge in the same place, the item can ride it again. If the ledge is gone, gravity takes over. A moving ball starts at rest and the laser starts off. Mochi reassesses his needs when you reopen Deskies.
 
 Deskies saves when you choose **Save layout**, after each trip, about once a minute during play, when you hide the panel, when you quit and when Windows ends your session. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. The file stays on the computer running Deskies. There is no account or online sync.
 
-Each save is a versioned 112-byte record with a checksum. Deskies also reads the older 64-byte and 96-byte formats. Deskies writes and flushes a temporary file before replacing the main save. It then refreshes `Mochi.bak`. If the main file is missing or damaged, Deskies tries the backup and shows **Save recovered** on success. If both copies are missing or damaged, it starts with the defaults. If a file it needs is inaccessible or from a newer version, the session opens read-only. If saving fails, **Save unavailable** appears in the panel. When quitting, you can cancel and keep playing or exit without saving.
+Each save is a versioned 128-byte record with a checksum. Deskies also reads the older 64-byte, 96-byte and 112-byte formats. Deskies writes and flushes a temporary file before replacing the main save. It then refreshes `Mochi.bak`. If the main file is missing or damaged, Deskies tries the backup and shows **Save recovered** on success. If both copies are missing or damaged, it starts with the defaults. If a file it needs is inaccessible or from a newer version, the session opens read-only. If saving fails, **Save unavailable** appears in the panel. When quitting, you can cancel and keep playing or exit without saving.
 
 ## Toys and furniture
 
-Right-click Mochi to bring out a toy or a piece of furniture.
+Right-click Mochi to bring out a toy, bed or bowl. Use **Decorate** in Home to add or remove the larger furniture.
 
 | Menu command | How to use it |
 | --- | --- |
@@ -89,9 +103,9 @@ Right-click Mochi to bring out a toy or a piece of furniture.
 | **Send to bed** | Click the cushion to call Mochi for a nap. He also looks for it when he gets sleepy on his own. Click him to wake him. |
 | **Laser pointer** | Move the cursor to guide a glowing dot. Try a low sweep for a paw swipe or a higher one for a jump. Aim just above a clear window top to lead Mochi there. Toggle the command again to stop, or leave the pointer still for ten seconds. |
 
-Drag the bowl or bed above a wide, clear window edge and release. It lands on the sill, rides along when the window moves, and falls if the ledge goes away. The ball can bounce off window tops, the bowl and the bed. Furniture only moves when you drag it or its support changes.
+Drag the bowl or bed above a wide, clear window edge and release. It lands on the sill, rides along when the window moves, and falls if the ledge goes away. The ball can bounce off window tops, the bowl and the bed. The bed and bowl stay put until you drag them or their support changes.
 
-Right-click any physical object and choose **Put this away** to remove it. Right-click Mochi and choose **Put everything away** to clear his bed, bowl and ball and switch off the laser. The laser lets clicks through. It works independently of **Chase cursor**, which controls casual pursuit.
+Right-click the ball, bed or bowl and choose **Put this away** to remove it. Right-click Mochi and choose **Put everything away** to clear his bed, bowl and ball and switch off the laser. The laser lets clicks through. It works independently of **Chase cursor**, which controls casual pursuit.
 
 ## Playing with Mochi
 
@@ -116,20 +130,21 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | Target | Output or checks |
 | --- | --- |
 | `make windows` | Unsigned, standalone `build/Deskies.exe` |
-| `make test` | Motion, Home, all 1,024 designs, item placement, sprites, meters, save data, independent behavior and a preview replay |
+| `make test` | Motion, Home, 1,024 single-piece designs, 341 furniture lists, 108 tower and aquarium visits, sprites, meters, saves, independent behavior and a preview replay |
 | `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation, save format and preview |
-| `make preview` | `build/Mochi.gif` and `build/Mochi.mp4` |
+| `make preview` | `build/Mochi.gif`, `build/Mochi.mp4`, the close-up `build/Home.gif` and `build/home-editor.png` |
 | `make smoke` | Wine 10 / Xvfb desktop, Home and restart tests on a disposable 1280×800 display. Requires wine64, xvfb-run and xauth. |
 
-The 24-second preview renders 600 frames at 25 fps. It uses the app's editor, artwork, simulation and save format. A scripted pointer chooses starry wallpaper, walnut flooring, an aquarium, a cloud bed and a paw-print rug. It moves three items and saves. The preview clears its in-memory session, reloads the saved bytes and calls Mochi to his new bed. The landscape background, taskbar and pointer are demonstration artwork. The Windows tests separately launch fresh processes and read back real files.
+The 31-second preview renders 775 frames at 25 fps using the app’s editor, artwork, simulation and save format. The scripted pointer moves the bed, adds three pieces to the original nightstand, removes the bookshelf and saves. The preview checks the saved layout, then invites Mochi to climb the tower and watch the fish. The landscape background, taskbar and pointer are demonstration artwork. The Windows tests separately launch fresh processes and read back real files.
 
 ## Project layout
 
 - `motion.h` handles the activity state, steering, collisions and window tracking independently of the artwork.
 - `care.h` tracks the three levels. `controls.h` connects panel actions, activity labels and meter animation to the pet.
 - `home.h` maps between room and desktop coordinates, chooses a clear landing spot and animates travel in either direction. `room_art.h` draws the room, furniture, controls and jump poses. `win_home.h` hosts the interactive Home window.
-- `decor.h` defines the five choices and placement limits. `room_editor.h` manages the draft, snapping and history. `finishes.h`, `furnishings.h` and `picker.h` draw the options, room details and swatches.
-- `save.h` encodes and validates care and toy layouts. `home_save.h` reads all three save formats and stores both layouts, the selected space and decorations. `win_save.h` manages files and the recovery copy.
+- `decor.h` defines the five categories, the furniture list and position limits. `placement.h` adds, moves and removes individual pieces. `room_editor.h` manages the draft, snapping and history. `finishes.h`, `furnishings.h` and `picker.h` draw the options, room details and swatches.
+- `home_play.h` chooses furniture visits, plans approaches, animates the climb and tracks the same fish that the aquarium draws.
+- `save.h` encodes and validates care and toy layouts. `home_save.h` reads all four save formats and stores both layouts, the selected space and decorations. `win_save.h` manages files and the recovery copy.
 - `panel.h`, `letters.h` and `icons.h` draw the panel. `win_panel.h` hosts it in a separate Win32 window with named buttons and keyboard support.
 - `toys.h` handles decisions, object physics, pointer play, eating, bed use and interruptions. `props.h` draws the objects and thought bubbles.
 - `pixel.h` draws the 48×48 poses, expressions and effects. The desktop displays them at 3× scale.
@@ -138,8 +153,9 @@ The 24-second preview renders 600 frames at 25 fps. It uses the app's editor, ar
 - `tests/needs.c` checks priorities, interruptions, partial meals, boredom, naps, 1,500 layouts and two simulated hours of independent play.
 - `tests/save.c` checks the save format, damaged records, food, different desktop sizes and changing window ledges.
 - `tests/home.c` checks 2,500 round trips, room interactions, scales, lighting, migration, interrupted trips and corrupted saves.
-- `tests/decor.c` checks every combination, 4,000 placements, moving a sleeping Mochi, undo and redo, older saves and invalid choices.
-- `tests/windows_home.c` follows the actual overlay in both directions, moves and minimizes Home, changes the decor, checks Cancel, tests a failed save and retry, and verifies the layout after a restart.
+- `tests/decor.c` checks all single-piece designs, 4,000 placements, moving a sleeping Mochi, undo and redo, older saves and invalid choices.
+- `tests/furniture.c` checks the furniture combinations, crowded layouts, duplicate selection, precise landings, fish tracking, edits during visits and care priorities.
+- `tests/windows_home.c` follows the actual overlay in both directions, moves and minimizes Home, changes the decor, checks Cancel, tests a failed save and retry, and verifies the layout, tower climb and aquarium visit after a restart.
 - `tests/windows_smoke.c` checks the compiled app on a virtual display. It exercises a movable Win32 ledge, popup commands, transparent layers, panel controls, keyboard navigation and reopening a running session.
 - `tests/windows_restart.c` starts fresh processes to verify saving, restoring, removing toys, recovering from errors and acting independently after launch. `tests/save_fixture.h` isolates the Windows tests in temporary profile folders.
 

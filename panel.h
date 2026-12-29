@@ -159,7 +159,9 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
   Face mood = asleep || chewing || fmod(p->time, 3.8) < .11 ? DREAM
               : pressed || p->love > 0                      ? SMILE
               : p->activity == STRETCH                      ? YAWN
-              : play                                        ? HUNT
+              : p->activity == TOWER_PERCH                  ? SMILE
+              : p->activity == TOWER_SCRAMBLE               ? LOOK_UP
+              : (play || p->activity == WATCH_FISH)         ? HUNT
                                                             : BRIGHT;
   memset(pixels, 0, sizeof pixels);
   body(24, 35, 12, 9);
@@ -175,11 +177,12 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
   }
   uiText(75, 39, "Mochi", 2, 1, INK);
   uiText(75, 37, "Mochi", 2, 1, 0xffedc6);
-  const char *status =
-      ui->travelling ? (ui->indoors ? "Heading out!" : "Heading home")
-      : ui->notice && p->time < ui->noticeUntil && !t->focus && p->love <= 0
-          ? ui->notice
-          : activityText(p, t);
+  const char *status = ui->travelling
+                           ? (ui->indoors ? "Heading out!" : "Heading home")
+                       : ui->notice && p->time < ui->noticeUntil &&
+                               !visiting(p) && !t->focus && p->love <= 0
+                           ? ui->notice
+                           : activityText(p, t);
   uiText(75, 59, status, 1, 0, 0x402c5e);
   uiText(75, 58, status, 1, 0, HILITE);
   uiBox(2, 82, 192, 2, INK);

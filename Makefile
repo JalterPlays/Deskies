@@ -5,8 +5,8 @@ ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
 HEADERS = motion.h pixel.h toys.h props.h care.h
-HOME_HEADERS = home.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
-PANEL_HEADERS = controls.h letters.h icons.h panel.h
+HOME_HEADERS = home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
+PANEL_HEADERS = decor.h controls.h letters.h icons.h panel.h
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
 .PHONY: all test sanitize preview windows smoke
@@ -19,7 +19,7 @@ windows: build/Deskies.exe
 build/Deskies.exe: desktop.c win_panel.h win_home.h win_save.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< -luser32 -lgdi32 -ldwmapi -o $@
 
-test: build/test build/objects build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/preview
+test: build/test build/objects build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/preview
 	build/test
 	build/objects
 	build/test-panel
@@ -27,6 +27,7 @@ test: build/test build/objects build/test-panel build/test-save build/test-needs
 	build/test-needs
 	build/test-home
 	build/test-decor
+	build/test-furniture
 	build/preview --trace 2> build/trajectory.txt
 
 build/test: test.c $(HEADERS) | build
@@ -41,13 +42,16 @@ build/test-panel: tests/panel.c $(HEADERS) $(PANEL_HEADERS) | build
 build/test-save: tests/save.c save.h $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
-build/test-needs: tests/needs.c controls.h save.h $(HEADERS) | build
+build/test-needs: tests/needs.c controls.h decor.h save.h $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-home: tests/home.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-decor: tests/decor.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-furniture: tests/furniture.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 sanitize: | build
@@ -65,13 +69,15 @@ sanitize: | build
 	build/sanitize-home
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/decor.c -lm -o build/sanitize-decor
 	build/sanitize-decor
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/furniture.c -lm -o build/sanitize-furniture
+	build/sanitize-furniture
 	$(CC) $(WARN) -O1 -g $(SANITIZE) preview.c -lm -o build/sanitize-preview
 	build/sanitize-preview > /dev/null
 
 build/preview: preview.c preview_desktop.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
-preview: build/Mochi.gif build/Mochi.mp4
+preview: build/Mochi.gif build/Mochi.mp4 build/Home.gif build/home-editor.png
 build/scene.mkv: build/preview
 	$< | ffmpeg -loglevel error -f rawvideo -pixel_format bgra -video_size 1280x800 -framerate 25 -i - -c:v ffv1 -y $@
 
@@ -84,6 +90,18 @@ build/Mochi.gif: build/scene.mkv build/palette.png
 
 build/Mochi.mp4: build/scene.mkv
 	ffmpeg -loglevel error -i $< -an -c:v libx264 -crf 13 -preset fast -pix_fmt yuv420p -movflags +faststart -y $@
+
+# Recreate the README close-up between the Save and stretch animations.
+ROOM_CLIP = -ss 9.64 -t 19 -i build/scene.mkv
+ROOM_CROP = crop=652:620:96:60
+build/home-palette.png: build/scene.mkv
+	ffmpeg -loglevel error $(ROOM_CLIP) -vf '$(ROOM_CROP),palettegen' -frames:v 1 -y $@
+
+build/Home.gif: build/scene.mkv build/home-palette.png
+	ffmpeg -loglevel error $(ROOM_CLIP) -i build/home-palette.png -filter_complex '[0:v]$(ROOM_CROP)[room];[room][1:v]paletteuse=dither=none' -loop 0 -y $@
+
+build/home-editor.png: build/scene.mkv
+	ffmpeg -loglevel error -ss 6.4 -i $< -vf 'crop=1072:620:96:60,format=rgb24' -frames:v 1 -y $@
 
 build/smoke.exe: tests/windows_smoke.c tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@

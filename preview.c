@@ -1,5 +1,5 @@
-// A decorating session on a fictional desktop. Pointer samples drive the
-// actual room editor. The restart below clears RAM and decodes a real record.
+// A single continuous visit to Home. The scripted mouse drives the same
+// swatches, room hits and play routes as the Windows host.
 #include "home_save.h"
 #include "picker.h"
 #include "preview_desktop.h"
@@ -10,24 +10,17 @@ enum {
   TOP = 60,
   PX = 788,
   PY = 84,
-  EDIT = 37,
-  FERN = 62,
-  STARS = 86,
-  WOOD = 109,
-  TANK = 135,
-  MOON = 159,
-  PAWS = 181,
-  GRAB_BED = 207,
-  PLACE_BED = 230,
-  GRAB_UNIT = 254,
-  PLACE_UNIT = 282,
-  GRAB_RUG = 305,
-  PLACE_RUG = 323,
-  SAVE = 351,
-  QUIT = 403,
-  REOPEN = 445,
-  NAP_TIME = 494,
-  END_FRAME = 24 * FPS
+  EDIT = 28,
+  GRAB_BED = 48,
+  PLACE_BED = 70,
+  ADD_FISH = 101,
+  ADD_TOWER = 126,
+  ADD_BOOKS = 151,
+  REMOVE_BOOKS = 184,
+  SAVE = 217,
+  CLIMB_NOW = 259,
+  WATCH_NOW = 483,
+  END_FRAME = 31 * FPS
 };
 typedef struct {
   int x, y;
@@ -40,46 +33,32 @@ static float ease(int n, int a, int b) {
   return f * f * (3 - 2 * f);
 }
 static Point cursorPosition(int n) {
-  const Key keys[] = {{0, 736, 584},
-                      {8, 736, 584},
-                      {30, 414, 92},
+  const Key keys[] = {{0, 760, 590},
+                      {6, 760, 590},
+                      {EDIT - 4, 414, 92},
                       {EDIT + 4, 414, 92},
-                      {FERN - 5, 908, 181},
-                      {FERN + 6, 908, 181},
-                      {STARS - 5, 1006, 181},
-                      {STARS + 6, 1006, 181},
-                      {WOOD - 5, 908, 271},
-                      {WOOD + 6, 908, 271},
-                      {TANK - 5, 1006, 361},
-                      {TANK + 6, 1006, 361},
-                      {MOON - 5, 1104, 451},
-                      {MOON + 6, 1104, 451},
-                      {PAWS - 5, 1104, 541},
-                      {PAWS + 5, 1104, 541},
-                      {GRAB_BED - 3, 287, 450},
-                      {GRAB_BED, 287, 450},
-                      {PLACE_BED, 449, 450},
-                      {PLACE_BED + 6, 449, 450},
-                      {GRAB_UNIT - 4, 682, 410},
-                      {GRAB_UNIT, 682, 410},
-                      {PLACE_UNIT, 202, 410},
-                      {PLACE_UNIT + 6, 202, 410},
-                      {GRAB_RUG - 4, 422, 634},
-                      {GRAB_RUG, 422, 634},
-                      {PLACE_RUG, 502, 634},
-                      {PLACE_RUG + 6, 502, 634},
-                      {SAVE - 5, 1040, 635},
-                      {SAVE + 6, 1040, 635},
-                      {382, 1026, 267},
-                      {QUIT - 6, 1045, 114},
-                      {QUIT + 5, 1045, 114},
-                      {REOPEN - 6, 160, 762},
-                      {REOPEN + 3, 160, 762},
-                      {478, 339, 572},
-                      {NAP_TIME - 4, 449, 450},
-                      {NAP_TIME + 4, 449, 450},
-                      {529, 758, 563},
-                      {END_FRAME, 758, 563}};
+                      {GRAB_BED - 3, 287, 447},
+                      {GRAB_BED, 287, 447},
+                      {PLACE_BED, 411, 447},
+                      {PLACE_BED + 4, 411, 447},
+                      {ADD_FISH - 5, 1006, 361},
+                      {ADD_FISH + 6, 1006, 361},
+                      {ADD_TOWER - 5, 1104, 361},
+                      {ADD_TOWER + 6, 1104, 361},
+                      {ADD_BOOKS - 5, 908, 361},
+                      {ADD_BOOKS + 9, 908, 361},
+                      {REMOVE_BOOKS - 5, 1080, 586},
+                      {REMOVE_BOOKS + 9, 1080, 586},
+                      {SAVE - 6, 1033, 635},
+                      {SAVE + 6, 1033, 635},
+                      {CLIMB_NOW - 12, 562, 429},
+                      {CLIMB_NOW + 5, 562, 429},
+                      {CLIMB_NOW + 24, 764, 561},
+                      {WATCH_NOW - 42, 764, 561},
+                      {WATCH_NOW - 11, 177, 409},
+                      {WATCH_NOW + 5, 177, 409},
+                      {WATCH_NOW + 21, 104, 640},
+                      {END_FRAME, 104, 640}};
   for (size_t i = 1; i < sizeof keys / sizeof keys[0]; i++) {
     Key a = keys[i - 1], b = keys[i];
     if (n <= b.frame) {
@@ -92,9 +71,9 @@ static Point cursorPosition(int n) {
 }
 static int pressing(int n, int action) { return n >= action - 4 && n < action; }
 static void pointerArt(Point q, int n) {
-  const int clicks[] = {EDIT, FERN, STARS,     WOOD,       TANK,
-                        MOON, PAWS, PLACE_BED, PLACE_UNIT, PLACE_RUG,
-                        SAVE, QUIT, REOPEN,    NAP_TIME};
+  const int clicks[] = {EDIT,      PLACE_BED, ADD_FISH,
+                        ADD_TOWER, ADD_BOOKS, REMOVE_BOOKS,
+                        SAVE,      CLIMB_NOW, WATCH_NOW};
   for (size_t i = 0; i < sizeof clicks / sizeof clicks[0]; i++) {
     int age = n - clicks[i];
     if (age < 0 || age > 8)
@@ -139,37 +118,25 @@ static void shadow(int x, int y, int w, int h) {
 }
 static void compose(int n, const Home *h, Pet *p, HomeUI ui,
                     const RoomEditor *e, PanelState *care, Point q) {
-  int open = n < QUIT || n >= REOPEN;
   desktopSky(n / (float)FPS);
-  if (open) {
-    shadow(LEFT, TOP, e->active ? STUDIO_W : HOME_W, HOME_H);
-    renderHome(h, p, &ui, 0);
-    if (e->active)
-      renderPicker(e);
-    else {
-      shadow(PX, PY, PANEL_W, PANEL_H);
-      renderPanel(p, &h->room.toys, care);
-    }
-  } else {
-    bar(63, FLOOR + 4, 107, 20, 0x514676);
-    makeSymbol(ICON_PAW);
-    for (int j = 0; j < 18; j++)
-      for (int i = 0; i < 18; i++)
-        if (pixels[j][i])
-          bar(67 + i, FLOOR + 4 + j, 1, 1, pixels[j][i]);
-    labelAt(91, FLOOR + 9, "Deskies", 0xffecce);
+  shadow(LEFT, TOP, e->active ? STUDIO_W : HOME_W, HOME_H);
+  renderHome(h, p, &ui, .05f);
+  if (e->active)
+    renderPicker(e);
+  else {
+    shadow(PX, PY, PANEL_W, PANEL_H);
+    renderPanel(p, &h->room.toys, care);
   }
   for (int y = 0; y < H * 2; y++)
     for (int x = 0; x < W * 2; x++)
       frame[y][x] = canvas[y / 2][x / 2];
-  if (open)
-    for (int y = 0; y < 2 * HOME_H; y++) {
-      memcpy(&frame[TOP + y][LEFT], homeImage[y], sizeof homeImage[0]);
-      if (e->active)
-        for (int x = 0; x < 2 * PICKER_W; x++)
-          frame[TOP + y][LEFT + HOME_W * 2 + x] = pickerImage[y / 2][x / 2];
-    }
-  if (open && !e->active)
+  for (int y = 0; y < 2 * HOME_H; y++) {
+    memcpy(&frame[TOP + y][LEFT], homeImage[y], sizeof homeImage[0]);
+    if (e->active)
+      for (int x = 0; x < 2 * PICKER_W; x++)
+        frame[TOP + y][LEFT + HOME_W * 2 + x] = pickerImage[y / 2][x / 2];
+  }
+  if (!e->active)
     for (int y = 0; y < PANEL_H * 2; y++)
       for (int x = 0; x < PANEL_W * 2; x++)
         if (panelImage[y / 2][x / 2])
@@ -184,6 +151,10 @@ static void fresh(Home *h, Pet *p) {
       .desk = {.world = {.area = {0, 0, 2 * W, 2 * FLOOR, 0}, .scale = 3}}};
   *p = (Pet){.dir = 1, .care = {34, 77, 64}};
   furnishRoom(h);
+  h->decor.wall = 2;
+  h->decor.flooring = 1;
+  h->decor.rug = 3;
+  h->decor.cushion = 3;
 }
 int main(int argc, char **argv) {
   int trace = argc > 1 && !strcmp(argv[1], "--trace");
@@ -195,7 +166,8 @@ int main(int argc, char **argv) {
   RoomEditor e = {0};
   PanelState care = {.indoors = 1};
   SessionRecord record = {0};
-  int slept = 0;
+  Activity last = ROAM;
+  int perch = 0, climb = 0, watch = 0, reached = 0;
   if (!trace)
     paintMeadow();
   for (int n = 0; n < END_FRAME; n++) {
@@ -204,7 +176,7 @@ int main(int argc, char **argv) {
     int u = q.x - LEFT - ROOM_LEFT * 2, v = q.y - TOP - ROOM_TOP * 2;
     HomeUI ui = {.editor = &e,
                  .hot = homeControlAt(x, y),
-                 .saved = n >= SAVE && n < QUIT};
+                 .saved = n >= SAVE && n < SAVE + 55 && !visiting(&p)};
     if (pressing(n, EDIT))
       ui.pressed = HC_EDIT;
     if (n == EDIT && (ui.hot != HC_EDIT || !beginDecorating(&e, &h)))
@@ -214,8 +186,8 @@ int main(int argc, char **argv) {
       e.hot = editAt(x, y);
       e.hover = furnishingAt(&e, u, v);
       e.down = EC_NONE;
-      const int actions[] = {FERN, STARS, WOOD, TANK, MOON, PAWS};
-      for (int i = 0; i < 6; i++) {
+      const int actions[] = {ADD_FISH, ADD_TOWER, ADD_BOOKS};
+      for (int i = 0; i < 3; i++) {
         if (pressing(n, actions[i]))
           e.down = e.hot;
         if (n == actions[i]) {
@@ -227,15 +199,24 @@ int main(int argc, char **argv) {
                     groupName[k / 4], finishName[k / 4][k % 4]);
         }
       }
-      if (n == GRAB_BED || n == GRAB_UNIT || n == GRAB_RUG)
+      if (n == GRAB_BED)
         if (!startArranging(&e, u, v))
           return 1;
       if (e.moving)
         arrangeAt(&e, u, v);
-      if (n == PLACE_BED || n == PLACE_UNIT || n == PLACE_RUG) {
+      if (n == PLACE_BED) {
         if (trace)
           fprintf(stderr, "DRAG %5.2f item %d\n", n / (float)FPS, e.moving);
         endArranging(&e, 0);
+      }
+      if (pressing(n, REMOVE_BOOKS))
+        e.down = EC_REMOVE;
+      if (n == REMOVE_BOOKS) {
+        assert(e.hot == EC_REMOVE && e.draft.decor.count == 4 &&
+               e.selected == 3);
+        removeSelected(&e);
+        if (trace)
+          fprintf(stderr, "REMOVE %5.2f Bookshelf\n", n / (float)FPS);
       }
       if (pressing(n, SAVE))
         e.down = EC_SAVE;
@@ -251,53 +232,57 @@ int main(int argc, char **argv) {
                   SESSION_SIZE);
       }
     }
-    if (n == QUIT) {
-      if (controlAt((q.x - PX) / 2, (q.y - PY) / 2) != UI_SAVE_QUIT ||
-          !encodeSession(&record, &h, &p))
+    if (n == SAVE) {
+      Home restored;
+      Pet pet;
+      fresh(&restored, &pet);
+      if (decodeSession(record.bytes, sizeof record, &restored, &pet) !=
+          RECORD_OK)
         return 1;
-      memset(&h, 0, sizeof h);
-      memset(&p, 0, sizeof p);
-      memset(&e, 0, sizeof e);
+      assert(h.decor.count == 3 && h.room.toys.items[BED].x == 309 &&
+             sameDecor(&h.decor, &restored.decor));
+      assert(h.decor.pieces[1].kind == AQUARIUM &&
+             h.decor.pieces[2].kind == CAT_TOWER);
     }
-    if (n == REOPEN) {
-      fresh(&h, &p);
-      if (decodeSession(record.bytes, SESSION_SIZE, &h, &p) != RECORD_OK)
-        return 1;
-      assert(h.indoors &&
-             !memcmp(h.decor.choice, (uint8_t[]){2, 1, 2, 3, 3}, DECOR_ROWS));
-      assert(h.decor.furnitureX == 50 && h.decor.rugX == 200 &&
-             h.room.toys.items[BED].x == 347);
-      assert(h.room.toys.items[BED].support == SILL_ID);
-      enterSpace(&h, &p);
-      care = (PanelState){
-          .indoors = 1, .notice = "Welcome back!", .noticeUntil = 3};
-      if (trace)
-        fprintf(stderr, "LOAD %5.2f furniture %d rug %d bed %.0f\n",
-                n / (float)FPS, h.decor.furnitureX, h.decor.rugX,
-                h.room.toys.items[BED].x);
-    }
-    if (!e.active && (n < QUIT || n >= REOPEN)) {
+    if (!e.active) {
       care.hot = controlAt((q.x - PX) / 2, (q.y - PY) / 2);
-      care.pressed = pressing(n, QUIT) ? UI_SAVE_QUIT : UI_NONE;
-      if (n == NAP_TIME) {
-        assert(roomHit(&h, &p, u, v) == BED);
-        useItem(&h.room.world, &h.room.toys, &p, BED);
+      int target =
+          roomHit(&h, &p, u, v) == LAYER_COUNT ? invitingAt(&h, u, v) : -1;
+      if (target >= 0)
+        ui.hint = h.decor.pieces[target].kind;
+      if (n == CLIMB_NOW || n == WATCH_NOW) {
+        if (target != (n == CLIMB_NOW ? 2 : 1) ||
+            !inviteToPiece(&h, &p, target, 0))
+          return 1;
+        care.notice = NULL;
       }
       pointAt(&h.room.world, &h.room.toys, &p, 1, u, v);
       for (int i = 0; i < 5; i++)
         advanceSpace(&h, &p, .008f);
       updateMeters(&care, &p, 1.f / FPS);
-      if (h.room.toys.inBed && p.activity == NAP)
-        slept++;
+      if (p.activity != last && trace)
+        fprintf(stderr, "PLAY %5.2f %s at %.0f,%.0f\n", n / (float)FPS,
+                activityText(&p, &h.room.toys), p.x, p.y);
+      last = p.activity;
+      if (p.activity == TOWER_SCRAMBLE)
+        climb++;
+      if (p.activity == TOWER_PERCH)
+        perch++;
+      if (p.activity == WATCH_FISH) {
+        watch++;
+        if (p.visit.paw > .86f)
+          reached++;
+      }
     }
     if (!trace)
       compose(n, &h, &p, ui, &e, &care, q);
   }
-  assert(slept >= 2 * FPS);
+  assert(climb > 32 && perch > 70 && watch > 150 && reached > 6 &&
+         p.support == FLOOR_ID && !visiting(&p));
   if (trace)
     fprintf(stderr,
-            "PASS %d frames, all five categories, three moves, save, quit, "
-            "restore and %d frames asleep in the new bed\n",
-            END_FRAME, slept);
+            "PASS %d frames, three pieces saved, %d climbing, %d perched, %d "
+            "watching fish, %d paw at glass, safe return\n",
+            END_FRAME, climb, perch, watch, reached);
   return 0;
 }

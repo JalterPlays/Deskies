@@ -27,11 +27,8 @@ static void makeSamples(void) {
     sampleArt(WALL, i, 21, 10, SW, SH, SW, SH);
     floorArt(i);
     sampleArt(FLOORING, i, 30, 245, 52, 30, SW, SH);
-    Decor d = originalDecor();
-    d.furnitureX = 80;
-    d.choice[FURNITURE] = i;
     memset(scene, 0, sizeof scene);
-    drawFurniture(&d, 0, 1);
+    drawPiece((Piece){i, 80}, 0, 1);
     int y = ((int[]){106, 88, 113, 90})[i];
     sampleArt(FURNITURE, i, 49, y, 62, 240 - y, 19, SH);
     memset(scene, 0, sizeof scene);
@@ -52,9 +49,17 @@ static void tickMark(int x, int y, int c) {
   for (int i = 0; i < 7; i++)
     rect(x + 3 + i, y + 6 - i, 2, 2, c);
 }
+static int chosenStyle(const Decor *d, int group) {
+  return ((int[]){d->wall, d->flooring, 0, d->cushion, d->rug})[group];
+}
 static void pickerSwatch(const RoomEditor *e, EditControl c) {
   int n = c - EC_FIRST, row = n / STYLE_COUNT, id = n % STYLE_COUNT;
-  int selected = e->draft.decor.choice[row] == id;
+  const Decor *d = &e->draft.decor;
+  int copies = 0;
+  if (row == FURNITURE)
+    for (int i = 0; i < d->count; i++)
+      copies += d->pieces[i].kind == id;
+  int selected = row == FURNITURE ? copies > 0 : chosenStyle(d, row) == id;
   int hot = c == e->hot || c == e->focus;
   ButtonRect b = editButton(c);
   int x = b.x - HOME_W, y = b.y + (e->down == c);
@@ -75,7 +80,16 @@ static void pickerSwatch(const RoomEditor *e, EditControl c) {
       if (pixel)
         dot(x + 3 + i, y + 3 + j, pixel);
     }
-  if (selected) {
+  if (row == FURNITURE) {
+    panel(x + 32, y, 13, 13, 2, selected ? 0x234853 : 0x674052);
+    panel(x + 33, y + 1, 11, 10, 2, selected ? 0x308473 : 0xb86758);
+    if (copies)
+      roomText(x + 36, y + 3, (char[]){'0' + copies, 0}, 0, HILITE);
+    else {
+      rect(x + 35, y + 5, 7, 2, HILITE);
+      rect(x + 38, y + 3, 2, 7, HILITE);
+    }
+  } else if (selected) {
     panel(x + 30, y, 15, 13, 2, 0x244853);
     panel(x + 31, y + 1, 13, 11, 2, 0x3e9c84);
     tickMark(x + 32, y + 2, HILITE);
@@ -143,21 +157,49 @@ static inline void renderPicker(const RoomEditor *e) {
         dot(169 + i, 4 + j, pixels[j][i]);
   for (int row = 0; row < DECOR_ROWS; row++) {
     int y = 34 + 45 * row;
-    int picked = e->draft.decor.choice[row];
-    const char *name = finishName[row][picked];
+    const Decor *d = &e->draft.decor;
+    const char *name = finishName[row][chosenStyle(d, row)];
+    char counter[24];
+    if (row == FURNITURE) {
+      snprintf(counter, sizeof counter, "%s%d of %d",
+               d->count < MAX_PIECES ? "Add   " : "Full   ", d->count,
+               MAX_PIECES);
+      name = counter;
+    }
     roomText(10, y, groupName[row], 1, INK);
     roomText(PICKER_W - 10 - textSpan(name, 1, 0), y, name, 0, 0x70415d);
     for (int i = 0; i < STYLE_COUNT; i++)
       pickerSwatch(e, (EditControl)(EC_FIRST + row * STYLE_COUNT + i));
   }
-  const char *tip = e->readOnly              ? "Read only. Cancel to close."
-                    : e->error               ? "Save failed. Try again."
-                    : e->moving == MOVE_UNIT ? "Slide along the wall"
+  const Decor *d = &e->draft.decor;
+  int hasSelection = (unsigned)e->selected < d->count;
+  const char *tip = e->readOnly ? "Read only"
+                    : e->error  ? "Save failed. Retry."
+                    : e->fullUntil > e->elapsed
+                        ? (hasSelection ? "Full. Remove one"
+                                        : "Full. Select a piece to remove")
+                    : e->moving >= MOVE_UNIT ? "Slide along wall"
                     : e->moving == MOVE_RUG  ? "Slide across the floor"
                     : e->moving              ? "Drop on the sill or floor"
-                                             : "Drag items in the room to move";
-  int mid = (PICKER_W - textSpan(tip, 1, 0)) / 2;
-  roomText(mid, 262, tip, 0, e->error || e->readOnly ? 0xa3364a : 0x694153);
+                    : hasSelection
+                        ? finishName[FURNITURE][d->pieces[e->selected].kind]
+                        : "Click to add. Drag to move.";
+  int mid = hasSelection ? 11 : (PICKER_W - textSpan(tip, 1, 0)) / 2;
+  roomText(mid, 261, tip, 0,
+           e->error || e->readOnly || e->fullUntil > e->elapsed ? 0xa3364a
+                                                                : 0x694153);
+  if (hasSelection) {
+    ButtonRect b = editButton(EC_REMOVE);
+    int x = b.x - HOME_W, y = b.y + (e->down == EC_REMOVE);
+    panel(x, y, b.w, b.h, 2, INK);
+    panel(x + 1, y + 1, b.w - 2, b.h - 3, 1,
+          e->hot == EC_REMOVE || e->focus == EC_REMOVE ? 0xffedce : 0xffae98);
+    for (int n = 0; n < 7; n++) {
+      rect(x + 8 + n, y + 4 + n, 2, 2, 0x933e53);
+      rect(x + 8 + n, y + 10 - n, 2, 2, 0x933e53);
+    }
+    roomText(x + 21, y + 4, "Remove", 0, INK);
+  }
   pickerAction(e, EC_CANCEL);
   pickerAction(e, EC_SAVE);
   for (int y = 0; y < HOME_H; y++)

@@ -83,7 +83,7 @@ static void paw(int x, int y) {
   draw(x - 3, y - 4, ".#####.", "#wwwww#", "#wwwww#", "#wcwcw#", ".#####.");
 }
 typedef enum { BRIGHT, DREAM, SMILE, YAWN, HUNT, LOOK_UP } Face;
-static void face(int x, int y, Face mood) {
+static void aimFace(int x, int y, Face mood, int glanceX, int glanceY) {
   draw(x - 13, y, "...###...............###...", "..#llo##...........##oll#..",
        "..#lwplo##..###..##olpwl#..", ".#llpbpool##lol##loopbpll#.",
        ".#lopppooolososooolopppol#.", ".#loppoooslososolsoooppol#.",
@@ -95,10 +95,10 @@ static void face(int x, int y, Face mood) {
        ".#wwwwwwwwwwwwwwwwwwwwwww#.", "..##wwwwwwwwwwwwwwwwwww##..",
        "....##cwwwwwwwwwwwwwc##....", "......####ccccccc####......",
        "..........#######..........");
-  int h = y + (mood == LOOK_UP ? 8 : 10);
+  int h = y + (mood == LOOK_UP ? 8 : 10) + glanceY;
   int shift = mood == HUNT || mood == LOOK_UP ? 2 : 0;
   for (int i = -1; i <= 1; i += 2) {
-    int a = x + i * 6 - 2 + shift;
+    int a = x + i * 6 - 2 + shift + glanceX;
     if (mood == DREAM)
       draw(a, h + 2, "#...#", ".###.");
     else if (mood == SMILE || mood == YAWN)
@@ -109,12 +109,14 @@ static void face(int x, int y, Face mood) {
       draw(a, h, ".###.", "#ww##", "#w###", "###a#", ".###.");
   }
   x += shift;
+  h -= glanceY;
   draw(x - 2, h + 3, ".ppp.", "..#..", "#.#.#", ".#.#.");
   if (mood == YAWN)
     draw(x - 3, h + 4, "..###..", ".#aaa#.", ".#haa#.", ".#hpp#.", "..###..");
   else if (mood == SMILE)
     draw(x - 3, h + 4, ".#####.", "..#h#..", "...#...");
 }
+static void face(int x, int y, Face mood) { aimFace(x, y, mood, 0, 0); }
 static void sleepPose(Pet p) {
   // Lower head onto paws and wrap tail around the muzzle. Reverse when waking.
   float f =
@@ -157,7 +159,7 @@ static void bowPose(Pet p) {
 }
 static void climbPose(Pet p) {
   int swing = (int)roundf(4 * sinf(p.elapsed * 13.5f));
-  int lift = p.activity == MANTLE ? 3 : 0;
+  int lift = p.activity == MANTLE || p.activity == TOWER_PULL ? 3 : 0;
   int x = 22;
   tail(23, 34, 5, 32, 6 + swing / 2, 42);
   limb(24, 36, 36, 40 - swing / 2, 's');
@@ -173,6 +175,73 @@ static void climbPose(Pet p) {
   paw(37, lo + 2);
   scarf(x + 1, 21);
   face(x, 3 - lift / 2, LOOK_UP);
+}
+static void jumpPose(int flying, float progress, float crouch) {
+  float stretch = flying ? sinf(3.141593f * progress) : 0;
+  int reach = roundf(stretch * 10), dip = roundf(5 * crouch);
+  int y = 35 + dip - reach / 2;
+  int head = 26 + reach / 2 + dip / 2;
+  int paws = 46 - roundf(stretch * (14 - 8 * progress));
+  int rear = 46 - reach / 2;
+  tail(16, y, 3, y + 1, 5, y - 14 + dip + reach / 2);
+  limb(16, y + 2, 18 - reach / 2, rear - 4, 's');
+  paw(18 - reach / 2, rear - 1);
+  limb(26, y + 2, 27 + reach, paws - 4, 's');
+  paw(27 + reach, paws - 1);
+  body(21, y, 12 + reach / 4, 8 - dip / 2);
+  oval(27, y, 5, 6 - dip / 2, 'w');
+  limb(15, y + 1, 14 - reach * 3 / 4, rear - 3, 'o');
+  paw(14 - reach * 3 / 4, rear);
+  limb(27, y + 2, 29 + reach + reach / 3, paws - 3, 'o');
+  paw(29 + reach + reach / 3, paws);
+  scarf(head, y - 7);
+  face(head, y - 25 + dip / 2,
+       crouch > .65f     ? DREAM
+       : progress > .55f ? BRIGHT
+                         : LOOK_UP);
+}
+// The tip of the tail curls behind a seated Mochi. When the lower fish
+// passes he leans forward, looks down and raises a paw to the glass.
+static void seated(Pet p) {
+  int fish = p.activity == WATCH_FISH;
+  float t = p.elapsed;
+  int swish = roundf(3 * sinf(3.2f * t));
+  int tilt = fish ? roundf(p.visit.gazeX * 2) : roundf(sinf(t * 2.1f));
+  int look = fish ? roundf(3 * p.visit.gazeY) : 0;
+  int reach = fish ? roundf(14 * p.visit.paw) : 0;
+  int bob = sinf(3.5f * t) > 0;
+  int headX = fish ? 28 + tilt : 24 + tilt;
+  int headY = fish ? 9 + look - bob : 8 - bob;
+  tail(18, 39, 2, 46, 5 + swish / 2, 34 - swish);
+  if (!reach) {
+    limb(26, 31, 32, 43, 's');
+    paw(32, 46);
+  }
+  body(20, 33 - bob, 11, 12);
+  body(17, 39, 9, 7);
+  oval(26, 34 - bob, 5, 8, 'w');
+  paw(18, 46);
+  limb(24, 32, 25, 43, 'o');
+  paw(25, 46);
+  scarf(25 + tilt, 25 - bob);
+  int blink = fmodf(t + .47f, 3.2f) < .12f;
+  Face mood = blink                  ? DREAM
+              : fish                 ? HUNT
+              : t > .8f && t < 2.25f ? SMILE
+                                     : BRIGHT;
+  aimFace(headX, headY, mood, fish ? roundf(p.visit.gazeX) : 0,
+          fish ? roundf(p.visit.gazeY) : 0);
+  if (reach > 0) {
+    int tx = 30 + reach, ty = 44 - roundf(reach * 1.44f);
+    limb(29, 34, tx - 3, ty + 1, 'o');
+    paw(tx, ty + 2);
+  }
+  if (!fish && t > .52f && t < 2.55f) {
+    int h = 6 + roundf(2 * sinf(t * 4));
+    draw(39, h, "...y...", "..ywy..", ".yywyy.", "ywwwwwy", ".yywyy.",
+         "..ywy..", "...y...");
+    draw(5, h + 6, "..w..", "..y..", "wywyw", "..y..", "..w..");
+  }
 }
 static void standing(Pet p) {
   int air = !p.support, run = !air && p.vx != 0 && !p.held;
@@ -266,6 +335,14 @@ static inline void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
   if (p.held)
     standing(p);
+  else if (p.activity == WATCH_FISH || p.activity == TOWER_PERCH)
+    seated(p);
+  else if (p.activity == TOWER_SCRAMBLE ||
+           (p.activity == TOWER_PULL && p.visit.progress < .51f))
+    climbPose(p);
+  else if (p.activity == TOWER_SPRING || p.activity == TANK_JUMP ||
+           p.activity == VISIT_LAND || p.activity == VISIT_RETURN)
+    jumpPose(1, p.visit.progress, 0);
   else if (p.activity == EAT)
     eatPose(p);
   else if (p.activity == NAP ||

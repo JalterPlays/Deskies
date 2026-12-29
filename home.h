@@ -29,7 +29,7 @@ typedef struct {
 typedef struct {
   Space desk, room;
   Decor decor;
-  int indoors;
+  int indoors, nextPiece;
   Trip trip;
 } Home;
 typedef struct {
@@ -241,9 +241,17 @@ static inline int updateTrip(Home *h, Pet *p, RoomView view, float dt) {
   return 1;
 }
 
+#include "home_play.h"
 static inline void advanceSpace(Home *h, Pet *p, float dt) {
   Space *s = currentSpace(h);
+  if (h->indoors && visiting(p)) {
+    advanceObjects(&s->world, &s->toys, dt);
+    visitStep(h, p, dt);
+    return;
+  }
   advance(&s->world, &s->toys, p, dt);
+  if (h->indoors)
+    considerFurniture(h, p);
   if (!h->indoors)
     advanceObjects(&h->room.world, &h->room.toys, dt);
 }

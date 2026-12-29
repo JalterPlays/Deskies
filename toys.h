@@ -122,6 +122,7 @@ static void updateItem(World *w, Layer k, Item *a, float dt) {
   fitItem(w, k, a);
 }
 static void stopPlay(Toys *t, Pet *p) {
+  endVisit(p);
   if ((t->focus == BED || (p->activity == NAP && p->elapsed > 0)) &&
       p->care.energy <= TIRED_AT)
     p->nextNap = p->time + 30;
@@ -235,6 +236,7 @@ static inline void useItem(World *w, Toys *t, Pet *p, Layer k) {
   }
 }
 static inline void grabItem(Toys *t, Pet *p, Layer k) {
+  endVisit(p);
   if (t->independent || t->focus == LASER || t->focus == k ||
       (t->inBed && k == BED))
     stopPlay(t, p);

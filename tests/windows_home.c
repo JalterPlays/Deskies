@@ -15,7 +15,8 @@ enum {
   DECORATE = 304,
   CHOICE = 401,
   CANCEL_LAYOUT = 421,
-  SAVE_LAYOUT = 422
+  SAVE_LAYOUT = 422,
+  REMOVE_PIECE = 423
 };
 static TestHome files;
 static PROCESS_INFORMATION child;
@@ -166,9 +167,27 @@ static int checkDecor(int changed) {
     return 0;
   Decor expected = originalDecor();
   if (changed)
-    memcpy(expected.choice, (uint8_t[]){2, 1, 2, 3, 1}, DECOR_ROWS);
+    expected = (Decor){
+        .wall = 2,
+        .flooring = 1,
+        .cushion = 3,
+        .rug = 1,
+        .rugX = 160,
+        .count = 3,
+        .pieces = {{NIGHTSTAND, 290}, {AQUARIUM, 36}, {CAT_TOWER, 228}}};
   return sameDecor(&h.decor, &expected) && h.indoors &&
          h.room.toys.items[BED].visible && h.desk.toys.items[BALL].visible;
+}
+static int awaitActivity(const WCHAR *expected) {
+  ULONGLONG until = GetTickCount64() + 8000;
+  WCHAR title[96];
+  do {
+    GetWindowText(room, title, 96);
+    if (!wcscmp(title, expected))
+      return 1;
+    Sleep(16);
+  } while (GetTickCount64() < until);
+  return 0;
 }
 static int studio(void) {
   RECT r;
@@ -209,6 +228,11 @@ static int studio(void) {
   int selection[] = {2, 1, 2, 3, 1};
   for (int i = 0; i < 5; i++)
     click(room, CHOICE + 4 * i + selection[i]);
+  click(room, CHOICE + 8 + CAT_TOWER);
+  CHECK(IsWindowVisible(GetDlgItem(room, REMOVE_PIECE)));
+  click(room, CHOICE + 8 + AQUARIUM);
+  click(room, REMOVE_PIECE);
+  CHECK(!IsWindowVisible(GetDlgItem(room, REMOVE_PIECE)));
   lock = CreateFile(files.primary, GENERIC_READ, FILE_SHARE_READ, NULL,
                     OPEN_EXISTING, 0, NULL);
   CHECK(lock != INVALID_HANDLE_VALUE);
@@ -230,6 +254,15 @@ static int studio(void) {
   click(room, PANEL);
   SendMessage(room, WM_CLOSE, 0, 0);
   CHECK(checkDecor(1) && IsWindowVisible(panel) && !IsIconic(room));
+  CHECK(PostMessage(room, WM_KEYDOWN, 'T', 1));
+  CHECK(awaitActivity(L"Deskies Home - Climbing tower") &&
+        awaitActivity(L"Deskies Home - Up on top!"));
+  CHECK(PostMessage(room, WM_KEYDOWN, 'F', 1));
+  CHECK(awaitActivity(L"Deskies Home - Watching fish"));
+  click(panel, 206);
+  CHECK(awaitActivity(L"Deskies Home"));
+  puts("PASS multiple saved pieces, remove one duplicate, tower climb and "
+       "perch, fish watching and petting");
   CHECK(quit() && checkDecor(1));
   puts("PASS failed write kept draft and previous save, retry, restart, reset "
        "and undo, discard on close");

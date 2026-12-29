@@ -107,24 +107,26 @@ static void controls(void) {
   resetDecor(&e);
   assert(sameDecor(&e.draft.decor, &h.decor) && e.draft.room.toys.food == 1);
   undoDecor(&e, -1);
-  assert(e.draft.decor.choice[RUG] == 3);
+  assert(e.draft.decor.rug == 3);
   undoDecor(&e, 1);
-  assert(e.draft.decor.choice[RUG] == 0);
+  assert(e.draft.decor.rug == 0);
   e.error = 1;
   renderPicker(&e);
   assert(furnishingAt(&e, -1, 100) == MOVE_NONE &&
          furnishingAt(&e, 350, ROOM_H) == MOVE_NONE);
-  puts("PASS 22 picker buttons, distinct thumbnails, undo cap, branching redo, "
+  puts("PASS 23 picker buttons, distinct thumbnails, undo cap, branching redo, "
        "reset and no free meals");
 }
 static void moves(void) {
   init();
   Home before = h;
   assert(beginDecorating(&e, &h));
-  selectStyle(FURNITURE, 2);
+  e.selected = 0;
+  removeSelected(&e);
+  selectStyle(FURNITURE, AQUARIUM);
   selectStyle(RUG, 1);
-  drag(580, 320, 90, 320, MOVE_UNIT);
-  assert(e.draft.decor.furnitureX == 45);
+  drag(72, 320, 90, 320, MOVE_UNIT);
+  assert(e.draft.decor.pieces[0].x == 45);
   drag(320, 520, 384, 520, MOVE_RUG);
   assert(e.draft.decor.rugX == 192);
   drag(185, 340, 352, 340, MOVE_BED);
@@ -140,9 +142,9 @@ static void moves(void) {
   int index = e.index;
   assert(startArranging(&e, 90, 300));
   arrangeAt(&e, 1308, 0);
-  assert(e.draft.decor.furnitureX == FURN_MAX && !applyDecor(&e, &h, &p));
+  assert(e.draft.decor.pieces[0].x == FURN_MAX && !applyDecor(&e, &h, &p));
   endArranging(&e, 1);
-  assert(e.index == index && e.draft.decor.furnitureX == 45);
+  assert(e.index == index && e.draft.decor.pieces[0].x == 45);
   assert(applyDecor(&e, &h, &p));
   assert(h.room.toys.food == 1 && h.desk.toys.food == 2 && h.decor.rugX == 192);
   for (int i = 0; i < 4000; i++) {
@@ -196,7 +198,7 @@ static void petSafety(void) {
   assert(beginDecorating(&e, &h));
   selectStyle(CUSHION, 3);
   assert(applyDecor(&e, &h, &p));
-  assert(h.room.toys.items[BED].visible && h.decor.choice[CUSHION] == 3);
+  assert(h.room.toys.items[BED].visible && h.decor.cushion == 3);
   assert(!memcmp(&h.desk, &desk, sizeof desk) &&
          !memcmp(&p, &before, sizeof p) && !h.indoors);
   puts("PASS moving a sleeping pet with its bed, bed recovery, travel lock and "
@@ -212,36 +214,62 @@ static void migration(void) {
   put32(v2 + 92, checksumBytes(v2, 92));
   Home old = h;
   Pet pet = p;
-  h.decor.choice[WALL] = 3;
+  h.decor.wall = 3;
   assert(decodeSession(v2, sizeof v2, &h, &p) == RECORD_OK);
   assert(sameDecor(&old.decor, &h.decor) && h.indoors &&
          h.room.toys.food == 1 && h.desk.toys.food == 2);
   assert(!memcmp(&p.care, &pet.care, sizeof p.care));
+  uint8_t v3[HOME_V3_SIZE];
+  memcpy(v3, record.bytes, 108);
+  v3[7] = 3;
+  for (int style = 0; style < STYLE_COUNT; style++) {
+    v3[94] = style;
+    put32(v3 + 100, 51 + style);
+    put32(v3 + 108, checksumBytes(v3, 108));
+    assert(decodeSession(v3, sizeof v3, &h, &p) == RECORD_OK);
+    assert(h.decor.count == 1 && h.decor.pieces[0].kind == style &&
+           h.decor.pieces[0].x == 51 + style);
+  }
+  v3[94] = 4;
+  put32(v3 + 108, checksumBytes(v3, 108));
+  assert(decodeSession(v3, sizeof v3, &h, &p) == RECORD_INVALID);
   Home unchanged = h;
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < 17; i++) {
     SessionRecord bad = record;
     uint8_t *d = bad.bytes;
     if (i < 5)
-      d[92 + i] = 4;
+      d[92 + i] = 5;
     else if (i < 8)
       d[92 + i] = 1;
     else if (i == 8)
-      put32(d + 100, 0);
+      put32(d + 100, 4);
     else if (i == 9)
       put32(d + 100, UINT32_MAX);
     else if (i == 10)
       put32(d + 104, RUG_MIN - 1);
-    else
+    else if (i == 11)
       put32(d + 104, RUG_MAX + 1);
+    else if (i == 12)
+      put32(d + 108, FURN_MIN - 1);
+    else if (i == 13)
+      put32(d + 108, FURN_MAX + 1);
+    else if (i == 14)
+      put32(d + 112, 150);
+    else if (i == 15) {
+      d[94] = 2;
+      put32(d + 112, 274);
+    } else
+      d[94] = MAX_PIECES + 1;
     put32(d + SESSION_CHECK, checksumBytes(d, SESSION_CHECK));
     assert(decodeSession(d, SESSION_SIZE, &h, &p) == RECORD_INVALID);
     assert(!memcmp(&h, &unchanged, sizeof h));
   }
   v2[84] ^= 2;
   assert(decodeSession(v2, sizeof v2, &h, &p) == RECORD_INVALID);
-  h.decor.choice[RUG] = 255;
+  h.decor.rug = 255;
   assert(!encodeSession(&record, &h, &p));
-  puts("PASS 0.7 upgrade and rejection of invalid choices, reserved fields, "
+  puts("PASS 0.7 and 0.8 upgrade and rejection of invalid choices, reserved "
+       "fields, "
        "coordinates and corrupt records");
 }
 int main(void) {

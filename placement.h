@@ -1,0 +1,81 @@
+#pragma once
+#include "decor.h"
+
+// Work from the unmodified layout for each pointer sample. Crossing another
+// centre switches sides. If there is no gap, slide neighbours just far enough
+// to fit. The array order stays stable even while pieces exchange places.
+static inline void slidePiece(Decor *d, int moving, int to) {
+  int order[MAX_PIECES], size = 0;
+  if ((unsigned)moving >= d->count)
+    return;
+  if (to < FURN_MIN)
+    to = FURN_MIN;
+  if (to > FURN_MAX)
+    to = FURN_MAX;
+  for (int i = 0; i < d->count; i++) {
+    if (i == moving)
+      continue;
+    int j = size++;
+    while (j && d->pieces[order[j - 1]].x > d->pieces[i].x) {
+      order[j] = order[j - 1];
+      j--;
+    }
+    order[j] = i;
+  }
+  int pos = 0;
+  while (pos < size && d->pieces[order[pos]].x < to)
+    pos++;
+  int lo = FURN_MIN + pos * PIECE_GAP, hi = FURN_MAX - (size - pos) * PIECE_GAP;
+  int x = to < lo ? lo : to > hi ? hi : to;
+  d->pieces[moving].x = x;
+  int edge = x;
+  for (int i = pos - 1; i >= 0; i--) {
+    Piece *b = &d->pieces[order[i]];
+    if (b->x <= edge - PIECE_GAP)
+      break;
+    edge -= PIECE_GAP;
+    b->x = edge;
+  }
+  edge = x;
+  for (int i = pos; i < size; i++) {
+    Piece *b = &d->pieces[order[i]];
+    if (b->x >= edge + PIECE_GAP)
+      break;
+    edge += PIECE_GAP;
+    b->x = edge;
+  }
+}
+// Prefer a free end of the wall. Only shift existing pieces when all
+// remaining gaps are too small, minimizing total distance moved.
+static inline int addPiece(Decor *d, int kind) {
+  if (d->count >= MAX_PIECES || (unsigned)kind >= STYLE_COUNT)
+    return -1;
+  int id = d->count, bestCost = 1000000;
+  int preferred = kind == AQUARIUM    ? 36
+                  : kind == CAT_TOWER ? 278
+                  : kind == BOOKSHELF ? 33
+                                      : 290;
+  Decor best = *d;
+  for (int x = FURN_MIN; x <= FURN_MAX; x++) {
+    Decor candidate = *d;
+    candidate.pieces[candidate.count++] = (Piece){kind, x};
+    slidePiece(&candidate, id, x);
+    int cost = abs(candidate.pieces[id].x - preferred);
+    for (int i = 0; i < id; i++)
+      cost += 512 * abs(d->pieces[i].x - candidate.pieces[i].x);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = candidate;
+    }
+  }
+  *d = best;
+  return id;
+}
+static inline int removePiece(Decor *d, int index) {
+  if ((unsigned)index >= d->count)
+    return 0;
+  for (int i = index + 1; i < d->count; i++)
+    d->pieces[i - 1] = d->pieces[i];
+  d->pieces[--d->count] = (Piece){0};
+  return 1;
+}

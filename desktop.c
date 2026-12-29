@@ -47,7 +47,9 @@ enum Command {
   CMD_CLEAR,
   CMD_REMOVE,
   CMD_PANEL,
-  CMD_TRAVEL
+  CMD_TRAVEL,
+  CMD_TOWER,
+  CMD_FISH
 };
 
 static BOOL CALLBACK collect(HWND h, LPARAM unused) {
@@ -207,6 +209,18 @@ static int decorate(EditControl action) {
   controls.ui.noticeUntil = p.time + 2.2;
   return 1;
 }
+static void invite(int index) {
+  if (drag.hwnd || menu || quitting || house.editor.active)
+    return;
+  if (inviteToPiece(&home, &p, index, 0)) {
+    controls.ui.notice = NULL;
+    house.savedUntil = 0;
+    house.ui.hint = 0;
+    refreshHome(1);
+    refreshPanel(0, 1);
+    paintAll();
+  }
+}
 static void travel(void) {
   if (drag.hwnd || menu || quitting || home.trip.active || house.editor.active)
     return;
@@ -254,6 +268,12 @@ static void fromPanel(Control k) {
 
 static void command(int action, Layer k) {
   samplePointer(&p, 0, 0, 0);
+  if (action == CMD_JUMP && jumpFromFurniture(&p))
+    return;
+  if (action == CMD_TOWER || action == CMD_FISH) {
+    invite(nextOfKind(&home, action == CMD_TOWER ? CAT_TOWER : AQUARIUM));
+    return;
+  }
   if (action == CMD_TRAVEL) {
     travel();
     return;
@@ -273,6 +293,7 @@ static void command(int action, Layer k) {
   if (action == CMD_STAY) {
     p.paused = !p.paused;
     if (p.paused) {
+      endVisit(&p);
       if (space->toys.focus)
         stopPlay(&space->toys, &p);
       if (onWall(&p))
@@ -328,12 +349,19 @@ static void showMenu(HWND h, Layer k, POINT q) {
   if (k == CAT) {
     AppendMenu(m, 0, CMD_STAY, p.paused ? L"Resume roaming" : L"Stay here");
     UINT grounded = p.support ? MF_ENABLED : MF_GRAYED;
-    AppendMenu(m, grounded, CMD_JUMP, L"Jump");
-    AppendMenu(m, grounded, CMD_NAP,
+    int onFurniture = p.support == FURNITURE_ID;
+    AppendMenu(m, grounded, CMD_JUMP, onFurniture ? L"Jump down" : L"Jump");
+    UINT canNap =
+        onFurniture && !space->toys.items[BED].visible ? MF_GRAYED : grounded;
+    AppendMenu(m, canNap, CMD_NAP,
                p.activity == NAP ? L"Wake up" : L"Take a nap");
-    AppendMenu(m, grounded, CMD_STRETCH, L"Stretch");
+    AppendMenu(m, onFurniture ? MF_GRAYED : grounded, CMD_STRETCH, L"Stretch");
     AppendMenu(m, nearestSide(&space->world, &p).side ? MF_ENABLED : MF_GRAYED,
                CMD_CLIMB, L"Climb window");
+    if (home.indoors && firstOfKind(&home.decor, CAT_TOWER) >= 0)
+      AppendMenu(m, 0, CMD_TOWER, L"Climb cat tower");
+    if (home.indoors && firstOfKind(&home.decor, AQUARIUM) >= 0)
+      AppendMenu(m, 0, CMD_FISH, L"Watch fish");
     AppendMenu(m, p.pointer.disabled ? 0 : MF_CHECKED, CMD_CHASE,
                L"Chase cursor");
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
@@ -462,7 +490,9 @@ static void mouseInput(HWND h, Layer k, UINT msg) {
 static void tickScene(void) {
   static ULONGLONG last, checked;
   ULONGLONG now = GetTickCount64();
-  float dt = fminf(.06f, (now - last) * .001f);
+  // Establish the baseline on the first tick. System uptime is not time
+  // played and must not advance newly restored care on the first frame.
+  float dt = last ? fminf(.06f, (now - last) * .001f) : 0;
   last = now;
   if (menu || quitting)
     return;
@@ -511,6 +541,7 @@ static void tickScene(void) {
   if (!visible) {
     controls.ui.hot = UI_NONE;
     house.ui.hot = HC_NONE;
+    house.ui.hint = 0;
   }
   POINT at = ci.ptScreenPos;
   if (home.indoors && inside)
@@ -654,7 +685,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   if (!SetTimer(views[CAT].hwnd, 1, 16, NULL))
     return 1;
   if (!createPanel(instance, &home.desk.world, &p, &space->toys, fromPanel) ||
-      !createHomeWindow(instance, &home, &p, travel, mouseInput, decorate))
+      !createHomeWindow(instance, &home, &p, travel, mouseInput, decorate,
+                        invite))
     return 1;
   if (saves.readOnly)
     EnableWindow(house.swatch[EC_SAVE], FALSE);

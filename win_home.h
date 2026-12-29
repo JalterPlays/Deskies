@@ -19,6 +19,8 @@ typedef struct {
   int scale, keyboard, route;
   ULONGLONG lastPaint;
   void (*travel)(void);
+  void (*invite)(int);
+  int reported;
   void (*mouse)(HWND, Layer, UINT);
 } HomeWindow;
 static HomeWindow house;
@@ -65,6 +67,13 @@ static int pointerOnHome(POINT pt, int *inside) {
     house.lastPaint = 0;
   }
   *inside = hit && hit == house.hwnd;
+  house.ui.hint = 0;
+  if (*inside && house.home->indoors && !visiting(house.pet)) {
+    POINT q = roomPoint(pt);
+    int i = invitingAt(house.home, q.x, q.y);
+    if (i >= 0 && roomHit(house.home, house.pet, q.x, q.y) == LAYER_COUNT)
+      house.ui.hint = house.home->decor.pieces[i].kind;
+  }
   return *inside || (hit && IsChild(house.hwnd, hit));
 }
 static void drawHomeWindow(void) {
@@ -89,6 +98,19 @@ static void refreshHome(int force) {
     return;
   v->lastPaint = now;
   RoomEditor *e = &v->editor;
+  int reported = !e->active && h->indoors && visiting(v->pet)
+                     ? 1 + v->pet->activity * STYLE_COUNT + v->pet->visit.kind
+                     : 0;
+  if (reported != v->reported) {
+    WCHAR title[96] = L"Deskies Home";
+    if (reported) {
+      wcscat(title, L" - ");
+      MultiByteToWideChar(CP_UTF8, 0, activityText(v->pet, &h->room.toys), -1,
+                          title + wcslen(title), 76);
+    }
+    SetWindowText(v->hwnd, title);
+    v->reported = reported;
+  }
   int route = e->active ? 4 : h->indoors + 2 * h->trip.active;
   if (route != v->route) {
     v->route = route;
@@ -104,6 +126,12 @@ static void refreshHome(int force) {
     EnableWindow(v->button[HC_MINIMIZE], !h->trip.active);
   }
   if (e->active) {
+    int remove = (unsigned)e->selected < e->draft.decor.count;
+    if (!!IsWindowVisible(v->swatch[EC_REMOVE]) != remove) {
+      if (!remove && GetFocus() == v->swatch[EC_REMOVE])
+        SetFocus(v->hwnd);
+      ShowWindow(v->swatch[EC_REMOVE], remove ? SW_SHOWNOACTIVATE : SW_HIDE);
+    }
     if (!!IsWindowEnabled(v->button[HC_EDIT]) != (e->index > 0))
       EnableWindow(v->button[HC_EDIT], e->index > 0);
     if (!!IsWindowEnabled(v->button[HC_TRAVEL]) != (e->index < e->last))
@@ -212,10 +240,12 @@ static void editorMode(EditControl action) {
       v->savedUntil = GetTickCount64() + 2200;
   }
   v->ui.hot = v->ui.pressed = HC_NONE;
+  v->ui.hint = 0;
   v->keyboard = 0;
   SetFocus(v->hwnd);
   for (int c = EC_FIRST; c < EC_COUNT; c++)
-    ShowWindow(v->swatch[c], e->active ? SW_SHOWNOACTIVATE : SW_HIDE);
+    ShowWindow(v->swatch[c],
+               e->active && c != EC_REMOVE ? SW_SHOWNOACTIVATE : SW_HIDE);
   fitHome(!e->active && v->restorePosition ? &v->beforeEdit : NULL);
   refreshHome(1);
   if (!e->active && v->restorePanel) {
@@ -254,13 +284,19 @@ static void editorMouse(HWND h, UINT message) {
     }
     return;
   }
-  if (message != WM_LBUTTONDOWN && !e->moving)
+  if (message != WM_RBUTTONUP && message != WM_LBUTTONDOWN && !e->moving)
     return;
   POINT pt;
   if (!GetCursorPos(&pt))
     return;
   POINT q = roomPoint(pt);
-  if (message == WM_LBUTTONDOWN) {
+  if (message == WM_RBUTTONUP && !e->moving) {
+    Movable item = furnishingAt(e, q.x, q.y);
+    if (item >= MOVE_UNIT) {
+      e->selected = (int)item - MOVE_UNIT;
+      removeSelected(e);
+    }
+  } else if (message == WM_LBUTTONDOWN) {
     if (startArranging(e, q.x, q.y))
       SetCapture(h);
   } else if (message == WM_MOUSEMOVE || message == WM_LBUTTONUP) {
@@ -322,11 +358,12 @@ static LRESULT CALLBACK homeEvents(HWND h, UINT message, WPARAM key,
                                         : furnishingAt(&v->editor, q.x, q.y);
         if (item) {
           SetCursor(
-              LoadCursor(NULL, item >= MOVE_UNIT ? IDC_SIZEWE : IDC_SIZEALL));
+              LoadCursor(NULL, item >= MOVE_RUG ? IDC_SIZEWE : IDC_SIZEALL));
           return TRUE;
         }
       } else
-        hand = roomHit(v->home, v->pet, q.x, q.y) != LAYER_COUNT;
+        hand = roomHit(v->home, v->pet, q.x, q.y) != LAYER_COUNT ||
+               invitingAt(v->home, q.x, q.y) >= 0;
     }
     if (hand) {
       SetCursor(LoadCursor(NULL, IDC_HAND));
@@ -381,6 +418,8 @@ static LRESULT CALLBACK homeEvents(HWND h, UINT message, WPARAM key,
         undoDecor(e, 1);
       else if (k == HC_PANEL)
         resetDecor(e);
+      else if (c == EC_REMOVE)
+        removeSelected(e);
       else
         chooseFinish(e, c);
       refreshHome(1);
@@ -422,6 +461,11 @@ static LRESULT CALLBACK homeEvents(HWND h, UINT message, WPARAM key,
       Layer k = roomHit(v->home, v->pet, q.x, q.y);
       if (k != LAYER_COUNT)
         v->mouse(h, k, message);
+      else if (message == WM_LBUTTONDOWN) {
+        int index = invitingAt(v->home, q.x, q.y);
+        if (index >= 0)
+          v->invite(index);
+      }
     }
     return 0;
   }
@@ -448,6 +492,20 @@ static int homeKey(MSG *msg) {
   UINT vk = (UINT)msg->wParam;
   if (vk == VK_ESCAPE) {
     SendMessage(h, WM_CLOSE, 0, 0);
+    return 1;
+  }
+  if (house.editor.active && vk == VK_DELETE) {
+    if (!(msg->lParam & (1u << 30))) {
+      removeSelected(&house.editor);
+      refreshHome(1);
+    }
+    return 1;
+  }
+  if (!house.editor.active && (vk == 'F' || vk == 'T') &&
+      !(GetKeyState(VK_CONTROL) & 0x8000)) {
+    int index = nextOfKind(house.home, vk == 'F' ? AQUARIUM : CAT_TOWER);
+    if (index >= 0 && !(msg->lParam & (1u << 30)))
+      house.invite(index);
     return 1;
   }
   if (house.editor.active && (GetKeyState(VK_CONTROL) & 0x8000) &&
@@ -484,10 +542,11 @@ static int homeKey(MSG *msg) {
 static int createHomeWindow(HINSTANCE instance, const Home *home,
                             const Pet *pet, void (*travel)(void),
                             void (*mouse)(HWND, Layer, UINT),
-                            int (*decorate)(EditControl)) {
+                            int (*decorate)(EditControl), void (*invite)(int)) {
   HomeWindow *v = &house;
   v->home = home;
   v->decorate = decorate;
+  v->invite = invite;
   v->ui.editor = &v->editor;
   v->pet = pet;
   v->travel = travel;
@@ -530,11 +589,14 @@ static int createHomeWindow(HINSTANCE instance, const Home *home,
     WCHAR label[72];
     if (i < EC_CANCEL) {
       int row = (i - EC_FIRST) / STYLE_COUNT, id = (i - EC_FIRST) % STYLE_COUNT;
-      snprintf(name, sizeof name, "%s - %s", groupName[row],
+      snprintf(name, sizeof name, "%s - %s",
+               row == FURNITURE ? "Add furniture" : groupName[row],
                finishName[row][id]);
     } else
       snprintf(name, sizeof name, "%s",
-               i == EC_SAVE ? "Save layout" : "Cancel");
+               i == EC_REMOVE ? "Remove selected furniture"
+               : i == EC_SAVE ? "Save layout"
+                              : "Cancel");
     MultiByteToWideChar(CP_UTF8, 0, name, -1, label, 72);
     v->swatch[i] = CreateWindowEx(
         0, L"BUTTON", label, WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, b.x * s,
