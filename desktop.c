@@ -1,16 +1,32 @@
 #define UNICODE
-#include "pixel.h"
+#include "props.h"
 #include <dwmapi.h>
 #include <windows.h>
 
 static World w = {.scale = 3};
 static Pet p = {.dir = 1};
-static HWND pet;
-static HDC dc;
-static uint32_t *bits;
-static POINT start;
-static float dx, dy;
-static int moved, menu;
+static Toys toys;
+typedef struct {
+  HWND hwnd;
+  HDC dc;
+  uint32_t *bits;
+  uint32_t previous[48][48];
+  POINT last;
+  HGDIOBJ old;
+  HBITMAP bitmap;
+  int shown;
+} Surface;
+static Surface views[LAYER_COUNT];
+
+static int menu;
+typedef struct {
+  HWND hwnd;
+  POINT start;
+  float dx, dy;
+  Flick flick;
+  int moved;
+} Drag;
+static Drag drag;
 enum Command {
   CMD_STAY = 1,
   CMD_JUMP,
@@ -18,11 +34,20 @@ enum Command {
   CMD_NAP,
   CMD_STRETCH,
   CMD_CLIMB,
-  CMD_CHASE
+  CMD_CHASE,
+  CMD_BALL,
+  CMD_FOOD,
+  CMD_BED,
+  CMD_LASER,
+  CMD_CLEAR,
+  CMD_REMOVE
 };
 
 static BOOL CALLBACK collect(HWND h, LPARAM unused) {
-  if (h == pet || !IsWindowVisible(h) || IsIconic(h) || h == GetShellWindow())
+  for (int k = 0; k < LAYER_COUNT; k++)
+    if (views[k].hwnd == h)
+      return TRUE;
+  if (!IsWindowVisible(h) || IsIconic(h) || h == GetShellWindow())
     return TRUE;
   WCHAR name[128] = {0};
   GetClassName(h, name, 128);
@@ -54,76 +79,118 @@ static void scan(void) {
   w.count = 0;
   EnumWindows(collect, 0);
 }
-static void paintPet(void) {
-  static uint32_t previous[48][48];
-  static POINT last;
-  render(p);
+static void paintLayer(Layer k) {
+  Surface *v = &views[k];
   int s = w.scale, n = 48 * s;
-  POINT at = {(LONG)p.x - n / 2, (LONG)p.y - n + s}, zero = {0};
-  // Sitting and sleeping often repeat the same sprite for many ticks.
-  int changed = memcmp(previous, pixels, sizeof pixels) != 0;
-  if (!changed && last.x == at.x && last.y == at.y)
+  int x, y;
+  layerOrigin(&toys, &p, k, s, &x, &y);
+  POINT at = {x, y}, zero = {0};
+  drawLayer(&toys, p, k);
+  int changed = memcmp(v->previous, pixels, sizeof pixels) != 0;
+  if (!changed && v->last.x == x && v->last.y == y)
     return;
   if (changed)
     for (int i = 0; i < n; i++)
       for (int j = 0; j < n; j++)
-        bits[i * n + j] = pixels[i / s][j / s];
+        v->bits[i * n + j] = pixels[i / s][j / s];
   SIZE size = {n, n};
   BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-  if (UpdateLayeredWindow(pet, NULL, &at, &size, dc, &zero, 0, &blend,
+  if (UpdateLayeredWindow(v->hwnd, NULL, &at, &size, v->dc, &zero, 0, &blend,
                           ULW_ALPHA)) {
-    last = at;
+    v->last = at;
     if (changed)
-      memcpy(previous, pixels, sizeof pixels);
+      memcpy(v->previous, pixels, sizeof pixels);
   } else
-    memset(previous, 0, sizeof previous);
+    memset(v->previous, 0, sizeof v->previous);
 }
-static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
-  POINT q;
-  BOOL cursorOK = (msg == WM_LBUTTONDOWN || msg == WM_RBUTTONUP ||
-                   (msg == WM_MOUSEMOVE && p.held)) &&
-                  GetCursorPos(&q);
-  if (!cursorOK)
-    q = (POINT){(LONG)p.x, (LONG)p.y};
-  switch (msg) {
-  case WM_MOUSEACTIVATE:
-    return MA_NOACTIVATE;
-  case WM_LBUTTONDOWN:
-    start = q;
-    dx = p.x - q.x;
-    dy = p.y - q.y;
-    moved = 0;
-    p.held = 1;
-    samplePointer(&p, 0, 0, 0);
-    SetCapture(h);
-    return 0;
-  case WM_MOUSEMOVE:
-    if (p.held && cursorOK) {
-      if (abs(q.x - start.x) + abs(q.y - start.y) > 4)
-        moved = 1;
-      if (moved) {
-        p.x = q.x + dx;
-        p.y = q.y + dy;
-        constrain(&w, &p);
-        paintPet();
-      }
+static void paintAll(void) {
+  int restack = 0;
+  for (int i = 0; i < LAYER_COUNT; i++) {
+    Layer k = order[i];
+    Surface *v = &views[k];
+    int visible = visibleLayer(&toys, k);
+    if (visible)
+      paintLayer(k);
+    if (visible != v->shown) {
+      ShowWindow(v->hwnd, visible ? SW_SHOWNOACTIVATE : SW_HIDE);
+      v->shown = visible;
+      restack = 1;
     }
-    return 0;
-  case WM_LBUTTONUP:
-  case WM_CAPTURECHANGED:
-    if (p.held) {
-      p.held = 0;
-      if (moved) {
+  }
+  if (restack)
+    for (int i = 0; i < LAYER_COUNT; i++) {
+      Surface *v = &views[order[i]];
+      if (v->shown)
+        SetWindowPos(v->hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                     SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+    }
+}
+
+static void command(int action, Layer k) {
+  samplePointer(&p, 0, 0, 0);
+  if (action == CMD_REMOVE) {
+    putAway(&toys, &p, k);
+    return;
+  }
+  if (action == CMD_CLEAR) {
+    for (int i = BED; i < LAYER_COUNT; i++)
+      putAway(&toys, &p, i);
+    return;
+  }
+  if (action == CMD_STAY) {
+    p.paused = !p.paused;
+    if (p.paused) {
+      if (toys.focus)
+        stopPlay(&toys, &p);
+      if (onWall(&p))
         drop(&p);
-      } else
-        petMochi(&p);
-      if (GetCapture() == h)
-        ReleaseCapture();
+      else if (p.activity != NAP && p.activity != STRETCH)
+        relax(&p);
     }
-    return 0;
-  case WM_RBUTTONUP: {
+  }
+  if (action == CMD_BALL)
+    useItem(&w, &toys, &p, BALL);
+  if (action == CMD_FOOD)
+    useItem(&w, &toys, &p, BOWL);
+  if (action == CMD_BED)
+    useItem(&w, &toys, &p, BED);
+  if (action == CMD_LASER)
+    useItem(&w, &toys, &p, LASER);
+  if (action == CMD_NAP || action == CMD_STRETCH || action == CMD_CLIMB ||
+      action == CMD_JUMP)
+    stopPlay(&toys, &p);
+  if (action == CMD_NAP) {
+    if (p.activity == NAP)
+      stretch(&p);
+    else if (toys.items[BED].visible)
+      useItem(&w, &toys, &p, BED);
+    else
+      nap(&p, 15);
+  }
+  if (action == CMD_STRETCH)
+    stretch(&p);
+  if (action == CMD_CLIMB) {
     scan();
-    HMENU m = CreatePopupMenu();
+    startClimb(&w, &p);
+  }
+  if (action == CMD_CHASE) {
+    p.pointer.disabled = !p.pointer.disabled;
+    if (!toys.focus && (p.activity == CHASE || p.activity == SWAT))
+      relax(&p);
+  }
+  if (action == CMD_JUMP && p.support) {
+    p.love = 0;
+    detach(&p);
+    p.vy = -305 * w.scale;
+    p.vx = p.dir * 45 * w.scale;
+  }
+}
+static void showMenu(HWND h, Layer k, POINT q) {
+  scan();
+  HMENU m = CreatePopupMenu();
+  if (!m)
+    return;
+  if (k == CAT) {
     AppendMenu(m, 0, CMD_STAY, p.paused ? L"Resume roaming" : L"Stay here");
     UINT grounded = p.support ? MF_ENABLED : MF_GRAYED;
     AppendMenu(m, grounded, CMD_JUMP, L"Jump");
@@ -135,80 +202,196 @@ static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
     AppendMenu(m, p.pointer.disabled ? 0 : MF_CHECKED, CMD_CHASE,
                L"Chase cursor");
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
-    AppendMenu(m, 0, CMD_QUIT, L"Quit Deskies");
-    menu = 1;
-    SetForegroundWindow(h);
-    int action = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, q.x, q.y, 0,
-                                h, NULL);
-    DestroyMenu(m);
-    menu = 0;
-    samplePointer(&p, 0, 0, 0);
-    if (action == CMD_STAY) {
-      p.paused = !p.paused;
-      if (p.paused) {
-        if (onWall(&p))
-          drop(&p);
-        else if (p.activity != NAP && p.activity != STRETCH)
-          relax(&p);
-      }
-    }
-    if (action == CMD_NAP) {
-      if (p.activity == NAP)
-        stretch(&p);
-      else
-        nap(&p, 15);
-    }
-    if (action == CMD_STRETCH)
-      stretch(&p);
-    if (action == CMD_CLIMB) {
-      scan();
-      startClimb(&w, &p);
-    }
-    if (action == CMD_CHASE) {
-      p.pointer.disabled = !p.pointer.disabled;
-      if (p.activity == CHASE || p.activity == SWAT)
-        relax(&p);
-    }
-    if (action == CMD_JUMP && p.support) {
-      p.love = 0;
-      detach(&p);
-      p.vy = -305 * w.scale;
-      p.vx = p.dir * 45 * w.scale;
-    }
-    if (action == CMD_QUIT)
-      DestroyWindow(h);
-    return 0;
   }
-  case WM_TIMER: {
-    static ULONGLONG last, checked;
-    ULONGLONG now = GetTickCount64();
-    float dt = fminf(.06f, (now - last) * .001f);
-    last = now;
-    if (menu || p.held)
+  if (k == CAT || k == BALL)
+    AppendMenu(m, 0, CMD_BALL, L"Throw ball");
+  if (k == CAT || k == BOWL)
+    AppendMenu(m, 0, CMD_FOOD, L"Fill food bowl");
+  if (k == CAT || k == BED)
+    AppendMenu(m, 0, CMD_BED, L"Send to bed");
+  AppendMenu(m, toys.focus == LASER ? MF_CHECKED : 0, CMD_LASER,
+             L"Laser pointer");
+  if (k == CAT)
+    AppendMenu(m, 0, CMD_CLEAR, L"Put everything away");
+  else
+    AppendMenu(m, 0, CMD_REMOVE, L"Put this away");
+  AppendMenu(m, MF_SEPARATOR, 0, NULL);
+  AppendMenu(m, 0, CMD_QUIT, L"Quit Deskies");
+  menu = 1;
+  SetForegroundWindow(h);
+  int action =
+      TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, q.x, q.y, 0, h, NULL);
+  DestroyMenu(m);
+  menu = 0;
+  if (action == CMD_QUIT) {
+    DestroyWindow(views[CAT].hwnd);
+    return;
+  }
+  command(action, k);
+  paintAll();
+}
+static void moveDrag(Layer k, POINT q) {
+  if (!drag.moved) {
+    if (abs(q.x - drag.start.x) + abs(q.y - drag.start.y) <= 4)
+      return;
+    drag.moved = 1;
+    if (k == CAT)
+      stopPlay(&toys, &p);
+    else
+      grabItem(&toys, &p, k);
+  }
+  if (k == CAT) {
+    p.x = q.x + drag.dx;
+    p.y = q.y + drag.dy;
+    constrain(&w, &p);
+  } else {
+    Item *o = &toys.items[k];
+    o->x = q.x + drag.dx;
+    o->y = q.y + drag.dy;
+    fitItem(&w, k, o);
+    flickSample(&drag.flick, q.x, q.y, GetTickCount64() * .001);
+  }
+  paintAll();
+}
+static void endDrag(HWND h, Layer k, int cancelled) {
+  if (drag.hwnd != h)
+    return;
+  drag.hwnd = NULL;
+  if (k == CAT) {
+    p.held = 0;
+    if (drag.moved)
+      drop(&p);
+    else if (!cancelled) {
+      stopPlay(&toys, &p);
+      petMochi(&p);
+    }
+  } else if (drag.moved) {
+    releaseItem(&w, &toys, &p, cancelled ? NULL : &drag.flick,
+                GetTickCount64() * .001);
+  } else if (!cancelled)
+    useItem(&w, &toys, &p, k);
+  if (GetCapture() == h)
+    ReleaseCapture();
+  paintAll();
+}
+static void tickScene(void) {
+  static ULONGLONG last, checked;
+  ULONGLONG now = GetTickCount64();
+  float dt = fminf(.06f, (now - last) * .001f);
+  last = now;
+  if (menu)
+    return;
+  if (drag.hwnd) {
+    POINT q;
+    Layer k = (Layer)GetWindowLongPtr(drag.hwnd, GWLP_USERDATA);
+    if (GetCursorPos(&q))
+      moveDrag(k, q);
+    // Non-activating tool windows can lose the release outside their bounds.
+    if (!(GetAsyncKeyState(VK_LBUTTON) & 0x8000))
+      endDrag(drag.hwnd, k, 0);
+    if (!drag.moved || k == CAT)
+      return;
+  }
+  if (now - checked >= 65) {
+    scan();
+    checked = now;
+  }
+  CURSORINFO ci = {.cbSize = sizeof ci};
+  int watch =
+      toys.focus == LASER || (!toys.focus && !p.paused && !p.pointer.disabled);
+  BOOL visible = watch && GetCursorInfo(&ci) && ci.flags == CURSOR_SHOWING;
+  pointAt(&w, &toys, &p, visible, ci.ptScreenPos.x, ci.ptScreenPos.y);
+  while (dt > 0) {
+    float d = fminf(.008f, dt);
+    advance(&w, &toys, &p, d);
+    dt -= d;
+  }
+  paintAll();
+}
+static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
+  Layer k = (Layer)GetWindowLongPtr(h, GWLP_USERDATA);
+  POINT q;
+  switch (msg) {
+  case WM_MOUSEACTIVATE:
+    return MA_NOACTIVATE;
+  case WM_LBUTTONDOWN:
+    if (drag.hwnd || menu || k == LASER || !GetCursorPos(&q))
       return 0;
-    unsigned interval =
-        p.support == FLOOR_ID && (p.paused || p.activity == NAP) ? 250 : 65;
-    if (now - checked >= interval) {
-      scan();
-      checked = now;
-    }
-    CURSORINFO ci = {.cbSize = sizeof ci};
-    BOOL visible = !p.paused && !p.pointer.disabled && GetCursorInfo(&ci) &&
-                   ci.flags == CURSOR_SHOWING;
-    samplePointer(&p, visible, ci.ptScreenPos.x, ci.ptScreenPos.y);
-    while (dt > 0) {
-      float d = fminf(.008f, dt);
-      step(&w, &p, d);
-      dt -= d;
-    }
-    paintPet();
+    drag =
+        (Drag){.hwnd = h,
+               .start = q,
+               .flick = {.x = q.x, .y = q.y, .time = GetTickCount64() * .001},
+               .dx = (k == CAT ? p.x : toys.items[k].x) - q.x,
+               .dy = (k == CAT ? p.y : toys.items[k].y) - q.y};
+    if (k == CAT)
+      p.held = 1;
+    samplePointer(&p, 0, 0, 0);
+    SetCapture(h);
     return 0;
-  }
+  case WM_MOUSEMOVE:
+    if (drag.hwnd == h && GetCursorPos(&q))
+      moveDrag(k, q);
+    return 0;
+  case WM_LBUTTONUP:
+  case WM_CAPTURECHANGED:
+    if (drag.hwnd == h && msg == WM_LBUTTONUP && GetCursorPos(&q))
+      moveDrag(k, q);
+    endDrag(h, k, msg == WM_CAPTURECHANGED);
+    return 0;
+  case WM_RBUTTONUP:
+    if (!drag.hwnd && !menu && GetCursorPos(&q))
+      showMenu(h, k, q);
+    return 0;
+  case WM_TIMER:
+    if (k == CAT)
+      tickScene();
+    return 0;
+  case WM_CLOSE:
+    if (k == CAT)
+      DestroyWindow(h);
+    else {
+      putAway(&toys, &p, k);
+      paintAll();
+    }
+    return 0;
   case WM_DESTROY:
-    PostQuitMessage(0);
+    if (h == views[CAT].hwnd)
+      PostQuitMessage(0);
     return 0;
   }
   return DefWindowProc(h, msg, key, data);
+}
+
+static int createLayer(HINSTANCE instance, Layer k) {
+  Surface *v = &views[k];
+  int n = 48 * w.scale;
+  DWORD flags =
+      WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE;
+  if (k == LASER)
+    flags |= WS_EX_TRANSPARENT;
+  const WCHAR *names[] = {L"Deskies - Mochi", L"Deskies - Bed",
+                          L"Deskies - Bowl", L"Deskies - Ball",
+                          L"Deskies - Laser"};
+  v->hwnd = CreateWindowEx(flags, k == CAT ? L"DeskiesMochi" : L"DeskiesItem",
+                           names[k], WS_POPUP, 0, 0, n, n, NULL, NULL, instance,
+                           NULL);
+  if (!v->hwnd)
+    return 0;
+  SetWindowLongPtr(v->hwnd, GWLP_USERDATA, k);
+  v->dc = CreateCompatibleDC(NULL);
+  BITMAPINFO info = {0};
+  info.bmiHeader = (BITMAPINFOHEADER){.biSize = sizeof(BITMAPINFOHEADER),
+                                      .biWidth = n,
+                                      .biHeight = -n,
+                                      .biPlanes = 1,
+                                      .biBitCount = 32,
+                                      .biCompression = BI_RGB};
+  v->bitmap = CreateDIBSection(v->dc, &info, DIB_RGB_COLORS, (void **)&v->bits,
+                               NULL, 0);
+  if (!v->dc || !v->bitmap)
+    return 0;
+  v->old = SelectObject(v->dc, v->bitmap);
+  return v->old != NULL;
 }
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   SetProcessDPIAware();
@@ -219,41 +402,34 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   scan();
   p.x = w.area.x + (w.area.r - w.area.x) * .32f;
   p.y = w.area.y + 48 * w.scale;
-  WNDCLASS wc = {0};
-  wc.hInstance = instance;
-  wc.lpfnWndProc = events;
-  wc.lpszClassName = L"DeskiesMochi";
-  wc.hCursor = LoadCursor(NULL, IDC_HAND);
+  WNDCLASS wc = {.hInstance = instance,
+                 .lpfnWndProc = events,
+                 .lpszClassName = L"DeskiesMochi",
+                 .hCursor = LoadCursor(NULL, IDC_HAND)};
   if (!RegisterClass(&wc))
     return 1;
-  const int n = 48 * w.scale;
-  pet = CreateWindowEx(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST |
-                           WS_EX_NOACTIVATE,
-                       wc.lpszClassName, L"Deskies - Mochi", WS_POPUP, 0, 0, n,
-                       n, NULL, NULL, instance, NULL);
-  dc = CreateCompatibleDC(NULL);
-  BITMAPINFO info = {0};
-  info.bmiHeader = (BITMAPINFOHEADER){.biSize = sizeof(BITMAPINFOHEADER),
-                                      .biWidth = n,
-                                      .biHeight = -n,
-                                      .biPlanes = 1,
-                                      .biBitCount = 32,
-                                      .biCompression = BI_RGB};
-  HBITMAP bitmap =
-      CreateDIBSection(dc, &info, DIB_RGB_COLORS, (void **)&bits, NULL, 0);
-  if (!pet || !dc || !bitmap || !SetTimer(pet, 1, 16, NULL))
+  wc.lpszClassName = L"DeskiesItem";
+  if (!RegisterClass(&wc))
     return 1;
-  HGDIOBJ old = SelectObject(dc, bitmap);
-  paintPet();
-  ShowWindow(pet, SW_SHOWNOACTIVATE);
+  for (int i = 0; i < LAYER_COUNT; i++)
+    if (!createLayer(instance, order[i]))
+      return 1;
+  if (!SetTimer(views[CAT].hwnd, 1, 16, NULL))
+    return 1;
+  paintAll();
   MSG msg;
   while (GetMessage(&msg, NULL, 0, 0) > 0) {
     TranslateMessage(&msg);
     DispatchMessage(&msg);
   }
-  SelectObject(dc, old);
-  DeleteObject(bitmap);
-  DeleteDC(dc);
+  for (int i = 0; i < LAYER_COUNT; i++) {
+    Surface *v = &views[i];
+    if (IsWindow(v->hwnd))
+      DestroyWindow(v->hwnd);
+    SelectObject(v->dc, v->old);
+    DeleteObject(v->bitmap);
+    DeleteDC(v->dc);
+  }
   CloseHandle(lock);
   return 0;
 }

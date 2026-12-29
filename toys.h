@@ -1,0 +1,503 @@
+#pragma once
+#include "motion.h"
+
+// The same logical layers are used by the desktop and preview. Item positions
+// are in screen pixels at the bottom centre, except for the centred laser dot.
+typedef enum { CAT, BED, BOWL, BALL, LASER, LAYER_COUNT } Layer;
+typedef struct {
+  float x, y, vx, vy, angle, squash;
+  int visible;
+  uintptr_t support;
+  Box base;
+} Item;
+
+typedef struct {
+  Item items[LAYER_COUNT];
+  Layer focus, dragging; // CAT means no object currently owns this action.
+  int food, inBed, hits, hasPounced;
+  float age, rest, idle, lastX, lastY, glow;
+  float napLength;
+} Toys;
+
+static float halfWidth(Layer k) { return k == BED ? 24 : k == BOWL ? 15 : 7; }
+static void fitItem(World *w, Layer k, Item *a) {
+  int s = w->scale;
+  float margin = halfWidth(k) * s;
+  a->x = clamp(a->x, w->area.x + margin, w->area.r - margin);
+  a->y = clamp(a->y, w->area.y + (k == BED ? 24 : 16) * s, w->area.b);
+}
+static int fitsLedge(World *w, int index, Layer k, float x) {
+  float m = fmaxf(0, halfWidth(k) - 9) * w->scale;
+  if (!exposed(w, index, x) || !exposed(w, index, x - m) ||
+      !exposed(w, index, x + m))
+    return 0;
+  // Keep enough clear space for the diner on at least one side.
+  if (k == BOWL) {
+    float d = 20 * w->scale;
+    return (x - d >= w->area.x + 24 * w->scale && exposed(w, index, x - d)) ||
+           (x + d <= w->area.r - 24 * w->scale && exposed(w, index, x + d));
+  }
+  return 1;
+}
+static void updateItem(World *w, Layer k, Item *a, float dt) {
+  if (!a->visible)
+    return;
+  int ball = k == BALL, s = w->scale;
+  a->squash = fmaxf(0, a->squash - dt);
+  if (a->support == FLOOR_ID)
+    a->y = w->area.b;
+  else if (a->support) {
+    int i = 0;
+    while (i < w->count && a->support != w->windows[i].id)
+      i++;
+    if (i < w->count) {
+      Box b = w->windows[i];
+      float dx = b.x - a->base.x;
+      if (fabsf(dx) < 32 * s && fabsf(b.y - a->y) < 32 * s &&
+          fitsLedge(w, i, k, a->x + dx + a->vx * dt)) {
+        a->x += dx;
+        a->y = b.y;
+        a->base = b;
+      } else
+        a->support = 0;
+    } else
+      a->support = 0;
+  }
+  float before = a->y;
+  a->x += a->vx * dt;
+  if (ball) {
+    a->angle = fmodf(a->angle + (a->vx * dt) / (6 * s), 6.2831853f);
+    if ((a->x <= w->area.x + 7 * s && a->vx < 0) ||
+        (a->x >= w->area.r - 7 * s && a->vx > 0))
+      a->vx *= -.76f;
+  }
+  fitItem(w, k, a);
+  if (a->support) {
+    float drag = 95 * s * dt;
+    a->vx -= clamp(a->vx, -drag, drag);
+    return;
+  }
+  float g = gravity(w);
+  a->y += (a->vy + .5f * g * dt) * dt;
+  a->vy += g * dt;
+  if (a->y < w->area.y + 16 * s && a->vy < 0)
+    a->vy *= -.65f;
+  Box landing = w->area;
+  landing.id = FLOOR_ID;
+  landing.y = w->area.b;
+  // Swept top-edge collision, including small objects moving at flick speed.
+  for (int i = 0; i < w->count; i++) {
+    Box b = w->windows[i];
+    if (before <= b.y && b.y < landing.y && a->y >= b.y &&
+        fitsLedge(w, i, k, a->x))
+      landing = b;
+  }
+  if (a->vy >= 0 && a->y >= landing.y) {
+    a->y = landing.y;
+    if (ball && a->vy > 54 * s) {
+      a->vy *= -.57f;
+      a->vx *= .88f;
+      a->squash = .09f;
+    } else {
+      a->vy = 0;
+      a->base = landing;
+      a->support = landing.id;
+    }
+  }
+  fitItem(w, k, a);
+}
+static void stopPlay(Toys *t, Pet *p) {
+  if (t->focus) {
+    if (p->support)
+      relax(p);
+    else
+      change(p, ROAM);
+  }
+  t->focus = CAT;
+  p->destination = 0;
+  t->glow = 0;
+  t->items[LASER].visible = 0;
+  t->inBed = 0;
+}
+static void beginPlay(Toys *t, Pet *p, Layer k) {
+  stopPlay(t, p);
+  if (onWall(p))
+    drop(p);
+  t->focus = k;
+  t->rest = t->age = t->idle = t->glow = 0;
+  t->hits = t->hasPounced = 0;
+  p->love = 0;
+  p->pointer.recent = 0;
+  if (p->support)
+    p->vx = 0;
+  p->destination = FLOOR_ID;
+  change(p, TRACK);
+}
+static inline void putAway(Toys *t, Pet *p, Layer k) {
+  if (t->focus == k || (t->inBed && k == BED))
+    stopPlay(t, p);
+  t->items[k] = (Item){0};
+  if (k == BOWL)
+    t->food = 0;
+  if (t->dragging == k)
+    t->dragging = CAT;
+}
+// Choose a free spot on the desktop, preferring the side facing Mochi.
+static void placeItem(World *w, Toys *t, Pet *p, Layer k) {
+  Item *a = &t->items[k];
+  if (a->visible)
+    return;
+  float s = w->scale, m = halfWidth(k) * s, y = w->area.b;
+  float best = -INFINITY, center = (w->area.x + w->area.r) / 2;
+  float preferred = p->x + p->dir * (k == BALL ? 34 : 65) * s;
+  for (float x = w->area.x + m; x <= w->area.r - m; x += s) {
+    float score = -fabsf(x - preferred);
+    if (fabsf(x - p->x) < m + 20 * s)
+      score -= 2000 * s;
+    for (int j = BED; j <= BALL; j++) {
+      Item b = t->items[j];
+      if (b.visible && fabsf(y - b.y) < 26 * s &&
+          fabsf(x - b.x) < m + (halfWidth(j) + 6) * s)
+        score -= 4000 * s;
+    }
+    if (score > best) {
+      center = x;
+      best = score;
+    }
+  }
+  *a = (Item){.visible = 1, .x = center, .y = y, .support = FLOOR_ID};
+}
+static void throwBall(World *w, Toys *t, Pet *p, float vx, float vy) {
+  beginPlay(t, p, BALL);
+  Item *a = &t->items[BALL];
+  a->support = 0;
+  a->vx = clamp(vx, -400 * w->scale, 400 * w->scale);
+  a->vy = clamp(vy, -385 * w->scale, 385 * w->scale);
+  a->squash = 0;
+}
+static void useItem(World *w, Toys *t, Pet *p, Layer k) {
+  if (k == LASER) {
+    if (t->focus == LASER)
+      stopPlay(t, p);
+    else
+      beginPlay(t, p, LASER);
+    return;
+  }
+  placeItem(w, t, p, k);
+  if (k == BALL) {
+    Item *a = &t->items[BALL];
+    int d = a->x < (w->area.x + w->area.r) * .5f ? 1 : -1;
+    throwBall(w, t, p, d * 152 * w->scale, -215 * w->scale);
+  } else {
+    beginPlay(t, p, k);
+    if (k == BOWL)
+      t->food = 3;
+    if (k == BED)
+      t->napLength = 15;
+  }
+}
+static void grabItem(Toys *t, Pet *p, Layer k) {
+  if (t->focus == LASER || t->focus == k || (t->inBed && k == BED))
+    stopPlay(t, p);
+  t->dragging = k;
+  Item *a = &t->items[k];
+  a->vx = a->vy = 0;
+  a->support = 0;
+}
+// Estimate flick velocity independently of pointer event frequency. Decay
+// stale motion, so holding a ball still before release drops it vertically.
+typedef struct {
+  float x, y, vx, vy;
+  double time;
+} Flick;
+static void flickSample(Flick *f, float x, float y, double time) {
+  float dt = time - f->time;
+  if (dt <= 0 || (x == f->x && y == f->y))
+    return;
+  float mix = 1 - expf(-dt / .035f);
+  f->vx += mix * ((x - f->x) / dt - f->vx);
+  f->vy += mix * ((y - f->y) / dt - f->vy);
+  f->x = x;
+  f->y = y;
+  f->time = time;
+}
+static void releaseItem(World *w, Toys *t, Pet *p, const Flick *f,
+                        double time) {
+  Layer k = t->dragging;
+  if (!k)
+    return;
+  t->dragging = CAT;
+  if (k == BALL) {
+    float decay = f ? clamp(1 - ((time - f->time) - .030) / .090, 0, 1) : 0;
+    throwBall(w, t, p, f ? decay * f->vx : 0, f ? decay * f->vy : 0);
+  }
+  p->pointer.recent = 0;
+}
+
+// Laser play is an explicit mode and works even when casual chasing is off.
+// Off-screen and hidden pointers leave no dot and don't reveal their location.
+static void pointAt(World *w, Toys *t, Pet *p, int visible, float x, float y) {
+  int active = visible && !t->dragging && !p->held && x >= w->area.x &&
+               x < w->area.r && y >= w->area.y && y < w->area.b;
+  samplePointer(p, active && !t->focus && !p->paused, x, y);
+  Item *dot = &t->items[LASER];
+  if (t->focus != LASER || !active) {
+    dot->visible = 0;
+    dot->support = 0;
+    return;
+  }
+  float r = 6 * w->scale;
+  x = clamp(x - r, w->area.x + r, w->area.r - r);
+  y = clamp(y - r, w->area.y + r, w->area.b - r);
+  if (!dot->visible || dot->x != x || dot->y != y)
+    t->idle = 0;
+  dot->x = x;
+  dot->y = y;
+  dot->visible = 1;
+  // Aiming just above a sill invites Mochi up. Require a clear top and
+  // room for the cat's paws. A covered or vanished window can't be targeted.
+  uintptr_t previous = dot->support;
+  dot->support = FLOOR_ID;
+  float best = w->area.b;
+  for (int i = 0; i < w->count; i++) {
+    Box a = w->windows[i];
+    float height = (a.y - y) / w->scale;
+    if (height < 0 || height > (previous == a.id ? 72 : 55) || a.y >= best)
+      continue;
+    if (!exposed(w, i, x) || x < w->area.x + 24 * w->scale ||
+        x > w->area.r - 24 * w->scale)
+      continue;
+    dot->support = a.id;
+    dot->base = a;
+    best = a.y;
+  }
+  if (previous != dot->support)
+    t->hasPounced = 0;
+}
+
+// Launch from one platform to another. The goal filters intervening ledges
+// during descent, so the cat can get back down from a wide window.
+static void jumpTo(World *w, Pet *p, float x, float y) {
+  int s = w->scale;
+  float g = gravity(w),
+        apex = fmaxf(w->area.y + 42 * s, fminf(p->y, y) - 20 * s);
+  p->vy = -sqrtf(2 * g * fmaxf(0, p->y - apex));
+  float flight = (sqrtf(2 * g * fmaxf(0, y - apex)) - p->vy) / g;
+  p->vx = clamp((x - p->x) / fmaxf(.1f, flight), -198 * s, 198 * s);
+  if (p->vx)
+    p->dir = p->vx > 0 ? 1 : -1;
+  detach(p);
+  change(p, TRACK);
+}
+static void followTarget(World *w, Pet *p, float x, float speed, float dt) {
+  float dx = x - p->x;
+  int s = w->scale;
+  if (fabsf(dx) > s)
+    p->dir = dx > 0 ? 1 : -1;
+  float a = s * 780, limit = fminf(speed * s, sqrtf(2 * a * fabsf(dx)));
+  float want = clamp(dx / dt, -limit, limit);
+  p->vx += clamp(want - p->vx, -a * dt, a * dt);
+  if (fabsf(p->vx * dt) >= fabsf(dx) && dx * p->vx >= 0) {
+    p->x = x;
+    p->vx = 0;
+  } else
+    p->x += p->vx * dt;
+}
+static float approachX(World *w, Pet *p, Item *a, Layer k) {
+  float s = w->scale;
+  float l = w->area.x + 24 * s, r = w->area.r - 24 * s;
+  if (a->support && a->support != FLOOR_ID) {
+    l = fmaxf(l, a->base.x + 9 * s);
+    r = fminf(r, a->base.r - 9 * s);
+  }
+  float gap = (k == BED ? 0 : k == BOWL ? 20 : k == BALL ? 23 : 18) * s;
+  int dir = a->x >= p->x ? 1 : -1;
+  float x = a->x - dir * gap;
+  int blocked = x < l || x > r;
+  if (a->support && a->support != FLOOR_ID) {
+    for (int i = 0; i < w->count; i++)
+      if (w->windows[i].id == a->support) {
+        blocked |= !exposed(w, i, x);
+        break;
+      }
+  }
+  if (blocked)
+    x = a->x + dir * gap;
+  return clamp(x, l, r);
+}
+static void finish(Toys *t, Pet *p) {
+  stopPlay(t, p);
+  p->love = 1.1f;
+  p->settle = 1.55f;
+  p->nextStretch = fmax(p->nextStretch, p->time + 4);
+  p->nextClimb = fmax(p->nextClimb, p->time + 4);
+}
+static void toyStep(World *w, Toys *t, Pet *p, float dt) {
+  Layer k = t->focus;
+  Item *a = &t->items[k];
+  int s = w->scale;
+  t->age += dt;
+  t->idle += dt;
+  t->rest -= dt;
+  t->glow -= dt;
+  if ((k == LASER && t->idle > 10) || (k != LASER && t->age > 25)) {
+    stopPlay(t, p);
+    return;
+  }
+  if (!p->support)
+    return;
+  if (k == LASER && !a->visible) {
+    change(p, TRACK);
+    p->vx = 0;
+    return;
+  }
+  if (p->activity == BAT_BALL || p->activity == SWAT) {
+    if (p->elapsed < .38f)
+      return;
+    if (k == BALL && t->hits >= 2) {
+      finish(t, p);
+      return;
+    }
+    change(p, TRACK);
+  }
+  if (p->activity == POUNCE) {
+    change(p, TRACK);
+    t->rest = .18f;
+  }
+  if (p->activity == EAT) {
+    if (a->support == p->support && fabsf(a->x - p->x) < 23 * s) {
+      int remaining = 3 - (int)clamp(p->elapsed / .61f, 0, 3);
+      if (remaining < t->food)
+        t->food = remaining;
+      if (!t->food)
+        finish(t, p);
+      return;
+    }
+    change(p, TRACK);
+  }
+  if (!a->support && (k == BOWL || k == BED)) {
+    p->vx = 0;
+    return;
+  }
+  float x = approachX(w, p, a, k);
+  if (p->support != p->destination) {
+    jumpTo(w, p, x, p->destination == FLOOR_ID ? w->area.b : a->base.y);
+    return;
+  }
+  if (k == LASER && t->hasPounced &&
+      hypotf(t->lastX - a->x, t->lastY - a->y) < 9 * s) {
+    p->vx = 0;
+    return;
+  }
+  if (t->rest > 0)
+    return;
+  followTarget(w, p, x, k == LASER ? 165 : k == BALL ? 139 : 86, dt);
+  float dx = a->x - p->x;
+  if (k == BALL) {
+    if (t->age < .14f || fabsf(dx) > 26 * s || p->y - a->y > 13 * s ||
+        a->y > p->y + 3 * s)
+      return;
+    p->dir = dx >= 0 ? 1 : -1;
+    p->vx = 0;
+    change(p, BAT_BALL);
+    int d = p->dir;
+
+    a->support = 0;
+    a->vx = d * (t->hits ? 65 : 118) * s;
+    a->vy = -(t->hits ? 94 : 144) * s;
+    t->hits++;
+    t->glow = .22f;
+    return;
+  }
+  if (k == LASER) {
+    if (fabsf(dx) > 21 * s)
+      return;
+    t->lastX = a->x;
+    t->lastY = a->y;
+    t->hasPounced = 1;
+    p->dir = dx > 0 ? 1 : -1;
+    p->vx = 0;
+    float lift = clamp(p->y - a->y - 17 * s, 0, 67 * s);
+    if (lift > 8 * s) {
+      detach(p);
+      p->vy = -sqrtf(2 * gravity(w) * lift);
+      change(p, POUNCE);
+    } else
+      change(p, SWAT);
+    t->glow = .30f;
+    return;
+  }
+  if (fabsf(p->x - x) > s)
+    return;
+  p->x = x;
+  p->vx = 0;
+  if (k == BED) {
+    stopPlay(t, p);
+    nap(p, t->napLength);
+    t->inBed = 1;
+  } else {
+    p->dir = dx > 0 ? 1 : -1;
+    change(p, EAT);
+  }
+}
+// The ball can roll against a dish or cushion. A ball dropped on top
+// bounces and rolls to the nearest open side instead of hiding in the art.
+static void bumpFurniture(World *w, Toys *t, float oldX, float oldY) {
+  Item *b = &t->items[BALL];
+  float s = w->scale;
+  if (!b->visible || t->dragging == BALL)
+    return;
+  for (int k = BED; k <= BOWL; k++) {
+    Item a = t->items[k];
+    if (!a.visible || !a.support)
+      continue;
+    float top = a.y - (k == BED ? 15 : 12) * s;
+    float reach = (halfWidth(k) + 6) * s;
+    if (b->y <= top || b->y - 12 * s >= a.y || fabsf(b->x - a.x) >= reach)
+      continue;
+    int d = b->x < a.x ? -1 : 1;
+    if (oldY <= top && b->vy >= 0 && fabsf(oldX - a.x) < reach) {
+      b->y = top;
+      b->vy *= (k == BED ? -.32f : -.54f);
+      if (fabsf(b->vx) < 53 * s)
+        b->vx = d * 53 * s;
+      b->support = 0;
+      b->squash = .07f;
+    } else {
+      float edge = a.x + d * reach;
+      if (edge < w->area.x + 7 * s || edge > w->area.r - 7 * s)
+        d = -d;
+      b->x = a.x + d * reach;
+      fitItem(w, BALL, b);
+      if (b->vx * d < 0)
+        b->vx *= (k == BED ? -.59f : -.76f);
+    }
+  }
+}
+static void advance(World *w, Toys *t, Pet *p, float dt) {
+  Item before = t->items[BALL];
+  for (int k = BED; k <= BALL; k++)
+    if ((Layer)k != t->dragging)
+      updateItem(w, k, &t->items[k], dt);
+  bumpFurniture(w, t, before.x, before.y);
+  if (p->held)
+    return;
+  if (t->focus) {
+    Item *a = &t->items[t->focus];
+    p->destination = a->support ? a->support : FLOOR_ID;
+  }
+  step(w, p, dt);
+  if (t->focus) {
+    toyStep(w, t, p, dt);
+    constrain(w, p);
+  } else if (t->inBed) {
+    Item *b = &t->items[BED];
+    if (p->activity != NAP || !b->visible || p->support != b->support)
+      t->inBed = 0;
+  } else if (p->activity == NAP && p->elapsed == 0 && !p->paused &&
+             t->items[BED].visible && t->items[BED].support) {
+    // Automatic naps also make use of a placed bed.
+    t->napLength = p->napFor;
+    beginPlay(t, p, BED);
+  }
+}

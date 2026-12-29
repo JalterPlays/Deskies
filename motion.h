@@ -21,7 +21,11 @@ typedef enum {
   APPROACH,
   SPRING,
   CLIMB,
-  MANTLE
+  MANTLE,
+  TRACK,
+  BAT_BALL,
+  EAT,
+  POUNCE
 } Activity;
 
 typedef struct {
@@ -39,6 +43,7 @@ typedef struct {
   float x, y, vx, vy, wait, love, ignoreTime;
   double time, nextNap, nextStretch, nextClimb;
   uintptr_t support, ignore;
+  uintptr_t destination; // A toy can direct a jump to a particular surface.
   Box base;
   int dir, held, paused, waking;
   Activity activity;
@@ -114,7 +119,7 @@ static void nap(Pet *p, float seconds) {
   p->nextNap = p->time + seconds + 45 + rand() % 36;
   p->nextStretch = p->nextNap;
 }
-static void petMochi(Pet *p) {
+static inline void petMochi(Pet *p) {
   if (p->activity == NAP)
     stretch(p);
   else if (p->support)
@@ -374,7 +379,7 @@ static void step(World *w, Pet *p, float dt) {
     constrain(w, p);
     return;
   }
-  if (p->support) {
+  if (p->support && !p->destination) {
     if (p->activity != CHASE || p->paused)
       p->vx = 0;
     if (p->activity == NAP) {
@@ -427,7 +432,9 @@ static void step(World *w, Pet *p, float dt) {
     land.id = FLOOR_ID;
     for (int i = 0; i < w->count; i++) {
       Box a = w->windows[i];
-      if (p->ignoreTime > 0 && a.id == p->ignore)
+      if (p->destination && p->destination != a.id)
+        continue;
+      if (!p->destination && p->ignoreTime > 0 && a.id == p->ignore)
         continue;
       if (last <= a.y && a.y < land.y && exposed(w, i, p->x))
         land = a;

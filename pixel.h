@@ -7,7 +7,10 @@ static uint32_t palette[128] = {
     ['#'] = 0xff482236, ['o'] = 0xffffa449, ['s'] = 0xffdc632c,
     ['l'] = 0xffffcb76, ['w'] = 0xfffff4db, ['p'] = 0xffff9291,
     ['b'] = 0xffffb6a4, ['m'] = 0xff76d6ab, ['g'] = 0xff328576,
-    ['y'] = 0xffffd346, ['h'] = 0xfff34d68, ['.'] = 0};
+    ['y'] = 0xffffd346, ['h'] = 0xfff34d68, ['.'] = 0,
+    ['v'] = 0xff725097, ['u'] = 0xffaa86de, ['i'] = 0xffe5c2fa,
+    ['t'] = 0xff46839b, ['e'] = 0xff346074, ['j'] = 0xffb23a55,
+    ['k'] = 0xff81412f, ['n'] = 0xffcf7640, ['f'] = 0xffffd099};
 static void stamp(int x, int y, const char **rows) {
   for (int i = 0; rows[i]; i++)
     for (int j = 0; rows[i][j]; j++)
@@ -173,7 +176,9 @@ static void climbPose(Pet p) {
 }
 static void standing(Pet p) {
   int air = !p.support, run = !air && p.vx != 0 && !p.held;
-  int hunt = p.activity == CHASE || p.activity == SWAT;
+  int hunt = p.activity == CHASE || p.activity == SWAT ||
+             p.activity == BAT_BALL || p.activity == POUNCE ||
+             (p.activity == TRACK && fabsf(p.vx) > 280);
   int f = (int)fmod(p.time * (hunt ? 20 : 13), 8);
   const int stride[] = {0, 3, 4, 3, 0, -3, -4, -3};
   int a = run ? stride[f] : air ? 3 : 0;
@@ -192,7 +197,14 @@ static void standing(Pet p) {
   for (int i = -1; i <= 1; i += 2) {
     int x = (i < 0 ? 15 : 28) + a * i;
     int foot = 46 - (run && a * i < 0 ? 3 : 0) - (air ? 3 : 0);
-    if (i > 0 && p.activity == SWAT) {
+    if (i > 0 && p.activity == BAT_BALL) {
+      int reach = (int)roundf(8 * clamp(1 - p.elapsed * 2.8f, 0, 1));
+      limb(28, 37, 35 + reach, 39, 'o');
+      paw(35 + reach, 42);
+    } else if (i > 0 && p.activity == POUNCE) {
+      limb(28, 37, 43, 27, 'o');
+      paw(44, 27);
+    } else if (i > 0 && p.activity == SWAT) {
       int u = (int)roundf(sinf(p.elapsed * 7.85f) * 7);
       int h = 37 - u;
       limb(28, 37, 35 + u, h - 2, 'o');
@@ -202,7 +214,7 @@ static void standing(Pet p) {
       paw(x, foot);
     }
   }
-  int x = run || air || hunt ? 30 : 25;
+  int x = p.activity == POUNCE ? 26 : run || air || hunt ? 30 : 25;
   scarf(x, y - 7);
   Face mood = p.love > 0                   ? SMILE
               : hunt                       ? HUNT
@@ -211,10 +223,34 @@ static void standing(Pet p) {
                                            : BRIGHT;
   face(x, y - 25, mood);
 }
+// Three small bites, timed to the changing kibble in the bowl.
+static void eatPose(Pet p) {
+  float phase = fmodf(p.elapsed, .61f) / .61f;
+  int dip = (int)roundf(6 * sinf(phase * 3.141593f));
+  tail(14, 36, 1, 38, 5 + dip / 3, 22 + dip / 2);
+  paw(16, 46);
+  paw(28, 46);
+  body(18, 36, 11, 8);
+  limb(14, 38, 12, 43, 'o');
+  paw(12, 46);
+  limb(23, 37, 24, 43, 'o');
+  paw(24, 46);
+  scarf(23, 30 + dip / 2);
+  face(30 + dip / 2, 12 + dip, dip > 4 ? DREAM : BRIGHT);
+  if (dip > 4)
+    draw(30 + dip / 2 - 1, 28 + dip, "#h#", ".p.");
+  if (phase > .67f) {
+    int u = (int)((phase - .67f) * 24);
+    oval(40 + u / 2, 27 - u, 1, 1, 'n');
+    ink(41, 26 - u, 'y');
+  }
+}
 static void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
   if (p.held)
     standing(p);
+  else if (p.activity == EAT)
+    eatPose(p);
   else if (p.activity == NAP ||
            (p.activity == STRETCH && p.elapsed < .26f && p.waking))
     sleepPose(p);
@@ -238,8 +274,12 @@ static void render(Pet p) {
   if (!p.held && p.activity == NAP && p.elapsed > .38f) {
     int t = (int)(p.elapsed * 8) % 16;
     int x = p.dir < 0 ? 5 : 37;
-    draw(x, 15 - t / 2, "###", "..#", ".#.", "#..", "###");
-    if (t > 3)
-      draw(x + 3, 10 - t / 2, "#####", "...#.", "..#..", ".#...", "#####");
+    int y = 15 - t / 2;
+    draw(x + 1, y + 1, "###", "..#", ".#.", "#..", "###");
+    draw(x, y, "www", "..w", ".w.", "w..", "www");
+    if (t > 3) {
+      draw(x + 4, y - 5, "#####", "...#.", "..#..", ".#...", "#####");
+      draw(x + 3, y - 6, "wwwww", "...w.", "..w..", ".w...", "wwwww");
+    }
   }
 }

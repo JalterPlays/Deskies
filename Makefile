@@ -4,7 +4,7 @@ SHELL := /bin/bash
 ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
-HEADERS = motion.h pixel.h
+HEADERS = motion.h pixel.h toys.h props.h
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
 .PHONY: all test sanitize preview windows smoke
@@ -17,16 +17,22 @@ windows: build/Deskies.exe
 build/Deskies.exe: desktop.c $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< -luser32 -lgdi32 -ldwmapi -o $@
 
-test: build/test build/preview
+test: build/test build/objects build/preview
 	build/test
+	build/objects
 	build/preview --trace 2> build/trajectory.txt
 
 build/test: test.c $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
+build/objects: tests/objects.c $(HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
 sanitize: | build
 	$(CC) $(WARN) -O1 -g $(SANITIZE) test.c -lm -o build/sanitize
 	build/sanitize
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/objects.c -lm -o build/sanitize-objects
+	build/sanitize-objects
 	$(CC) $(WARN) -O1 -g $(SANITIZE) preview.c -lm -o build/sanitize-preview
 	build/sanitize-preview > /dev/null
 

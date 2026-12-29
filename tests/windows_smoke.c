@@ -12,6 +12,27 @@ static void pump(void) {
   }
   Sleep(10);
 }
+// Drive the popup by posting keys to our own child window. No global input.
+static void sendKey(HWND cat, UINT key) {
+  PostMessage(cat, WM_KEYDOWN, key, 1);
+  PostMessage(cat, WM_KEYUP, key, 0xc0000001);
+}
+static int choose(HWND cat, int row, HWND item, BOOL expected) {
+  if (!PostMessage(cat, WM_RBUTTONUP, 0, 0))
+    return 0;
+  // The popup consumes the following messages on the same thread.
+  sendKey(cat, VK_HOME);
+  for (int i = 1; i < row; i++)
+    sendKey(cat, VK_DOWN);
+  sendKey(cat, VK_RETURN);
+  ULONGLONG start = GetTickCount64();
+  do {
+    pump();
+    if (!!IsWindowVisible(item) == !!expected)
+      return 1;
+  } while (GetTickCount64() - start < 2500);
+  return 0;
+}
 #define CHECK(expr)                                                            \
   do {                                                                         \
     if (!(expr)) {                                                             \
@@ -92,6 +113,24 @@ int main(void) {
   }
   CHECK(landed && rode && fell && climbed);
   puts("PASS approached, climbed and perched on a Win32 window");
+  const WCHAR *names[] = {L"Deskies - Ball", L"Deskies - Bowl",
+                          L"Deskies - Bed", L"Deskies - Laser"};
+  HWND items[4];
+  for (int k = 0; k < 4; k++) {
+    items[k] = FindWindow(L"DeskiesItem", names[k]);
+    DWORD pid = 0;
+    CHECK(items[k]);
+    GetWindowThreadProcessId(items[k], &pid);
+    CHECK(pid == pi.dwProcessId && !IsWindowVisible(items[k]));
+    CHECK(choose(cat, 7 + k, items[k], TRUE));
+    CHECK(GetWindowLong(items[k], GWL_EXSTYLE) & WS_EX_LAYERED);
+  }
+  CHECK(GetWindowLong(items[3], GWL_EXSTYLE) & WS_EX_TRANSPARENT);
+  CHECK(choose(cat, 11, items[3], FALSE));
+  for (int k = 0; k < 4; k++)
+    CHECK(!IsWindowVisible(items[k]));
+  puts("PASS popup commands, independent object windows, click-through laser "
+       "and clearing all objects");
   status = 0;
 cleanup:
   if (cat && owner == pi.dwProcessId && owner)
