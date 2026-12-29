@@ -2,6 +2,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
+
 typedef struct {
   float x, y, r, b;
   uintptr_t id;
@@ -10,11 +11,40 @@ typedef struct {
   Box area, windows[256];
   int count, scale;
 } World;
+
+typedef enum {
+  ROAM,
+  NAP,
+  STRETCH,
+  CHASE,
+  SWAT,
+  APPROACH,
+  SPRING,
+  CLIMB,
+  MANTLE
+} Activity;
+
 typedef struct {
-  float x, y, vx, vy, wait, time, love, ignoreTime;
+  float x, y, recent;
+  int valid, disabled;
+} Pointer;
+
+typedef struct {
+  Box window;
+  int side; // +1 faces right at the left edge, -1 faces left at the right edge
+  float fromY, duration;
+} Route;
+
+typedef struct {
+  float x, y, vx, vy, wait, love, ignoreTime;
+  double time, nextNap, nextStretch, nextClimb;
   uintptr_t support, ignore;
   Box base;
-  int dir, held, paused;
+  int dir, held, paused, waking;
+  Activity activity;
+  float elapsed, napFor, cooldown, settle;
+  Pointer pointer;
+  Route route;
 } Pet;
 #define FLOOR_ID UINTPTR_MAX
 static float clamp(float v, float a, float b) { return fmaxf(a, fminf(b, v)); }
@@ -38,11 +68,232 @@ static int exposed(World *w, int i, float x) {
   }
   return 1;
 }
+
+static void change(Pet *p, Activity a) {
+  p->activity = a;
+  p->elapsed = 0;
+}
 static void detach(Pet *p) {
   p->ignore = p->support;
   p->ignoreTime = .30f;
   p->support = 0;
   p->wait = 0;
+  change(p, ROAM);
+}
+static void drop(Pet *p) {
+  detach(p);
+  p->ignoreTime = 0;
+  p->vx = p->vy = 0;
+  p->cooldown = .8f;
+}
+static void relax(Pet *p) {
+  if (p->support) {
+    p->vx = 0;
+    p->wait = 1.7f;
+  }
+  change(p, ROAM);
+  p->cooldown = .35f;
+  p->settle = .32f;
+}
+static void stretch(Pet *p) {
+  if (!p->support)
+    return;
+  p->waking = p->activity == NAP;
+  change(p, STRETCH);
+  p->love = p->vx = 0;
+  p->nextStretch = p->time + 22 + rand() % 18;
+  if (!p->nextNap)
+    p->nextNap = p->time + 45 + rand() % 36;
+}
+static void nap(Pet *p, float seconds) {
+  if (!p->support)
+    return;
+  change(p, NAP);
+  p->love = p->vx = 0;
+  p->napFor = seconds;
+  p->nextNap = p->time + seconds + 45 + rand() % 36;
+  p->nextStretch = p->nextNap;
+}
+static void petMochi(Pet *p) {
+  if (p->activity == NAP)
+    stretch(p);
+  else if (p->support)
+    relax(p);
+  p->love = 1.2f;
+}
+
+// Pointer samples only. Never move, capture, or synthesize the user's input.
+static void samplePointer(Pet *p, int visible, float x, float y) {
+  Pointer *q = &p->pointer;
+  if (!visible || q->disabled || p->held) {
+    q->valid = 0;
+    q->recent = 0;
+    return;
+  }
+  if (q->valid && (x != q->x || y != q->y))
+    q->recent = .55f;
+  q->x = x;
+  q->y = y;
+  q->valid = 1;
+}
+static int nearby(World *w, Pet *p) {
+  Pointer q = p->pointer;
+  int s = w->scale;
+  return q.valid && !q.disabled && q.x >= w->area.x && q.x < w->area.r &&
+         q.y >= w->area.y && q.y < w->area.b && fabsf(q.x - p->x) < 136 * s &&
+         fabsf(q.y - (p->y - 19 * s)) < 55 * s;
+}
+static void pursue(World *w, Pet *p, float dt) {
+  int s = w->scale;
+  float dx = p->pointer.x - p->x;
+  if (!nearby(w, p) || p->elapsed > 4.5f || p->pointer.recent < -.45f) {
+    relax(p);
+    return;
+  }
+  if (fabsf(dx) > 3 * s)
+    p->dir = dx > 0 ? 1 : -1;
+  float gap = fabsf(dx) - 22 * s;
+  if (gap <= 1 * s) {
+    p->vx = 0;
+    change(p, SWAT);
+    return;
+  }
+  float speed = p->dir * fminf(123 * s, sqrtf(2 * 620 * s * gap));
+  p->vx += clamp(speed - p->vx, -dt * 760 * s, dt * 760 * s);
+  float x = p->x + p->vx * dt;
+  // Stop at a ledge instead of running after the pointer into space.
+  if (p->support != FLOOR_ID) {
+    int i = 0;
+    while (i < w->count && w->windows[i].id != p->support)
+      i++;
+    if (i == w->count || !exposed(w, i, x)) {
+      relax(p);
+      p->dir = -p->dir;
+      p->cooldown = 1;
+      return;
+    }
+  }
+  p->x = x;
+}
+
+static float edge(Box a, int side) { return side > 0 ? a.x : a.r; }
+static int clearSide(World *w, int i, int side) {
+  Box a = w->windows[i];
+  float s = w->scale, e = edge(a, side), wall = e - side * 15 * s,
+        top = e + side * 17 * s;
+  float lo = fminf(wall, top), hi = fmaxf(wall, top);
+  if (lo < w->area.x + 24 * s || hi > w->area.r - 24 * s ||
+      fminf(a.b, w->area.b) - a.y < 45 * s || !exposed(w, i, top))
+    return 0;
+  for (int j = 0; j < i; j++) {
+    Box b = w->windows[j];
+    if (b.x < fmaxf(e, wall) + 5 * s && b.r > fminf(e, wall) - 5 * s &&
+        b.b > a.y - 4 * s && b.y < fminf(a.b, w->area.b))
+      return 0;
+  }
+  return 1;
+}
+// Pick a continuous, uncovered side with room both for the cat and a landing.
+static Route nearestSide(World *w, Pet *p) {
+  Route best = {0};
+  if (p->support != FLOOR_ID)
+    return best;
+  float distance = INFINITY;
+  for (int i = 0; i < w->count; i++)
+    for (int side = 1; side >= -1; side -= 2) {
+      Box a = w->windows[i];
+      float d = fabsf(edge(a, side) - side * 15 * w->scale - p->x);
+      if (d < distance && clearSide(w, i, side)) {
+        best.window = a;
+        best.side = side;
+        distance = d;
+      }
+    }
+  return best;
+}
+static int startClimb(World *w, Pet *p) {
+  Route r = nearestSide(w, p);
+  if (!r.side)
+    return 0;
+  p->route = r;
+  p->love = p->vx = 0;
+  change(p, APPROACH);
+  p->nextClimb = p->time + 14 + rand() % 15;
+  return 1;
+}
+static int onWall(Pet *p) {
+  return p->activity == SPRING || p->activity == CLIMB || p->activity == MANTLE;
+}
+
+#define PULL_TIME .62f
+static void climbStep(World *w, Pet *p, float dt) {
+  Route *r = &p->route;
+  int i = 0, d = r->side, s = w->scale;
+  while (i < w->count && w->windows[i].id != r->window.id)
+    i++;
+  if (i == w->count || !clearSide(w, i, d) ||
+      fabsf(edge(w->windows[i], d) - edge(r->window, d)) > 32 * s ||
+      fabsf(w->windows[i].y - r->window.y) > 32 * s ||
+      fabsf(w->windows[i].b - r->window.b) > 32 * s ||
+      (p->activity == APPROACH && p->elapsed > 24)) {
+    if (p->support)
+      relax(p);
+    else
+      drop(p);
+    return;
+  }
+  Box a = w->windows[i];
+  float shift = a.y - r->window.y;
+  r->window = a;
+  float e = edge(a, d), x = e - 15 * d * s;
+  if (p->activity == APPROACH) {
+    float dx = x - p->x, stride = 83 * s * dt;
+    if (fabsf(dx) > stride) {
+      p->dir = dx > 0 ? 1 : -1;
+      p->vx = p->dir * 83 * s;
+      p->x += p->vx * dt;
+      return;
+    }
+    p->support = 0;
+    p->vx = p->vy = 0;
+    r->fromY = p->y;
+    float gap = p->y - fminf(a.b, w->area.b);
+    r->duration = .18f + sqrtf(2 * gap / gravity(w));
+    change(p, SPRING);
+  }
+  p->x = x;
+  p->dir = d;
+  float rim = a.y + 34 * s;
+  if (p->activity == SPRING) {
+    float t = clamp(p->elapsed / r->duration, 0, 1);
+    float grip = fminf(a.b, w->area.b) - 4 * s;
+    p->y = r->fromY + (grip - r->fromY) * t * (2 - t);
+    if (t >= 1)
+      change(p, CLIMB);
+  } else if (p->activity == CLIMB) {
+    // Each pair of paw strokes produces a small surge up the window.
+    p->y += shift - dt * s * (47 - 15 * cosf(p->elapsed * 27));
+    if (p->y > fminf(a.b, w->area.b)) {
+      drop(p);
+      return;
+    }
+    if (p->y <= rim) {
+      p->y = rim;
+      change(p, MANTLE);
+    }
+  } else {
+    float t = clamp(p->elapsed / PULL_TIME, 0, 1);
+    p->x = x + 32 * s * d * t * t * (3 - 2 * t);
+    p->y = a.y + s * (34 * (1 - t) * (1 - t) - 23 * t * (1 - t));
+    if (t >= 1) {
+      p->support = a.id;
+      p->base = a;
+      p->y = a.y;
+      relax(p);
+      p->wait = 1.72f;
+      p->settle = .16f;
+    }
+  }
 }
 static void hop(World *w, Pet *p) {
   int s = w->scale;
@@ -69,7 +320,7 @@ static void hop(World *w, Pet *p) {
     float apex = fmaxf(w->area.y + 42 * s, p->y - rise - 32 * s);
     p->vy = -sqrtf(2 * g * (p->y - apex));
     if (target) {
-      float t = (-p->vy + sqrtf(2 * g * (ty - apex))) / g;
+      float t = fmaxf(.05f, (-p->vy + sqrtf(2 * g * fmaxf(0, ty - apex))) / g);
       p->vx = (tx - p->x) / t;
       if (fabsf(p->vx) > 1)
         p->dir = p->vx > 0 ? 1 : -1;
@@ -108,15 +359,59 @@ static void step(World *w, Pet *p, float dt) {
     if (!found)
       detach(p);
   }
+  p->elapsed += dt;
+  p->pointer.recent -= dt;
+  p->cooldown -= dt;
+  p->settle -= dt;
+  if (!p->nextNap)
+    p->nextNap = p->time + 35 + rand() % 20;
+  if (!p->nextStretch)
+    p->nextStretch = p->time + 16 + rand() % 10;
+  if (!p->nextClimb)
+    p->nextClimb = p->time + 3 + rand() % 5;
+  if (p->activity == APPROACH || onWall(p)) {
+    climbStep(w, p, dt);
+    constrain(w, p);
+    return;
+  }
   if (p->support) {
-    p->vx = 0;
-    if (!p->paused && p->love <= 0) {
-      p->wait -= dt;
-      if (p->wait <= 0)
-        hop(w, p);
-      else if (p->wait > .95f) {
-        p->vx = p->dir * 58 * s;
-        p->x += p->vx * dt;
+    if (p->activity != CHASE || p->paused)
+      p->vx = 0;
+    if (p->activity == NAP) {
+      if (p->elapsed >= p->napFor)
+        stretch(p);
+    } else if (p->activity == STRETCH) {
+      if (p->elapsed >= 1.85f)
+        relax(p);
+    } else if (p->activity == SWAT) {
+      if (p->elapsed >= .40f) {
+        relax(p);
+        // A fresh sweep can lure him away as soon as the paw comes down.
+        p->pointer.recent = 0;
+        p->cooldown = .14f;
+        p->settle = .60f;
+      }
+    } else if (!p->paused && p->love <= 0) {
+      if (p->activity == ROAM && p->cooldown <= 0 && p->pointer.recent > 0 &&
+          nearby(w, p))
+        change(p, CHASE);
+      if (p->activity == CHASE)
+        pursue(w, p, dt);
+      else if (p->time >= p->nextNap)
+        nap(p, 8 + rand() % 10);
+      else if (p->time >= p->nextStretch)
+        stretch(p);
+      else if (p->support == FLOOR_ID && p->time >= p->nextClimb) {
+        if (!startClimb(w, p))
+          p->nextClimb = p->time + 3;
+      } else if (p->settle <= 0) {
+        p->wait -= dt;
+        if (p->wait <= 0)
+          hop(w, p);
+        else if (p->wait > .95f) {
+          p->vx = p->dir * 58 * s;
+          p->x += p->vx * dt;
+        }
       }
     }
   }

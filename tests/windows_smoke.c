@@ -1,0 +1,108 @@
+// Black-box smoke test. Run only on a clean 1280x800 virtual desktop.
+// It never moves the cursor and only sends messages to the child it launches.
+#define UNICODE
+#include <stdio.h>
+#include <stdlib.h>
+#include <windows.h>
+static void pump(void) {
+  MSG message;
+  while (PeekMessage(&message, NULL, 0, 0, PM_REMOVE)) {
+    TranslateMessage(&message);
+    DispatchMessage(&message);
+  }
+  Sleep(10);
+}
+#define CHECK(expr)                                                            \
+  do {                                                                         \
+    if (!(expr)) {                                                             \
+      fprintf(stderr, "FAIL line %d: %s (last error %lu)\n", __LINE__, #expr,  \
+              GetLastError());                                                 \
+      goto cleanup;                                                            \
+    }                                                                          \
+  } while (0)
+
+int main(void) {
+  SetProcessDPIAware();
+  setvbuf(stdout, NULL, _IONBF, 0);
+  int status = 1, landed = 0, rode = 0, fell = 0, climbed = 0, up = 0;
+  HWND cat = NULL, shelf = NULL;
+  RECT work = {0}, r = {0};
+  STARTUPINFO si = {.cb = sizeof si};
+  PROCESS_INFORMATION pi = {0};
+  DWORD owner = 0;
+  CHECK(SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0));
+  CHECK(work.right == 1280 && work.bottom == 800 && work.left == 0 &&
+        work.top == 0);
+  CHECK(!FindWindow(L"DeskiesMochi", NULL));
+  shelf = CreateWindowEx(0, L"STATIC", L"Deskies test ledge",
+                         WS_VISIBLE | WS_POPUP, 170, 350, 660, 310, NULL, NULL,
+                         GetModuleHandle(NULL), NULL);
+  CHECK(shelf);
+  CHECK(CreateProcess(L"Deskies.exe", NULL, NULL, NULL, FALSE, 0, NULL, NULL,
+                      &si, &pi));
+  ULONGLONG start = GetTickCount64();
+  while (GetTickCount64() - start < 5000) {
+    pump();
+    cat = FindWindow(L"DeskiesMochi", NULL);
+    if (cat && IsWindowVisible(cat))
+      break;
+  }
+  CHECK(cat);
+  GetWindowThreadProcessId(cat, &owner);
+  CHECK(owner == pi.dwProcessId);
+  CHECK((GetWindowLong(cat, GWL_EXSTYLE) &
+         (WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE)) ==
+        (WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE));
+  CHECK(GetForegroundWindow() != cat);
+  CHECK(GetWindowRect(cat, &r) && r.right - r.left == 144 &&
+        r.bottom - r.top == 144);
+  puts("PASS layered topmost window and no focus theft");
+  start = GetTickCount64();
+  ULONGLONG last = 0;
+  while (GetTickCount64() - start < 24000) {
+    pump();
+    CHECK(GetWindowRect(cat, &r));
+    int x = r.left + 72, y = r.bottom - 3;
+    ULONGLONG now = GetTickCount64() - start;
+    if (now >= last + 250) {
+      last = now;
+      printf("%llu x=%d y=%d\n", now, x, y);
+    }
+    if (!landed && y == 350) {
+      landed = 1;
+      PostMessage(cat, WM_LBUTTONDOWN, MK_LBUTTON, 0);
+      PostMessage(cat, WM_LBUTTONUP, 0, 0);
+      MoveWindow(shelf, 190, 310, 660, 310, TRUE);
+    } else if (landed && !rode && y == 310) {
+      rode = 1;
+      ShowWindow(shelf, SW_HIDE);
+    } else if (rode && !fell && y == 800) {
+      fell = 1;
+      puts("PASS landed, rode a moved window, fell when hidden");
+      MoveWindow(shelf, 580, 210, 470, 556, TRUE);
+      ShowWindow(shelf, SW_SHOWNOACTIVATE);
+    } else if (fell) {
+      if ((x == 535 || x == 1095) && y > 320 && y < 730)
+        up++;
+      if (up >= 12 && y == 210 && x > 580 && x < 1050) {
+        climbed = 1;
+        break;
+      }
+    }
+  }
+  CHECK(landed && rode && fell && climbed);
+  puts("PASS approached, climbed and perched on a Win32 window");
+  status = 0;
+cleanup:
+  if (cat && owner == pi.dwProcessId && owner)
+    PostMessage(cat, WM_CLOSE, 0, 0);
+  if (pi.hProcess) {
+    if (WaitForSingleObject(pi.hProcess, 4000) != WAIT_OBJECT_0)
+      status = 1;
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+  }
+  if (shelf)
+    DestroyWindow(shelf);
+  return status;
+}

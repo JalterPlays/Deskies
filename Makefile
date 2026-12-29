@@ -1,0 +1,51 @@
+SHELL := /bin/bash
+.SHELLFLAGS := -e -o pipefail -c
+.DELETE_ON_ERROR:
+ZIG ?= zig
+WINCC = $(ZIG) cc -target x86_64-windows-gnu
+WARN = -Wall -Wextra -Werror -Wno-unused-parameter
+HEADERS = motion.h pixel.h
+SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+
+.PHONY: all test sanitize preview windows smoke
+all: test windows preview
+
+build:
+	mkdir -p build
+
+windows: build/Deskies.exe
+build/Deskies.exe: desktop.c $(HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< -luser32 -lgdi32 -ldwmapi -o $@
+
+test: build/test build/preview
+	build/test
+	build/preview --trace 2> build/trajectory.txt
+
+build/test: test.c $(HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+sanitize: | build
+	$(CC) $(WARN) -O1 -g $(SANITIZE) test.c -lm -o build/sanitize
+	build/sanitize
+	$(CC) $(WARN) -O1 -g $(SANITIZE) preview.c -lm -o build/sanitize-preview
+	build/sanitize-preview > /dev/null
+
+build/preview: preview.c $(HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+preview: build/Mochi.gif build/Mochi.mp4
+build/scene.mkv: build/preview
+	$< | ffmpeg -loglevel error -f rawvideo -pixel_format bgra -video_size 896x504 -framerate 25 -i - -c:v ffv1 -y $@
+
+build/Mochi.gif: build/scene.mkv
+	ffmpeg -loglevel error -i $< -filter_complex 'split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none' -loop 0 -y $@
+
+build/Mochi.mp4: build/scene.mkv
+	ffmpeg -loglevel error -i $< -an -c:v libx264 -crf 13 -preset fast -pix_fmt yuv420p -movflags +faststart -y $@
+
+build/smoke.exe: tests/windows_smoke.c | build
+	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
+
+# Run only on a disposable virtual display, never on the current desktop.
+smoke: windows build/smoke.exe
+	cd build && timeout 60 xvfb-run -a -s '-screen 0 1280x800x24' wine64 smoke.exe

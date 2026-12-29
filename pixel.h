@@ -3,7 +3,8 @@
 #include <string.h>
 static uint32_t pixels[48][48];
 static uint32_t palette[128] = {
-    ['#'] = 0xff472331, ['o'] = 0xffffa449, ['s'] = 0xffdc632c,
+    ['c'] = 0xffffdeba, ['a'] = 0xff843947, ['r'] = 0xffa6efc9,
+    ['#'] = 0xff482236, ['o'] = 0xffffa449, ['s'] = 0xffdc632c,
     ['l'] = 0xffffcb76, ['w'] = 0xfffff4db, ['p'] = 0xffff9291,
     ['b'] = 0xffffb6a4, ['m'] = 0xff76d6ab, ['g'] = 0xff328576,
     ['y'] = 0xffffd346, ['h'] = 0xfff34d68, ['.'] = 0};
@@ -15,66 +16,230 @@ static void stamp(int x, int y, const char **rows) {
         pixels[y + i][x + j] = palette[(int)rows[i][j]];
 }
 #define draw(x, y, ...) stamp(x, y, (const char *[]){__VA_ARGS__, NULL})
+// Pixel art is authored facing right, then mirrored at the end. Feet end on
+// row 46.
+static void ink(int x, int y, char c) {
+  if ((unsigned)x < 48 && (unsigned)y < 48)
+    pixels[y][x] = palette[(int)c];
+}
+static void oval(int x, int y, int rx, int ry, char c) {
+  for (int j = -ry; j <= ry; j++)
+    for (int i = -rx; i <= rx; i++)
+      if (i * i * ry * ry + j * j * rx * rx <= rx * rx * ry * ry)
+        ink(x + i, y + j, c);
+}
+
+// Three points define a curved, striped tail. Render the outline first so
+// the joints disappear, even when the tip folds back against the body.
+static void tail(int x0, int y0, int x1, int y1, int x2, int y2) {
+  for (int pass = 0; pass < 2; pass++) {
+    for (int i = 0; i <= 24; i++) {
+      int u = 24 - i,
+          x = (x0 * u * u + 2 * x1 * u * i + x2 * i * i + 288) / 576;
+      int y = (y0 * u * u + 2 * y1 * u * i + y2 * i * i + 288) / 576;
+      char c = i >= 22                                     ? 'w'
+               : (i >= 16 && i < 19) || (i >= 7 && i < 10) ? 's'
+                                                           : 'o';
+      int r = pass ? 2 : 3;
+      oval(x, y, r, r, pass ? c : '#');
+      if (pass && c == 'o')
+        ink(x, y - 1, 'l');
+    }
+  }
+}
+static void body(int x, int y, int rx, int ry) {
+  oval(x, y, rx, ry, '#');
+  oval(x, y, rx - 1, ry - 1, 's');
+  oval(x, y - 1, rx - 1, ry - 2, 'o');
+  for (int j = -1; j <= 1; j++) {
+    int tx = x + j * 4;
+    for (int a = 0; a < 4; a++) {
+      int ty = y - ry + 1 + a + (j != 0);
+      ink(tx, ty, 's');
+      if (a < 3)
+        ink(tx + 1, ty, 's');
+    }
+  }
+}
+static void scarf(int x, int y) {
+  draw(x - 10, y, "###............####", "#rm#############mm#",
+       ".#ggrrrrrrrrmmmmm#", "..##ggmmmmmmmmmgg#", "....###gggmmmgg##",
+       ".......###ggg##", "..........###");
+  draw(x + 1, y + 2, "...#...", "..#y#..", "##ywy##", "#yyyyy#", ".#yyy#.",
+       ".#y#y#.", ".##.##.");
+}
+// Overlap the outline of a limb with the torso, then blend the shoulder.
+static void limb(int x, int y, int tx, int ty, char c) {
+  for (int j = 0; j < 2; j++)
+    for (int i = 0; i <= 12; i++)
+      oval(x + (tx - x) * i / 12, y + (ty - y) * i / 12, 3 - j, 3 - j,
+           j ? c : '#');
+  oval(x, y, 3, 3, c);
+}
+static void paw(int x, int y) {
+  draw(x - 3, y - 4, ".#####.", "#wwwww#", "#wwwww#", "#wcwcw#", ".#####.");
+}
+typedef enum { BRIGHT, DREAM, SMILE, YAWN, HUNT, LOOK_UP } Face;
+static void face(int x, int y, Face mood) {
+  draw(x - 13, y, "...###...............###...", "..#llo##...........##oll#..",
+       "..#lwplo##..###..##olpwl#..", ".#llpbpool##lol##loopbpll#.",
+       ".#lopppooolososooolopppol#.", ".#loppoooslososolsoooppol#.",
+       ".#loloooossoosoossoooolol#.", ".#looooooosooooosoooooool#.",
+       ".#loooooooooooooooooooool#.", "#loooooooooooooooooooooool#",
+       "#osssoooooooooooooooooosss#", "#ossooooooooooooooooooooss#",
+       "#oooooooooooowoooooooooooo#", "#ssooooooooowwwoooooooooss#",
+       "#osobbbbooowwwwwooobbbboso#", ".#sowwwwwwwwwwwwwwwwwwows#.",
+       ".#wwwwwwwwwwwwwwwwwwwwwww#.", "..##wwwwwwwwwwwwwwwwwww##..",
+       "....##cwwwwwwwwwwwwwc##....", "......####ccccccc####......",
+       "..........#######..........");
+  int h = y + (mood == LOOK_UP ? 8 : 10);
+  int shift = mood == HUNT || mood == LOOK_UP ? 2 : 0;
+  for (int i = -1; i <= 1; i += 2) {
+    int a = x + i * 6 - 2 + shift;
+    if (mood == DREAM)
+      draw(a, h + 2, "#...#", ".###.");
+    else if (mood == SMILE || mood == YAWN)
+      draw(a, h + 1, ".###.", "#...#");
+    else if (mood == HUNT)
+      draw(a, h - 1, ".###.", "#####", "##ww#", "##ww#", "#a###", ".###.");
+    else
+      draw(a, h, ".###.", "#ww##", "#w###", "###a#", ".###.");
+  }
+  x += shift;
+  draw(x - 2, h + 3, ".ppp.", "..#..", "#.#.#", ".#.#.");
+  if (mood == YAWN)
+    draw(x - 3, h + 4, "..###..", ".#aaa#.", ".#haa#.", ".#hpp#.", "..###..");
+  else if (mood == SMILE)
+    draw(x - 3, h + 4, ".#####.", "..#h#..", "...#...");
+}
+static void sleepPose(Pet p) {
+  // Lower head onto paws and wrap tail around the muzzle. Reverse when waking.
+  float f =
+      clamp(p.activity == NAP ? p.elapsed / .36f : 1 - p.elapsed / .28f, 0, 1);
+  int lower = (int)roundf(f * 14);
+  int breath = sinf(p.elapsed * 3.9f) > 0;
+  body(19, 36 + lower / 10, 12 + lower / 4, 9);
+  paw(14, 46);
+  paw(27 + lower / 2, 46);
+  paw(32 + lower / 2, 46);
+  scarf(23, 28 + lower / 2);
+  face(26 + lower / 3, 10 + lower - breath, DREAM);
+  tail(8, 36, 3 + lower / 3, 37 + lower / 2, 6 + lower * 4 / 3 + breath,
+       22 + lower * 3 / 2);
+}
+static void bowPose(Pet p) {
+  float f =
+      clamp(fminf((p.elapsed - .35f) * 2.7f, (1.85f - p.elapsed) * 2.7f), 0, 1);
+  int n = (int)(f * 7 + .5f);
+  tail(14, 34 - n, 1, 25 - n * 2, 9, 21 - 2 * n);
+  draw(10, 32, ".#####.", "#soooo#", "#ssooo#", "#ssooo#", "#ssooo#", "#ssooo#",
+       "#ooooo#", "#ooooo#", "#ssooo#", "#ssooo#", "#ssooo#", "#ssooo#");
+  paw(13, 46);
+  body(18, 36 - n, 10, 8);
+  limb(17, 35 - n, 26, 35 + n / 2, 'o');
+  for (int j = 0; j < 2; j++) {
+    int x = 24 + j * 4;
+    for (int k = 0; k <= n; k++)
+      oval(x + k * 2, 41, 3, 3, '#');
+    for (int k = 0; k <= n; k++)
+      oval(x + k * 2, 41, 2, 2, 'o');
+    paw(x + n * 2, 46 - j);
+  }
+  scarf(26 + n / 2, 28 + n);
+  face(26 + n, 10 + n * 3 / 2, p.elapsed < .6f ? YAWN : SMILE);
+  if (n > 4) {
+    paw(40, 46);
+    paw(44, 44);
+  }
+}
+static void climbPose(Pet p) {
+  int swing = (int)roundf(4 * sinf(p.elapsed * 13.5f));
+  int lift = p.activity == MANTLE ? 3 : 0;
+  int x = 22;
+  tail(23, 34, 5, 32, 6 + swing / 2, 42);
+  limb(24, 36, 36, 40 - swing / 2, 's');
+  paw(37, 42 - swing / 2);
+  body(24, 29, 8, 12);
+  limb(27, 33, 36, 34 + swing / 2, 'o');
+  paw(37, 36 + swing / 2);
+  int hi = lift ? 11 : 16 + swing;
+  int lo = lift ? 18 : 25 - swing;
+  limb(27, 25, 36, hi, 's');
+  paw(37, hi + 2);
+  limb(28, 26, 36, lo, 'o');
+  paw(37, lo + 2);
+  scarf(x + 1, 21);
+  face(x, 3 - lift / 2, LOOK_UP);
+}
+static void standing(Pet p) {
+  int air = !p.support, run = !air && p.vx != 0 && !p.held;
+  int hunt = p.activity == CHASE || p.activity == SWAT;
+  int f = (int)fmod(p.time * (hunt ? 20 : 13), 8);
+  const int stride[] = {0, 3, 4, 3, 0, -3, -4, -3};
+  int a = run ? stride[f] : air ? 3 : 0;
+  int bob = run ? (f % 4 == 2) : sinf(p.time * 3.8f) > 0;
+  int y = 35 - bob - (air ? 2 : 0) + (hunt ? 1 : 0);
+  int swish = (int)roundf(sinf(p.time * 5) * 2);
+  tail(16, y, 2, y + 3, 6 + swish, y - (hunt ? 7 : 14) - swish);
+  int rear = 46 - (air ? 3 : run && a > 0 ? 2 : 0);
+  int front = 46 - (air ? 3 : run && a < 0 ? 2 : 0);
+  limb(16, y + 2, 17 + a, rear - 3, 's');
+  limb(25, y + 2, 27 - a, front - 3, 's');
+  paw(17 + a, rear);
+  paw(27 - a, front);
+  body(21, y, 12, 8);
+  oval(27, y + 1, 5, 6, 'w');
+  for (int i = -1; i <= 1; i += 2) {
+    int x = (i < 0 ? 15 : 28) + a * i;
+    int foot = 46 - (run && a * i < 0 ? 3 : 0) - (air ? 3 : 0);
+    if (i > 0 && p.activity == SWAT) {
+      int u = (int)roundf(sinf(p.elapsed * 7.85f) * 7);
+      int h = 37 - u;
+      limb(28, 37, 35 + u, h - 2, 'o');
+      paw(35 + u, h);
+    } else {
+      limb(i < 0 ? 16 : 27, y + 2, x, foot - 3, 'o');
+      paw(x, foot);
+    }
+  }
+  int x = run || air || hunt ? 30 : 25;
+  scarf(x, y - 7);
+  Face mood = p.love > 0                   ? SMILE
+              : hunt                       ? HUNT
+              : air                        ? LOOK_UP
+              : fmodf(p.time, 3.7f) < .12f ? DREAM
+                                           : BRIGHT;
+  face(x, y - 25, mood);
+}
 static void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
-  int run = p.support && p.vx != 0, air = !p.support;
-  int f = (int)(p.time * 12) % 8;
-  int stride[] = {0, 2, 3, 2, 0, -2, -3, -2};
-  int bob = run ? (f % 4 == 2) : ((int)(p.time * 2) % 4 == 0);
-  int y = 26 - bob - (air ? 2 : 0), x = run || air ? 17 : 14;
-  int wag = (int)(p.time * 5) % 6;
-  int t = wag < 3 ? wag : 5 - wag;
-  draw(2 + t, y + 2, "....####", "..##llll#", ".#loooooo#", "#loosssso#",
-       "#ooss####", "#soo#", "#soo#", "#sss#", ".#sss#.......##",
-       ".#oooo##...##oo#", "..#ooooo###oooo#", "...##ssoooooooo#",
-       ".....##sssssss#", ".......#######");
-  int a = run ? stride[f] : air ? 2 : 0;
-  draw(16 + a, 39 - (air ? 2 : 0), "..####", ".#ssss#", ".#ssss#", ".#ssoo#",
-       ".#wwww#", "#wwwww#", "#wwwww#", ".#####");
-  draw(23 - a, 39 - (air ? 2 : 0), ".####", "#ssss#", "#ssss#", "#ssss#",
-       "#wwww#", "#wwwww#", "#wwwww#", ".#####");
-  draw(11, y + 4, "......###########", "....##lloooooooss##",
-       "...#lloooooowwwwwwo#", "..#loossoooowwwwwww#", ".#loooossooowwwwwww#",
-       ".#oooossoooowwwwwww#", "#oooossooooowwwwwws#", "#oooooooossowwwwwos#",
-       "#soooossssooowwwoss#", "#soooooossooooooss#", ".#sssooooosssssss#",
-       "..###############");
-  draw(14 - a, 39 - (run && a > 0 ? 2 : 0), ".#oooo#", ".#sooo#", ".#sooo#",
-       ".#swww#", "#wwwww#", "#wwwww#", "#wbwbw#", ".#####");
-  draw(25 + a, 39 - (run && a < 0 ? 2 : 0), "#oooo#", "#sloo#", "#sooo#",
-       "#wwww#", "#wwwww#", "#wwwww#", "#wwbwb#", ".#####");
-  draw(x - 2, y + 2, ".###...........###", "#mmg###########gm#",
-       ".#ggmmmmmmmmmmmg#", "..##gggmmmmmmgg#", "....###ggmmgg##",
-       ".......##gg##", ".........##");
-  draw(x + 9, y + 3, "..#..", ".#y#.", "#ywy#", ".#y#.", "..#..");
-  draw(x - 3, y - 15, "...###.............###", "..#llo##.........##oll#",
-       "..#lppo#..#####..#oppl#", ".#lopppo##lloos##opppol#",
-       ".#loppoooosooosooooppol#", ".#looooooossoossooooool#",
-       ".#looooosooooooosoooool#", ".#looooosooooooosoooooo#",
-       "#loooooooooooooooooooooo#", "#oossooooooooooooooossoo#",
-       "#ossooooooooooooooooosso#", "#ooooooooooowooooooooooo#",
-       "#oooooooooowwwoooooooooo#", "#soooooooowwwwwoooooooos#",
-       ".#oobbboowwwwwwwooobbboo#", ".#sowwwwwwwwwwwwwwwwwws#",
-       "..#wwwwwwwwwwwwwwwwwww#", "...##wwwwwwwwwwwwwww##",
-       ".....###wwwwwwwww###", "........#########");
-  int happy = p.love > 0, blink = fmodf(p.time, 3.7f) < .14f;
-  for (int i = 0; i < 2; i++) {
-    int eye = x + 3 + i * 10;
-    if (happy || blink)
-      draw(eye, y - 5, ".##.", "#..#");
-    else
-      draw(eye, y - 6, ".##.", "#ww#", "#w##", "####", ".##.");
-  }
-  draw(x + 7, y - 3, "..pp..", "..##..", ".#..#.");
-  if (happy)
-    draw(x + 7, y - 2, ".####.", ".#hp#.", "..##..");
-  if (happy)
-    draw(8, 1 + (int)(p.love * 5), ".##.##.", "#hh#hh#", "#hwhhh#", "#hhhhh#",
-         ".#hhh#.", "..#h#..", "...#...");
+  if (p.held)
+    standing(p);
+  else if (p.activity == NAP ||
+           (p.activity == STRETCH && p.elapsed < .26f && p.waking))
+    sleepPose(p);
+  else if (p.activity == STRETCH)
+    bowPose(p);
+  else if (p.activity == CLIMB ||
+           (p.activity == MANTLE && p.elapsed < PULL_TIME * .42f))
+    climbPose(p);
+  else
+    standing(p);
   if (p.dir < 0)
     for (int i = 0; i < 48; i++)
       for (int j = 0; j < 24; j++) {
-        uint32_t v = pixels[i][j];
+        uint32_t tmp = pixels[i][j];
         pixels[i][j] = pixels[i][47 - j];
-        pixels[i][47 - j] = v;
+        pixels[i][47 - j] = tmp;
       }
+  if (p.love > 0)
+    draw(p.dir < 0 ? 33 : 6, 1 + (int)(p.love * 4), ".##.##.", "#hh#hh#",
+         "#hwhhh#", "#hhhhh#", ".#hhh#.", "..#h#..", "...#...");
+  if (!p.held && p.activity == NAP && p.elapsed > .38f) {
+    int t = (int)(p.elapsed * 8) % 16;
+    int x = p.dir < 0 ? 5 : 37;
+    draw(x, 15 - t / 2, "###", "..#", ".#.", "#..", "###");
+    if (t > 3)
+      draw(x + 3, 10 - t / 2, "#####", "...#.", "..#..", ".#...", "#####");
+  }
 }
