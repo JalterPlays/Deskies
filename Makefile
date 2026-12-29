@@ -5,6 +5,7 @@ ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
 HEADERS = motion.h pixel.h toys.h props.h care.h
+HOME_HEADERS = home.h home_save.h room_art.h save.h
 PANEL_HEADERS = controls.h letters.h icons.h panel.h
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
@@ -15,15 +16,16 @@ build:
 	mkdir -p build
 
 windows: build/Deskies.exe
-build/Deskies.exe: desktop.c win_panel.h win_save.h save.h $(HEADERS) $(PANEL_HEADERS) | build
+build/Deskies.exe: desktop.c win_panel.h win_home.h win_save.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< -luser32 -lgdi32 -ldwmapi -o $@
 
-test: build/test build/objects build/test-panel build/test-save build/test-needs build/preview
+test: build/test build/objects build/test-panel build/test-save build/test-needs build/test-home build/preview
 	build/test
 	build/objects
 	build/test-panel
 	build/test-save
 	build/test-needs
+	build/test-home
 	build/preview --trace 2> build/trajectory.txt
 
 build/test: test.c $(HEADERS) | build
@@ -41,6 +43,9 @@ build/test-save: tests/save.c save.h $(HEADERS) | build
 build/test-needs: tests/needs.c controls.h save.h $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
+build/test-home: tests/home.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
 sanitize: | build
 	$(CC) $(WARN) -O1 -g $(SANITIZE) test.c -lm -o build/sanitize
 	build/sanitize
@@ -52,15 +57,17 @@ sanitize: | build
 	build/sanitize-save
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/needs.c -lm -o build/sanitize-needs
 	build/sanitize-needs
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/home.c -lm -o build/sanitize-home
+	build/sanitize-home
 	$(CC) $(WARN) -O1 -g $(SANITIZE) preview.c -lm -o build/sanitize-preview
 	build/sanitize-preview > /dev/null
 
-build/preview: preview.c save.h $(HEADERS) $(PANEL_HEADERS) | build
+build/preview: preview.c preview_desktop.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 preview: build/Mochi.gif build/Mochi.mp4
 build/scene.mkv: build/preview
-	$< | ffmpeg -loglevel error -f rawvideo -pixel_format bgra -video_size 1088x612 -framerate 25 -i - -c:v ffv1 -y $@
+	$< | ffmpeg -loglevel error -f rawvideo -pixel_format bgra -video_size 1280x800 -framerate 25 -i - -c:v ffv1 -y $@
 
 # Generate a palette separately so FFmpeg needn't queue every full frame.
 build/palette.png: build/scene.mkv
@@ -72,12 +79,15 @@ build/Mochi.gif: build/scene.mkv build/palette.png
 build/Mochi.mp4: build/scene.mkv
 	ffmpeg -loglevel error -i $< -an -c:v libx264 -crf 13 -preset fast -pix_fmt yuv420p -movflags +faststart -y $@
 
-build/smoke.exe: tests/windows_smoke.c tests/save_fixture.h | build
+build/smoke.exe: tests/windows_smoke.c tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
 
-build/restart.exe: tests/windows_restart.c tests/save_fixture.h save.h $(HEADERS) | build
+build/restart.exe: tests/windows_restart.c tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
+
+build/home.exe: tests/windows_home.c tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
 
 # Run only on a disposable virtual display, never on the current desktop.
-smoke: windows build/smoke.exe build/restart.exe
-	cd build && timeout 100 xvfb-run -a -s '-screen 0 1280x800x24' bash -ec 'wine64 smoke.exe && wine64 restart.exe'
+smoke: windows build/smoke.exe build/restart.exe build/home.exe
+	cd build && timeout 165 xvfb-run -a -s '-screen 0 1280x800x24' bash -ec 'wine64 smoke.exe && wine64 restart.exe && wine64 home.exe'

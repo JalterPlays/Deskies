@@ -1,4 +1,5 @@
 #pragma once
+#include "../home_save.h"
 #include <wchar.h>
 #include <windows.h>
 
@@ -34,4 +35,23 @@ static void releaseHome(TestHome *home) {
   DeleteFileW(home->pending);
   RemoveDirectoryW(home->directory);
   RemoveDirectoryW(home->root);
+}
+
+// Existing desktop tests begin with an authentic v1 profile. Fresh installs
+// now start in Home and are exercised separately by windows_home.c.
+static inline int seedDesktop(const TestHome *home) {
+  World w = {.area = {0, 0, 1280, 800, 0}, .scale = 3};
+  Pet p = {.care = INITIAL_CARE};
+  SaveRecord record;
+  if (!saveRecord(&record, &w, &p, &(Toys){0}) ||
+      !CreateDirectoryW(home->directory, NULL))
+    return 0;
+  HANDLE f =
+      CreateFileW(home->primary, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
+  if (f == INVALID_HANDLE_VALUE)
+    return 0;
+  DWORD n = 0;
+  int ok = WriteFile(f, record.bytes, SAVE_SIZE, &n, NULL) && n == SAVE_SIZE;
+  CloseHandle(f);
+  return ok;
 }

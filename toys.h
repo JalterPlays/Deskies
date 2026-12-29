@@ -584,12 +584,15 @@ static void bumpFurniture(World *w, Toys *t, float oldX, float oldY) {
     }
   }
 }
-static inline void advance(World *w, Toys *t, Pet *p, float dt) {
+static inline void advanceObjects(World *w, Toys *t, float dt) {
   Item before = t->items[BALL];
   for (int k = BED; k <= BALL; k++)
     if ((Layer)k != t->dragging)
       updateItem(w, k, &t->items[k], dt);
   bumpFurniture(w, t, before.x, before.y);
+}
+static inline void advance(World *w, Toys *t, Pet *p, float dt) {
+  advanceObjects(w, t, dt);
   if (p->held)
     return;
   if (p->paused && t->independent)

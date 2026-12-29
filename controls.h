@@ -3,7 +3,7 @@
 
 // Stable child-control IDs for the Win32 panel. The preview drives the same
 // commands and layout. Coordinates are in whole pixels of the original art.
-enum { PANEL_W = 196, PANEL_H = 256 };
+enum { PANEL_W = 196, PANEL_H = 286 };
 // Integral scaling keeps text and button art on the same grid as hit testing.
 static inline int fitPanelScale(int dpi, int width, int height) {
   int s = (dpi + 24) / 48;
@@ -23,6 +23,8 @@ typedef enum {
   UI_CLOSE,
   UI_SAVE_QUIT,
   UI_SET_OUT,
+  UI_TRAVEL,
+  UI_HOME,
   UI_COUNT
 } Control;
 typedef struct {
@@ -33,7 +35,8 @@ static const ButtonRect buttons[UI_COUNT] = {
     [UI_BED] = {11, 218, 84, 27},     [UI_LASER] = {101, 218, 84, 27},
     [UI_CLEAR] = {101, 166, 84, 16},  [UI_PET] = {6, 27, 61, 54},
     [UI_MINIMIZE] = {149, 5, 18, 17}, [UI_CLOSE] = {171, 5, 18, 17},
-    [UI_SAVE_QUIT] = {80, 5, 66, 17}, [UI_SET_OUT] = {11, 166, 84, 16}};
+    [UI_SAVE_QUIT] = {80, 5, 66, 17}, [UI_SET_OUT] = {11, 166, 84, 16},
+    [UI_HOME] = {11, 249, 70, 26},    [UI_TRAVEL] = {87, 249, 98, 26}};
 static inline Control controlAt(int x, int y) {
   for (int i = UI_FEED; i < UI_COUNT; i++) {
     ButtonRect b = buttons[i];
@@ -172,11 +175,17 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
 
 typedef struct {
   Control hot, pressed, focus;
-  int ready;
+  int ready, indoors, travelling;
   double value[3];
   const char *notice;
   double noticeUntil;
 } PanelState;
+static inline const char *travelLabel(int indoors, int travelling) {
+  return travelling ? "Jumping..." : indoors ? "Let Out" : "Send Home";
+}
+static inline int allowedWhileJumping(Control k) {
+  return k == UI_MINIMIZE || k == UI_CLOSE || k == UI_SAVE_QUIT || k == UI_HOME;
+}
 static inline void updateMeters(PanelState *ui, const Pet *p, double dt) {
   double goal[] = {p->care.hunger, p->care.happiness, p->care.energy};
   for (int i = 0; i < 3; i++) {

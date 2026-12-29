@@ -84,8 +84,8 @@ static int readSave(const WCHAR *file, BYTE *data) {
   if (h == INVALID_HANDLE_VALUE)
     return 0;
   DWORD n = 0;
-  int valid =
-      GetFileSize(h, NULL) == 64 && ReadFile(h, data, 64, &n, NULL) && n == 64;
+  int valid = GetFileSize(h, NULL) == SESSION_SIZE &&
+              ReadFile(h, data, SESSION_SIZE, &n, NULL) && n == SESSION_SIZE;
   CloseHandle(h);
   return valid;
 }
@@ -182,14 +182,19 @@ int main(void) {
     return 2;
   int result = 1;
   HANDLE locked = INVALID_HANDLE_VALUE;
-  BYTE saved[64], other[64];
+  BYTE saved[SESSION_SIZE], other[SESSION_SIZE];
   RECT bedAt, bowlAt, ballAt;
-  CHECK(isolatedHome(&home) && launch());
+  CHECK(isolatedHome(&home) && seedDesktop(&home) && launch());
   CHECK(level(0) == 63 && level(1) == 58 && level(2) == 76);
+  // The legacy file should be untouched until an explicit checkpoint.
+  WIN32_FILE_ATTRIBUTE_DATA info;
+  CHECK(GetFileAttributesExW(home.primary, GetFileExInfoStandard, &info) &&
+        info.nFileSizeLow == SAVE_SIZE);
   // Only send the messages to our own child. No system-wide broadcast.
   CHECK(SendMessageW(cat, WM_QUERYENDSESSION, 0, ENDSESSION_LOGOFF));
   SendMessageW(cat, WM_ENDSESSION, FALSE, ENDSESSION_LOGOFF);
-  CHECK(GetFileAttributesW(home.primary) == INVALID_FILE_ATTRIBUTES);
+  CHECK(GetFileAttributesExW(home.primary, GetFileExInfoStandard, &info) &&
+        info.nFileSizeLow == SAVE_SIZE);
   SendMessageW(cat, WM_ENDSESSION, TRUE, ENDSESSION_LOGOFF);
   CHECK(readSave(home.primary, saved) && readSave(home.backup, other));
   CHECK(!memcmp(saved, other, sizeof saved));

@@ -1,0 +1,246 @@
+#pragma once
+#include "toys.h"
+
+// The room runs in fixed coordinates. Moving or scaling its window only changes
+// the mapping to the screen. The shared pet and clock never need to be copied.
+enum {
+  ROOM_W = 640,
+  ROOM_H = 560,
+  SILL_Y = 364,
+  HOME_W = 326,
+  HOME_H = 310,
+  ROOM_LEFT = 3,
+  ROOM_TOP = 27
+};
+#define SILL_ID ((uintptr_t)1)
+typedef struct {
+  World world;
+  Toys toys;
+} Space;
+typedef struct {
+  float x, y, zoom;
+} RoomView;
+typedef struct {
+  int active;
+  float time, hop, duration;
+  float fromX, fromY, sillX, landX;
+} Trip;
+typedef struct {
+  Space desk, room;
+  int indoors;
+  Trip trip;
+} Home;
+typedef struct {
+  float x, y, scale, progress, dip;
+  int dir, flying;
+} JumpFrame;
+
+static inline Space *currentSpace(Home *h) {
+  return h->indoors ? &h->room : &h->desk;
+}
+
+static inline void furnishRoom(Home *h) {
+  h->room =
+      (Space){.world = {.area = {0, 0, ROOM_W, ROOM_H, 0},
+                        .scale = 3,
+                        .count = 1,
+                        .windows = {{62, SILL_Y, 456, SILL_Y + 22, SILL_ID}}}};
+  Toys *t = &h->room.toys;
+  t->items[BED] = (Item){.visible = 1,
+                         .x = 185,
+                         .y = SILL_Y,
+                         .base = h->room.world.windows[0],
+                         .support = SILL_ID};
+  t->items[BALL] =
+      (Item){.visible = 1, .x = 110, .y = ROOM_H, .support = FLOOR_ID};
+  t->items[BOWL] =
+      (Item){.visible = 1, .x = 541, .y = ROOM_H, .support = FLOOR_ID};
+  t->food = 3;
+}
+static inline void enterSpace(Home *h, Pet *p) {
+  Box a = h->desk.world.area;
+  p->x = h->indoors ? 326 : a.x + (a.r - a.x) * .32f;
+  p->y = h->indoors ? ROOM_H : a.y + 48 * h->desk.world.scale;
+  p->support = h->indoors ? FLOOR_ID : 0;
+  p->wait = 2;
+  p->settle = h->indoors ? 1.6f : 0;
+}
+
+static inline float openSill(const Home *h) {
+  // Prefer the right half of the window, but make room for rearranged toys.
+  int best = 350;
+  float score = -INFINITY;
+  for (int x = 124; x <= 394; x += 2) {
+    float value = -abs(x - 350);
+    for (int k = BED; k <= BALL; k++) {
+      const Item *a = &h->room.toys.items[k];
+      if (!a->visible || fabsf(a->y - SILL_Y) > 54)
+        continue;
+      float gap = fabsf(x - a->x) - (halfWidth((Layer)k) + 21) * 3;
+      if (gap < 0)
+        value += gap * 20;
+    }
+    if (value > score) {
+      score = value;
+      best = x;
+    }
+  }
+  return best;
+}
+
+static inline float chooseLanding(const Home *h, RoomView view,
+                                  Box panelBounds) {
+  const World *w = &h->desk.world;
+  Box a = w->area;
+  float margin = w->scale * 24, right = view.x + ROOM_W * view.zoom;
+  float center = (view.x + right) * .5f, goal = (a.r - right >= view.x - a.x)
+                                                    ? right + margin * 2.6f
+                                                    : view.x - margin * 2.6f;
+  float best = -INFINITY, landing = (a.x + a.r) * .5f;
+  for (float x = a.x + margin; x <= a.r - margin; x += 4) {
+    float value = -fabsf(x - goal);
+    if (x > view.x - margin && x < right + margin)
+      value -= 20000 + fabsf((right - view.x) * .5f - fabsf(x - center));
+    if (panelBounds.b > a.b - 42 * w->scale && x > panelBounds.x - margin &&
+        x < panelBounds.r + margin)
+      value -= 4000;
+    for (int k = BED; k <= BALL; k++) {
+      const Item *item = &h->desk.toys.items[k];
+      if (item->visible && item->y > a.b - margin &&
+          fabsf(item->x - x) < (halfWidth((Layer)k) + 22) * w->scale)
+        value -= 1500;
+    }
+    if (value > best) {
+      best = value;
+      landing = x;
+    }
+  }
+  return landing;
+}
+#define GATHER_TIME .22f
+#define LAND_TIME .23f
+static inline int startTrip(Home *h, Pet *p, RoomView view, Box panelBounds) {
+  Toys *t = &currentSpace(h)->toys;
+  if (h->trip.active || t->dragging || p->held || view.zoom <= 0)
+    return 0;
+  stopPlay(t, p);
+  samplePointer(p, 0, 0, 0);
+  float sill = openSill(h);
+  float x = h->indoors ? chooseLanding(h, view, panelBounds) : p->x;
+  float distance = hypotf(x - view.x - sill * view.zoom,
+                          (h->indoors ? h->desk.world.area.b : p->y) - view.y -
+                              SILL_Y * view.zoom);
+  float hop = h->indoors && hypotf(p->x - sill, p->y - SILL_Y) > 2 ? .64f : 0;
+  h->trip = (Trip){.active = 1,
+                   .fromX = p->x,
+                   .fromY = p->y,
+                   .sillX = sill,
+                   .landX = x,
+                   .hop = hop,
+                   .duration = clamp(.83f + distance / 1750, .97f, 1.75f)};
+  p->love = 0;
+  p->vx = p->vy = 0;
+  change(p, ROAM);
+  return 1;
+}
+
+// A constant-acceleration arc. Split the time according to the heights
+// above both endpoints so the requested apex is exact even for a long drop.
+static inline JumpFrame arc(float x0, float y0, float x1, float y1, float apex,
+                            float u, float scale) {
+  float rise = sqrtf(fmaxf(0, y0 - apex)), fall = sqrtf(fmaxf(0, y1 - apex));
+  float height = rise - (rise + fall) * u;
+  return (JumpFrame){.x = x0 + (x1 - x0) * u,
+                     .y = apex + height * height,
+                     .scale = scale,
+                     .dir = x1 >= x0 ? 1 : -1,
+                     .progress = u,
+                     .flying = 1};
+}
+static inline JumpFrame tripFrame(const Home *h, RoomView v) {
+  const Trip *j = &h->trip;
+  float sx = v.x + j->sillX * v.zoom, sy = v.y + SILL_Y * v.zoom;
+  float a = h->indoors ? sx : j->fromX, b = h->indoors ? sy : j->fromY;
+  float x = h->indoors ? j->landX : sx,
+        y = h->indoors ? h->desk.world.area.b : sy;
+  float scale = h->desk.world.scale, inside = 3 * v.zoom;
+  float t = j->time;
+  if (t < j->hop) {
+    float x0 = v.x + j->fromX * v.zoom, y0 = v.y + j->fromY * v.zoom;
+    return arc(x0, y0, sx, sy,
+               fmaxf(v.y + 126 * v.zoom, fminf(y0, sy) - 74 * v.zoom),
+               t / j->hop, inside);
+  }
+  t -= j->hop;
+  int dir = x >= a ? 1 : -1;
+  if (t < GATHER_TIME)
+    return (JumpFrame){.x = a,
+                       .y = b,
+                       .dir = dir,
+                       .scale = h->indoors ? inside : scale,
+                       .dip = sinf(t * 3.141593f / GATHER_TIME)};
+  t -= GATHER_TIME;
+  if (t < j->duration) {
+    float u = t / j->duration;
+    float z = h->indoors ? u : 1 - u;
+    float size = inside + (scale - inside) * z * z * (3 - 2 * z);
+    float top = h->desk.world.area.y + 42 * fmaxf(scale, inside);
+    float apex =
+        fminf(fminf(b, y), fmaxf(top, fminf(b, y) - 46 * fmaxf(scale, inside)));
+    return arc(a, b, x, y, apex, u, size);
+  }
+  t = clamp((t - j->duration) / LAND_TIME, 0, 1);
+  return (JumpFrame){.x = x,
+                     .y = y,
+                     .dir = dir,
+                     .scale = h->indoors ? scale : inside,
+                     .dip = .8f * sinf(t * 3.141593f)};
+}
+static inline int updateTrip(Home *h, Pet *p, RoomView view, float dt) {
+  Trip *j = &h->trip;
+  if (!j->active)
+    return 0;
+  // A toy tossed just before leaving must not hang in the air. The room
+  // remains visible throughout both jumps. The desk is visible on the way in.
+  for (float left = dt; left > 0; left -= .008f) {
+    float d = fminf(left, .008f);
+    advanceObjects(&h->room.world, &h->room.toys, d);
+    if (!h->indoors)
+      advanceObjects(&h->desk.world, &h->desk.toys, d);
+  }
+  j->time += dt;
+  p->time += dt;
+  if (j->time < j->hop + GATHER_TIME + j->duration + LAND_TIME)
+    return 0;
+  int dir = tripFrame(h, view).dir;
+  h->indoors = !h->indoors;
+  Space *next = currentSpace(h);
+  World *w = &next->world;
+  p->x = h->indoors ? j->sillX : j->landX;
+  p->y = h->indoors ? SILL_Y : w->area.b;
+  p->support = h->indoors ? SILL_ID : FLOOR_ID;
+  p->base = h->indoors ? w->windows[0] : w->area;
+  p->dir = dir;
+  p->ignore = p->destination = 0;
+  p->ignoreTime = 0;
+  p->vx = p->vy = 0;
+  p->love = 1.1f;
+  p->wait = 2;
+  p->cooldown = 1.2f;
+  p->settle = 1.6f;
+  p->nextClimb = p->time + 5;
+  p->nextStretch = fmax(p->nextStretch, p->time + 4);
+  next->toys.reward = CAT;
+  next->toys.chooseAfter = p->time + 1.6;
+  change(p, ROAM);
+  constrain(w, p);
+  j->active = 0;
+  return 1;
+}
+
+static inline void advanceSpace(Home *h, Pet *p, float dt) {
+  Space *s = currentSpace(h);
+  advance(&s->world, &s->toys, p, dt);
+  if (!h->indoors)
+    advanceObjects(&h->room.world, &h->room.toys, dt);
+}

@@ -83,7 +83,7 @@ int main(void) {
   PROCESS_INFORMATION pi = {0};
   DWORD owner = 0;
   TestHome home = {0};
-  CHECK(isolatedHome(&home));
+  CHECK(isolatedHome(&home) && seedDesktop(&home));
   CHECK(SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0));
   CHECK(work.right == 1280 && work.bottom == 800 && work.left == 0 &&
         work.top == 0);
@@ -111,7 +111,7 @@ int main(void) {
   HWND panel = FindWindow(L"DeskiesPanel", NULL);
   CHECK(panel && visible(panel, TRUE) && GetForegroundWindow() != panel);
   CHECK(!(GetWindowLong(panel, GWL_EXSTYLE) & WS_EX_TOPMOST));
-  CHECK(GetClientRect(panel, &r) && r.right == 392 && r.bottom == 512);
+  CHECK(GetClientRect(panel, &r) && r.right == 392 && r.bottom == 572);
   HWND feed = GetDlgItem(panel, 201), ball = GetDlgItem(panel, 202),
        bed = GetDlgItem(panel, 203), laser = GetDlgItem(panel, 204),
        clear = GetDlgItem(panel, 205), portrait = GetDlgItem(panel, 206),

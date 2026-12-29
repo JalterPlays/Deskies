@@ -1,13 +1,12 @@
 #define UNICODE
-#include "props.h"
-#include "win_panel.h"
+#include "win_home.h"
 #include "win_save.h"
 #include <dwmapi.h>
 #include <windows.h>
 
-static World w = {.scale = 3};
+static Home home;
+static Space *space;
 static Pet p = {.dir = 1, .care = INITIAL_CARE};
-static Toys toys;
 static SaveFiles saves;
 static int quitting;
 static double nextSave;
@@ -19,7 +18,7 @@ typedef struct {
   POINT last;
   HGDIOBJ old;
   HBITMAP bitmap;
-  int shown;
+  int shown, stride, lastSize;
 } Surface;
 static Surface views[LAYER_COUNT];
 
@@ -30,6 +29,7 @@ typedef struct {
   float dx, dy;
   Flick flick;
   int moved;
+  Layer layer;
 } Drag;
 static Drag drag;
 enum Command {
@@ -46,11 +46,12 @@ enum Command {
   CMD_LASER,
   CMD_CLEAR,
   CMD_REMOVE,
-  CMD_PANEL
+  CMD_PANEL,
+  CMD_TRAVEL
 };
 
 static BOOL CALLBACK collect(HWND h, LPARAM unused) {
-  if (h == controls.hwnd)
+  if (h == controls.hwnd || h == house.hwnd)
     return TRUE;
   for (int k = 0; k < LAYER_COUNT; k++)
     if (views[k].hwnd == h)
@@ -70,53 +71,65 @@ static BOOL CALLBACK collect(HWND h, LPARAM unused) {
                                    sizeof r)) &&
       !GetWindowRect(h, &r))
     return TRUE;
-  if (r.left >= w.area.r || r.right <= w.area.x || r.top >= w.area.b ||
-      r.bottom <= w.area.y)
+  if (r.left >= home.desk.world.area.r || r.right <= home.desk.world.area.x ||
+      r.top >= home.desk.world.area.b || r.bottom <= home.desk.world.area.y)
     return TRUE;
   if (r.right - r.left > 20 && r.bottom - r.top > 15)
-    w.windows[w.count++] =
+    home.desk.world.windows[home.desk.world.count++] =
         (Box){r.left, r.top, r.right, r.bottom, (uintptr_t)h};
-  return w.count < 256;
+  return home.desk.world.count < 256;
 }
 static void scan(void) {
   RECT a;
   if (!SystemParametersInfo(SPI_GETWORKAREA, 0, &a, 0))
     a = (RECT){0, 0, GetSystemMetrics(SM_CXSCREEN),
                GetSystemMetrics(SM_CYSCREEN)};
-  w.area = (Box){a.left, a.top, a.right, a.bottom, 0};
-  w.count = 0;
+  home.desk.world.area = (Box){a.left, a.top, a.right, a.bottom, 0};
+  home.desk.world.count = 0;
   EnumWindows(collect, 0);
 }
 static void paintLayer(Layer k) {
   Surface *v = &views[k];
-  int s = w.scale, n = 48 * s;
+  int s = home.desk.world.scale, n = 48 * s;
   int x, y;
-  layerOrigin(&toys, &p, k, s, &x, &y);
+  if (k == CAT && home.trip.active) {
+    JumpFrame frame = tripFrame(&home, homeView());
+    n = (int)roundf(48 * frame.scale);
+    x = (int)roundf(frame.x) - n / 2;
+    y = (int)roundf(frame.y) - (int)roundf(47 * frame.scale);
+    jumpSprite(frame);
+  } else {
+    layerOrigin(&home.desk.toys, &p, k, s, &x, &y);
+    drawLayer(&home.desk.toys, p, k);
+  }
   POINT at = {x, y}, zero = {0};
-  drawLayer(&toys, p, k);
-  int changed = memcmp(v->previous, pixels, sizeof pixels) != 0;
+  int changed =
+      v->lastSize != n || memcmp(v->previous, pixels, sizeof pixels) != 0;
   if (!changed && v->last.x == x && v->last.y == y)
     return;
   if (changed)
     for (int i = 0; i < n; i++)
       for (int j = 0; j < n; j++)
-        v->bits[i * n + j] = pixels[i / s][j / s];
+        v->bits[i * v->stride + j] = pixels[i * 48 / n][j * 48 / n];
   SIZE size = {n, n};
   BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
   if (UpdateLayeredWindow(v->hwnd, NULL, &at, &size, v->dc, &zero, 0, &blend,
                           ULW_ALPHA)) {
     v->last = at;
+    v->lastSize = n;
     if (changed)
       memcpy(v->previous, pixels, sizeof pixels);
   } else
     memset(v->previous, 0, sizeof v->previous);
 }
 static void paintAll(void) {
+  refreshHome(0);
   int restack = 0;
   for (int i = 0; i < LAYER_COUNT; i++) {
     Layer k = order[i];
     Surface *v = &views[k];
-    int visible = visibleLayer(&toys, k);
+    int visible = (home.trip.active && k == CAT) ||
+                  (!home.indoors && visibleLayer(&home.desk.toys, k));
     if (visible)
       paintLayer(k);
     if (visible != v->shown) {
@@ -136,7 +149,7 @@ static void paintAll(void) {
 
 static int checkpoint(void) {
   nextSave = p.time + 60;
-  int ok = saveSession(&saves, &w, &p, &toys);
+  int ok = saveSession(&saves, &home, &p);
   if (!ok) {
     controls.ui.notice = "Save unavailable";
     controls.ui.noticeUntil = INFINITY;
@@ -150,7 +163,9 @@ static void requestQuit(void) {
   quitting = 1;
   if (!checkpoint()) {
     int answer = MessageBoxW(
-        panelVisible() ? controls.hwnd : views[CAT].hwnd,
+        panelVisible()  ? controls.hwnd
+        : homeVisible() ? house.hwnd
+                        : views[CAT].hwnd,
         saves.readOnly
             ? L"Deskies couldn't open the save or it belongs to a newer "
               L"version. "
@@ -167,6 +182,28 @@ static void requestQuit(void) {
   }
   DestroyWindow(views[CAT].hwnd);
 }
+static void syncSpace(void) {
+  space = currentSpace(&home);
+  controls.toys = &space->toys;
+  controls.ui.indoors = home.indoors;
+  controls.ui.travelling = home.trip.active;
+}
+static void travel(void) {
+  if (drag.hwnd || menu || quitting || home.trip.active)
+    return;
+  scan();
+  openHome();
+  RECT r = {0};
+  if (panelVisible())
+    GetWindowRect(controls.hwnd, &r);
+  if (!startTrip(&home, &p, homeView(),
+                 (Box){r.left, r.top, r.right, r.bottom, 0}))
+    return;
+  syncSpace();
+  refreshPanel(0, 1);
+  refreshHome(1);
+  paintAll();
+}
 static void fromPanel(Control k) {
   if (k == UI_CLOSE) {
     checkpoint();
@@ -178,29 +215,43 @@ static void fromPanel(Control k) {
     requestQuit();
     return;
   }
-  playCommand(&w, &toys, &p, k);
+  if (k == UI_HOME) {
+    openHome();
+    return;
+  }
+  if (k == UI_TRAVEL) {
+    travel();
+    return;
+  }
+  if (home.trip.active)
+    return;
+  playCommand(&space->world, &space->toys, &p, k);
   paintAll();
 }
 
 static void command(int action, Layer k) {
   samplePointer(&p, 0, 0, 0);
+  if (action == CMD_TRAVEL) {
+    travel();
+    return;
+  }
   if (action == CMD_PANEL) {
     openPanel();
     return;
   }
   if (action == CMD_REMOVE) {
-    putAway(&toys, &p, k);
+    putAway(&space->toys, &p, k);
     return;
   }
   if (action == CMD_CLEAR) {
-    playCommand(&w, &toys, &p, UI_CLEAR);
+    playCommand(&space->world, &space->toys, &p, UI_CLEAR);
     return;
   }
   if (action == CMD_STAY) {
     p.paused = !p.paused;
     if (p.paused) {
-      if (toys.focus)
-        stopPlay(&toys, &p);
+      if (space->toys.focus)
+        stopPlay(&space->toys, &p);
       if (onWall(&p))
         drop(&p);
       else if (p.activity != NAP && p.activity != STRETCH)
@@ -208,44 +259,46 @@ static void command(int action, Layer k) {
     }
   }
   if (action == CMD_BALL)
-    playCommand(&w, &toys, &p, UI_BALL);
+    playCommand(&space->world, &space->toys, &p, UI_BALL);
   if (action == CMD_FOOD)
-    playCommand(&w, &toys, &p, UI_FEED);
+    playCommand(&space->world, &space->toys, &p, UI_FEED);
   if (action == CMD_BED)
-    useItem(&w, &toys, &p, BED);
+    useItem(&space->world, &space->toys, &p, BED);
   if (action == CMD_LASER)
-    playCommand(&w, &toys, &p, UI_LASER);
+    playCommand(&space->world, &space->toys, &p, UI_LASER);
   if (action == CMD_NAP || action == CMD_STRETCH || action == CMD_CLIMB ||
       action == CMD_JUMP)
-    stopPlay(&toys, &p);
+    stopPlay(&space->toys, &p);
   if (action == CMD_NAP) {
     if (p.activity == NAP)
       stretch(&p);
-    else if (toys.items[BED].visible)
-      useItem(&w, &toys, &p, BED);
+    else if (space->toys.items[BED].visible)
+      useItem(&space->world, &space->toys, &p, BED);
     else
       nap(&p, 15);
   }
   if (action == CMD_STRETCH)
     stretch(&p);
   if (action == CMD_CLIMB) {
-    scan();
-    startClimb(&w, &p);
+    if (!home.indoors)
+      scan();
+    startClimb(&space->world, &p);
   }
   if (action == CMD_CHASE) {
     p.pointer.disabled = !p.pointer.disabled;
-    if (!toys.focus && (p.activity == CHASE || p.activity == SWAT))
+    if (!space->toys.focus && (p.activity == CHASE || p.activity == SWAT))
       relax(&p);
   }
   if (action == CMD_JUMP && p.support) {
     p.love = 0;
     detach(&p);
-    p.vy = -305 * w.scale;
-    p.vx = p.dir * 45 * w.scale;
+    p.vy = -305 * space->world.scale;
+    p.vx = p.dir * 45 * space->world.scale;
   }
 }
 static void showMenu(HWND h, Layer k, POINT q) {
-  scan();
+  if (!home.indoors)
+    scan();
   HMENU m = CreatePopupMenu();
   if (!m)
     return;
@@ -256,8 +309,8 @@ static void showMenu(HWND h, Layer k, POINT q) {
     AppendMenu(m, grounded, CMD_NAP,
                p.activity == NAP ? L"Wake up" : L"Take a nap");
     AppendMenu(m, grounded, CMD_STRETCH, L"Stretch");
-    AppendMenu(m, nearestSide(&w, &p).side ? MF_ENABLED : MF_GRAYED, CMD_CLIMB,
-               L"Climb window");
+    AppendMenu(m, nearestSide(&space->world, &p).side ? MF_ENABLED : MF_GRAYED,
+               CMD_CLIMB, L"Climb window");
     AppendMenu(m, p.pointer.disabled ? 0 : MF_CHECKED, CMD_CHASE,
                L"Chase cursor");
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
@@ -268,7 +321,7 @@ static void showMenu(HWND h, Layer k, POINT q) {
     AppendMenu(m, 0, CMD_FOOD, L"Fill food bowl");
   if (k == CAT || k == BED)
     AppendMenu(m, 0, CMD_BED, L"Send to bed");
-  AppendMenu(m, toys.focus == LASER ? MF_CHECKED : 0, CMD_LASER,
+  AppendMenu(m, space->toys.focus == LASER ? MF_CHECKED : 0, CMD_LASER,
              L"Laser pointer");
   if (k == CAT)
     AppendMenu(m, 0, CMD_CLEAR, L"Put everything away");
@@ -276,6 +329,7 @@ static void showMenu(HWND h, Layer k, POINT q) {
     AppendMenu(m, 0, CMD_REMOVE, L"Put this away");
   AppendMenu(m, MF_SEPARATOR, 0, NULL);
   AppendMenu(m, 0, CMD_PANEL, L"Open control panel");
+  AppendMenu(m, 0, CMD_TRAVEL, home.indoors ? L"Let Out" : L"Send Home");
   AppendMenu(m, 0, CMD_QUIT, L"Quit Deskies");
   menu = 1;
   SetForegroundWindow(h);
@@ -296,19 +350,19 @@ static void moveDrag(Layer k, POINT q) {
       return;
     drag.moved = 1;
     if (k == CAT)
-      stopPlay(&toys, &p);
+      stopPlay(&space->toys, &p);
     else
-      grabItem(&toys, &p, k);
+      grabItem(&space->toys, &p, k);
   }
   if (k == CAT) {
     p.x = q.x + drag.dx;
     p.y = q.y + drag.dy;
-    constrain(&w, &p);
+    constrain(&space->world, &p);
   } else {
-    Item *o = &toys.items[k];
+    Item *o = &space->toys.items[k];
     o->x = q.x + drag.dx;
     o->y = q.y + drag.dy;
-    fitItem(&w, k, o);
+    fitItem(&space->world, k, o);
     flickSample(&drag.flick, q.x, q.y, GetTickCount64() * .001);
   }
   paintAll();
@@ -322,16 +376,64 @@ static void endDrag(HWND h, Layer k, int cancelled) {
     if (drag.moved)
       drop(&p);
     else if (!cancelled) {
-      playCommand(&w, &toys, &p, UI_PET);
+      playCommand(&space->world, &space->toys, &p, UI_PET);
     }
   } else if (drag.moved) {
-    releaseItem(&w, &toys, &p, cancelled ? NULL : &drag.flick,
+    releaseItem(&space->world, &space->toys, &p, cancelled ? NULL : &drag.flick,
                 GetTickCount64() * .001);
   } else if (!cancelled)
-    useItem(&w, &toys, &p, k);
+    useItem(&space->world, &space->toys, &p, k);
   if (GetCapture() == h)
     ReleaseCapture();
   paintAll();
+}
+static int mousePosition(HWND h, POINT *q) {
+  if (!GetCursorPos(q))
+    return 0;
+  if (h == house.hwnd)
+    *q = roomPoint(*q);
+  return 1;
+}
+static void mouseInput(HWND h, Layer k, UINT msg) {
+  if (home.trip.active || home.indoors != (h == house.hwnd))
+    return;
+  if (k == LAYER_COUNT) {
+    if (drag.hwnd != h)
+      return;
+    k = drag.layer;
+  }
+  POINT q;
+  switch (msg) {
+  case WM_LBUTTONDOWN:
+    if (drag.hwnd || menu || k == LASER || !mousePosition(h, &q))
+      return;
+    drag =
+        (Drag){.hwnd = h,
+               .layer = k,
+               .start = q,
+               .flick = {.x = q.x, .y = q.y, .time = GetTickCount64() * .001},
+               .dx = (k == CAT ? p.x : space->toys.items[k].x) - q.x,
+               .dy = (k == CAT ? p.y : space->toys.items[k].y) - q.y};
+    if (k == CAT)
+      p.held = 1;
+    samplePointer(&p, 0, 0, 0);
+    SetCapture(h);
+    return;
+  case WM_MOUSEMOVE:
+    if (drag.hwnd == h && mousePosition(h, &q))
+      moveDrag(k, q);
+    return;
+  case WM_LBUTTONUP:
+  case WM_CAPTURECHANGED:
+    if (drag.hwnd == h && msg == WM_LBUTTONUP && mousePosition(h, &q))
+      moveDrag(k, q);
+    endDrag(h, k, msg == WM_CAPTURECHANGED);
+    return;
+  case WM_RBUTTONUP:
+    if (!drag.hwnd && !menu && GetCursorPos(&q))
+      showMenu(h, k, q);
+    return;
+  }
 }
 static void tickScene(void) {
   static ULONGLONG last, checked;
@@ -340,10 +442,24 @@ static void tickScene(void) {
   last = now;
   if (menu || quitting)
     return;
+  if (home.trip.active) {
+    if (updateTrip(&home, &p, homeView(), dt)) {
+      syncSpace();
+      refreshHome(1);
+      paintAll();
+      refreshPanel(0, 1);
+      if (!saves.readOnly)
+        checkpoint();
+    } else {
+      paintAll();
+      refreshPanel(dt, 0);
+    }
+    return;
+  }
   if (drag.hwnd) {
     POINT q;
-    Layer k = (Layer)GetWindowLongPtr(drag.hwnd, GWLP_USERDATA);
-    if (GetCursorPos(&q))
+    Layer k = drag.layer;
+    if (mousePosition(drag.hwnd, &q))
       moveDrag(k, q);
     // Non-activating tool windows can lose the release outside their bounds.
     if (!(GetAsyncKeyState(VK_LBUTTON) & 0x8000))
@@ -351,24 +467,32 @@ static void tickScene(void) {
     if (!drag.moved || k == CAT)
       return;
   }
-  if (now - checked >= 65) {
+  if (!home.indoors && now - checked >= 65) {
     scan();
     checked = now;
   }
   CURSORINFO ci = {.cbSize = sizeof ci};
-  int watch =
-      toys.focus == LASER || (!toys.focus && !p.paused && !p.pointer.disabled);
-  BOOL visible = (watch || panelVisible()) && GetCursorInfo(&ci) &&
-                 ci.flags == CURSOR_SHOWING;
+  int watch = space->toys.focus == LASER ||
+              (!space->toys.focus && !p.paused && !p.pointer.disabled);
+  BOOL visible = (watch || panelVisible() || homeVisible()) &&
+                 GetCursorInfo(&ci) && ci.flags == CURSOR_SHOWING;
   int overPanel = visible && pointerOnPanel(ci.ptScreenPos);
-  if (!visible)
+  int inside = 0;
+  int overHome = visible && pointerOnHome(ci.ptScreenPos, &inside);
+  if (!visible) {
     controls.ui.hot = UI_NONE;
-  pointAt(&w, &toys, &p, watch && visible && !overPanel, ci.ptScreenPos.x,
-          ci.ptScreenPos.y);
+    house.ui.hot = HC_NONE;
+  }
+  POINT at = ci.ptScreenPos;
+  if (home.indoors && inside)
+    at = roomPoint(at);
+  pointAt(&space->world, &space->toys, &p,
+          watch && visible && !overPanel && (home.indoors ? inside : !overHome),
+          at.x, at.y);
   double elapsed = dt;
   while (dt > 0) {
     float d = fminf(.008f, dt);
-    advance(&w, &toys, &p, d);
+    advanceSpace(&home, &p, d);
     dt -= d;
   }
   paintAll();
@@ -378,37 +502,15 @@ static void tickScene(void) {
 }
 static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
   Layer k = (Layer)GetWindowLongPtr(h, GWLP_USERDATA);
-  POINT q;
   switch (msg) {
   case WM_MOUSEACTIVATE:
     return MA_NOACTIVATE;
   case WM_LBUTTONDOWN:
-    if (drag.hwnd || menu || k == LASER || !GetCursorPos(&q))
-      return 0;
-    drag =
-        (Drag){.hwnd = h,
-               .start = q,
-               .flick = {.x = q.x, .y = q.y, .time = GetTickCount64() * .001},
-               .dx = (k == CAT ? p.x : toys.items[k].x) - q.x,
-               .dy = (k == CAT ? p.y : toys.items[k].y) - q.y};
-    if (k == CAT)
-      p.held = 1;
-    samplePointer(&p, 0, 0, 0);
-    SetCapture(h);
-    return 0;
-  case WM_MOUSEMOVE:
-    if (drag.hwnd == h && GetCursorPos(&q))
-      moveDrag(k, q);
-    return 0;
   case WM_LBUTTONUP:
   case WM_CAPTURECHANGED:
-    if (drag.hwnd == h && msg == WM_LBUTTONUP && GetCursorPos(&q))
-      moveDrag(k, q);
-    endDrag(h, k, msg == WM_CAPTURECHANGED);
-    return 0;
+  case WM_MOUSEMOVE:
   case WM_RBUTTONUP:
-    if (!drag.hwnd && !menu && GetCursorPos(&q))
-      showMenu(h, k, q);
+    mouseInput(h, k, msg);
     return 0;
   case WM_TIMER:
     if (k == CAT)
@@ -418,7 +520,8 @@ static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
     if (k == CAT)
       requestQuit();
     else {
-      putAway(&toys, &p, k);
+      if (!home.indoors && !home.trip.active)
+        putAway(&home.desk.toys, &p, k);
       paintAll();
     }
     return 0;
@@ -441,7 +544,9 @@ static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
 
 static int createLayer(HINSTANCE instance, Layer k) {
   Surface *v = &views[k];
-  int n = 48 * w.scale;
+  int n = 48 * home.desk.world.scale;
+  // A 4x Home window starts a jump with a 6x sprite.
+  v->stride = k == CAT ? 48 * 6 : n;
   DWORD flags =
       WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE;
   if (k == LASER)
@@ -458,8 +563,8 @@ static int createLayer(HINSTANCE instance, Layer k) {
   v->dc = CreateCompatibleDC(NULL);
   BITMAPINFO info = {0};
   info.bmiHeader = (BITMAPINFOHEADER){.biSize = sizeof(BITMAPINFOHEADER),
-                                      .biWidth = n,
-                                      .biHeight = -n,
+                                      .biWidth = v->stride,
+                                      .biHeight = -v->stride,
                                       .biPlanes = 1,
                                       .biBitCount = 32,
                                       .biCompression = BI_RGB};
@@ -484,10 +589,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
     return 0;
   }
   srand(GetTickCount());
+  home.desk.world.scale = 3;
   scan();
-  p.x = w.area.x + (w.area.r - w.area.x) * .32f;
-  p.y = w.area.y + 48 * w.scale;
-  LoadResult state = loadSession(&saves, &w, &p, &toys);
+  furnishRoom(&home);
+  LoadResult state = loadSession(&saves, &home, &p);
+  if (state == FIRST_RUN || state == DAMAGED)
+    home.indoors = 1;
+  enterSpace(&home, &p);
+  syncSpace();
   nextSave = 60;
   controls.ui.notice = state == RESTORED      ? "Welcome back!"
                        : state == RECOVERED   ? "Save recovered"
@@ -511,16 +620,18 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
       return 1;
   if (!SetTimer(views[CAT].hwnd, 1, 16, NULL))
     return 1;
-  if (!createPanel(instance, &w, &p, &toys, fromPanel))
+  if (!createPanel(instance, &home.desk.world, &p, &space->toys, fromPanel) ||
+      !createHomeWindow(instance, &home, &p, travel, mouseInput))
     return 1;
   paintAll();
   MSG msg;
   while (GetMessage(&msg, NULL, 0, 0) > 0) {
-    if (panelKey(&msg))
+    if (panelKey(&msg) || homeKey(&msg))
       continue;
     TranslateMessage(&msg);
     DispatchMessage(&msg);
   }
+  DestroyWindow(house.hwnd);
   destroyPanel();
   for (int i = 0; i < LAYER_COUNT; i++) {
     Surface *v = &views[i];

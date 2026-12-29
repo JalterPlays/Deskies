@@ -1,5 +1,5 @@
 #pragma once
-#include "save.h"
+#include "home_save.h"
 #include <wchar.h>
 #include <windows.h>
 
@@ -33,7 +33,7 @@ static int savePaths(SaveFiles *files) {
          swprintf(files->pending, MAX_PATH, L"%ls\\Mochi.tmp",
                   files->directory) > 0;
 }
-static RecordStatus readRecord(const WCHAR *path, World *w, Pet *p, Toys *t) {
+static RecordStatus readRecord(const WCHAR *path, Home *h, Pet *p) {
   HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL,
                          OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
   if (f == INVALID_HANDLE_VALUE) {
@@ -42,17 +42,17 @@ static RecordStatus readRecord(const WCHAR *path, World *w, Pet *p, Toys *t) {
                ? RECORD_MISSING
                : RECORD_IO_ERROR;
   }
-  uint8_t data[SAVE_SIZE + 1];
+  uint8_t data[SESSION_SIZE + 1];
   DWORD n = 0;
   BOOL ok = ReadFile(f, data, sizeof data, &n, NULL);
   CloseHandle(f);
-  return ok ? restoreRecord(data, n, w, p, t) : RECORD_IO_ERROR;
+  return ok ? decodeSession(data, n, h, p) : RECORD_IO_ERROR;
 }
-static LoadResult loadSession(SaveFiles *files, World *w, Pet *p, Toys *t) {
+static LoadResult loadSession(SaveFiles *files, Home *h, Pet *p) {
   *files = (SaveFiles){.readOnly = 1};
   if (!savePaths(files))
     return UNAVAILABLE;
-  RecordStatus first = readRecord(files->primary, w, p, t);
+  RecordStatus first = readRecord(files->primary, h, p);
   // Do not replace a newer file or one that is temporarily unreadable.
   if (first == RECORD_NEWER || first == RECORD_IO_ERROR)
     return UNAVAILABLE;
@@ -60,7 +60,7 @@ static LoadResult loadSession(SaveFiles *files, World *w, Pet *p, Toys *t) {
     files->readOnly = 0;
     return RESTORED;
   }
-  RecordStatus second = readRecord(files->backup, w, p, t);
+  RecordStatus second = readRecord(files->backup, h, p);
   if (second == RECORD_NEWER || second == RECORD_IO_ERROR)
     return UNAVAILABLE;
   files->readOnly = 0;
@@ -70,14 +70,14 @@ static LoadResult loadSession(SaveFiles *files, World *w, Pet *p, Toys *t) {
                                                              : DAMAGED;
 }
 static int replaceRecord(const SaveFiles *files, const WCHAR *target,
-                         const SaveRecord *record) {
+                         const SessionRecord *record) {
   HANDLE f = CreateFileW(files->pending, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
                          FILE_ATTRIBUTE_NORMAL, NULL);
   if (f == INVALID_HANDLE_VALUE)
     return 0;
   DWORD written = 0;
-  BOOL ok = WriteFile(f, record->bytes, SAVE_SIZE, &written, NULL) &&
-            written == SAVE_SIZE && FlushFileBuffers(f);
+  BOOL ok = WriteFile(f, record->bytes, SESSION_SIZE, &written, NULL) &&
+            written == SESSION_SIZE && FlushFileBuffers(f);
   if (!CloseHandle(f))
     ok = FALSE;
   if (ok && MoveFileExW(files->pending, target,
@@ -86,10 +86,9 @@ static int replaceRecord(const SaveFiles *files, const WCHAR *target,
   DeleteFileW(files->pending);
   return 0;
 }
-static int saveSession(const SaveFiles *files, const World *w, const Pet *p,
-                       const Toys *t) {
-  SaveRecord record;
-  if (files->readOnly || !saveRecord(&record, w, p, t))
+static int saveSession(const SaveFiles *files, const Home *h, const Pet *p) {
+  SessionRecord record;
+  if (files->readOnly || !encodeSession(&record, h, p))
     return 0;
   if (!CreateDirectoryW(files->directory, NULL) &&
       GetLastError() != ERROR_ALREADY_EXISTS)

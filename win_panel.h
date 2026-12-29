@@ -15,7 +15,7 @@ typedef struct {
   void (*activate)(Control);
   PanelState ui;
   PanelImage previous;
-  int scale, keyboard, sleeping, laser, clearing, settingOut;
+  int scale, keyboard, sleeping, laser, clearing, settingOut, route;
   int lastValue[3];
   ULONGLONG lastPaint;
 } PanelWindow;
@@ -89,6 +89,18 @@ static void refreshPanel(double dt, int force) {
     return;
   v->lastPaint = now;
   int sleeping = v->pet->activity == NAP, laser = v->toys->focus == LASER;
+  int route = v->ui.indoors + 2 * v->ui.travelling;
+  if (v->route != route) {
+    v->route = route;
+    SetWindowText(v->button[UI_TRAVEL], v->ui.travelling ? L"Jumping..."
+                                        : v->ui.indoors  ? L"Let Out"
+                                                         : L"Send Home");
+    for (Control k = UI_FEED; k < UI_COUNT; k++) {
+      if (!allowedWhileJumping(k))
+        EnableWindow(v->button[k],
+                     !v->ui.travelling && controlEnabled(k, v->toys));
+    }
+  }
   int clearing = hasObjects(v->toys);
   int settingOut = setupAction(v->toys);
   if (v->sleeping != sleeping) {
@@ -104,13 +116,14 @@ static void refreshPanel(double dt, int force) {
     v->clearing = clearing;
     if (!clearing && GetFocus() == v->button[UI_CLEAR])
       SetFocus(v->button[UI_FEED]);
-    EnableWindow(v->button[UI_CLEAR], clearing);
+    EnableWindow(v->button[UI_CLEAR], !v->ui.travelling && clearing);
   }
   if (v->settingOut != settingOut) {
     v->settingOut = settingOut;
     if (!settingOut && GetFocus() == v->button[UI_SET_OUT])
       SetFocus(v->button[UI_FEED]);
-    EnableWindow(v->button[UI_SET_OUT], settingOut != ALL_READY);
+    EnableWindow(v->button[UI_SET_OUT],
+                 !v->ui.travelling && settingOut != ALL_READY);
     SetWindowText(v->button[UI_SET_OUT],
                   settingOut == SET_OUT_ALL  ? L"Set out all"
                   : settingOut == STOCK_BOWL ? L"Stock bowl"
@@ -279,7 +292,7 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
     break;
   }
   case WM_CLOSE:
-    // Closing the controller leaves Mochi and the session on the desktop.
+    // Closing the controller leaves Mochi in the current space.
     v->activate(UI_CLOSE);
     ShowWindow(h, SW_HIDE);
     v->ui.pressed = v->ui.hot = UI_NONE;
@@ -330,7 +343,7 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
   v->pet = pet;
   v->toys = toys;
   v->activate = activate;
-  v->clearing = v->settingOut = -1;
+  v->route = v->clearing = v->settingOut = -1;
   Box a = world->area;
   int s = measuredScale((int)(a.r - a.x), (int)(a.b - a.y));
   v->scale = s;
@@ -361,7 +374,9 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                                                 L"Minimize panel",
                                                 L"Hide panel",
                                                 L"Save and quit Deskies",
-                                                L"Set out all"};
+                                                L"Set out all",
+                                                L"Send Home",
+                                                L"Open Deskies Home"};
   for (Control k = UI_FEED; k < UI_COUNT; k++) {
     ButtonRect b = buttons[k];
     v->button[k] =

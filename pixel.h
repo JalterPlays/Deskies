@@ -253,6 +253,15 @@ static void eatPose(Pet p) {
     ink(41, 26 - u, 'y');
   }
 }
+static void faceDirection(int dir) {
+  if (dir < 0)
+    for (int i = 0; i < 48; i++)
+      for (int j = 0; j < 24; j++) {
+        uint32_t tmp = pixels[i][j];
+        pixels[i][j] = pixels[i][47 - j];
+        pixels[i][47 - j] = tmp;
+      }
+}
 static inline void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
   if (p.held)
@@ -269,13 +278,7 @@ static inline void render(Pet p) {
     climbPose(p);
   else
     standing(p);
-  if (p.dir < 0)
-    for (int i = 0; i < 48; i++)
-      for (int j = 0; j < 24; j++) {
-        uint32_t tmp = pixels[i][j];
-        pixels[i][j] = pixels[i][47 - j];
-        pixels[i][47 - j] = tmp;
-      }
+  faceDirection(p.dir);
   if (p.love > 0)
     draw(p.dir < 0 ? 33 : 6, 1 + (int)(p.love * 4), ".##.##.", "#hh#hh#",
          "#hwhhh#", "#hhhhh#", ".#hhh#.", "..#h#..", "...#...");
