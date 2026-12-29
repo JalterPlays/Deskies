@@ -35,15 +35,21 @@ typedef enum {
   TOWER_PERCH,
   TANK_JUMP,
   WATCH_FISH,
+  FURNITURE_JUMP,
+  SOFA_NAP,
+  SOFA_WAKE,
+  BOX_HIDE,
+  BOX_POP,
+  BAT_DANGLE,
   VISIT_RETURN
 } Activity;
 
 // A room visit is transient. The current stage is the pet's activity.
 // Coordinates are the same 640x560 space as Mochi's ordinary movement.
 typedef struct {
-  int index, kind, side, automatic;
+  int index, kind, side, automatic, dangle, taps;
   float center, walkX, seatX, fromX, fromY;
-  float gazeX, gazeY, paw, progress;
+  float gazeX, gazeY, paw, progress, angle, depth;
 } Visit;
 
 typedef struct {
@@ -103,11 +109,23 @@ static void change(Pet *p, Activity a) {
 static inline int visiting(const Pet *p) {
   return p->activity >= VISIT_LAND && p->activity <= VISIT_RETURN;
 }
+static inline int sleeping(const Pet *p) {
+  return p->activity == NAP || p->activity == SOFA_NAP;
+}
+static inline void wakeOnSofa(Pet *p) {
+  if (p->activity != SOFA_NAP)
+    return;
+  p->nextNap = p->care.energy <= TIRED_AT ? p->time + 30 : 0;
+  p->nextStretch = p->time + 25;
+  change(p, SOFA_WAKE);
+}
 // An interrupted climb must never leave a floating support or turn a
 // piece of furniture into a desktop window.
 static inline void endVisit(Pet *p) {
   if (!visiting(p))
     return;
+  if (p->activity == SOFA_NAP && p->care.energy <= TIRED_AT)
+    p->nextNap = p->time + 30;
   if (p->support == FURNITURE_ID)
     p->support = 0;
   p->vx = p->vy = 0;

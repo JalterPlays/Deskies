@@ -91,8 +91,8 @@ build/Mochi.gif: build/scene.mkv build/palette.png
 build/Mochi.mp4: build/scene.mkv
 	ffmpeg -loglevel error -i $< -an -c:v libx264 -crf 13 -preset fast -pix_fmt yuv420p -movflags +faststart -y $@
 
-# Recreate the README close-up between the Save and stretch animations.
-ROOM_CLIP = -ss 9.64 -t 19 -i build/scene.mkv
+# Recreate the README close-up from the first invitation through the last landing.
+ROOM_CLIP = -ss 6 -t 28 -i build/scene.mkv
 ROOM_CROP = crop=652:620:96:60
 build/home-palette.png: build/scene.mkv
 	ffmpeg -loglevel error $(ROOM_CLIP) -vf '$(ROOM_CROP),palettegen' -frames:v 1 -y $@
@@ -101,7 +101,7 @@ build/Home.gif: build/scene.mkv build/home-palette.png
 	ffmpeg -loglevel error $(ROOM_CLIP) -i build/home-palette.png -filter_complex '[0:v]$(ROOM_CROP)[room];[room][1:v]paletteuse=dither=none' -loop 0 -y $@
 
 build/home-editor.png: build/scene.mkv
-	ffmpeg -loglevel error -ss 6.4 -i $< -vf 'crop=1072:620:96:60,format=rgb24' -frames:v 1 -y $@
+	ffmpeg -loglevel error -ss 4.24 -i $< -vf 'crop=1072:620:96:60,format=rgb24' -frames:v 1 -y $@
 
 build/smoke.exe: tests/windows_smoke.c tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@

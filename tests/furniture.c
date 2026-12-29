@@ -29,12 +29,16 @@ static void readBack(void) {
 }
 static void layouts(void) {
   int count = 0;
-  for (int pieces = 0; pieces <= MAX_PIECES; pieces++) {
-    for (int code = 0; code < 1 << (pieces * 2); code++) {
+  int combinations = 1;
+  for (int pieces = 0; pieces <= MAX_PIECES;
+       pieces++, combinations *= FURNITURE_COUNT) {
+    for (int code = 0; code < combinations; code++) {
+      int n = code;
       fresh();
       Decor *d = &h.decor;
       for (int i = 0; i < pieces; i++) {
-        assert(addPiece(d, (code >> (2 * i)) & 3) == i);
+        assert(addPiece(d, n % FURNITURE_COUNT) == i);
+        n /= FURNITURE_COUNT;
         assert(validDecor(d));
       }
       if (pieces == MAX_PIECES) {
@@ -66,8 +70,8 @@ static void layouts(void) {
       count++;
     }
   }
-  assert(count == 341);
-  puts("PASS all 341 furniture lists, independent duplicates, crowded drags, "
+  assert(count == 1555);
+  puts("PASS all 1,555 furniture lists, independent duplicates, crowded drags, "
        "removals and reload");
 }
 static void edit(void) {
@@ -169,6 +173,98 @@ static void visits(void) {
   }
   puts("PASS 108 full visits from the sill and floor, aligned climbing paws, "
        "eye tracking, gestures and landing");
+}
+// Exercise both approach directions, both starting heights, the room limits,
+// and different time steps. Use the actual click targets and drawing functions.
+static void homeActivities(void) {
+  int runs = 0;
+  const int choices[] = {SOFA, CARDBOARD, CAT_TOWER};
+  for (int k = 0; k < 3; k++)
+    for (int x = FURN_MIN; x <= FURN_MAX; x += 10)
+      for (int sill = 0; sill < 2; sill++) {
+        fresh();
+        int kind = choices[k];
+        addPiece(&h.decor, kind);
+        h.decor.pieces[0].x = x;
+        p.x = sill ? 312 : x > 160 ? 77 : 553;
+        p.y = sill ? SILL_Y : ROOM_H;
+        p.support = sill ? SILL_ID : FLOOR_ID;
+        p.base = sill ? h.room.world.windows[0] : h.room.world.area;
+        p.time = x * .19;
+        p.care.energy = 41;
+        Bob bob = hangingBall(x * 2, ballAngle(&p, 0, p.time));
+        int dangle = kind == CAT_TOWER;
+        assert(invitingAt(&h, x * 2, 428) == 0 &&
+               !atHangingBall(&h, &p, 0, x * 2, 428));
+        if (dangle)
+          assert(invitingAt(&h, bob.x, bob.y) == 0 &&
+                 atHangingBall(&h, &p, 0, bob.x, bob.y));
+        else
+          assert(!beginVisit(&h, &p, 0, 0, 1));
+        assert(beginVisit(&h, &p, 0, 0, dangle));
+        int asleep = 0, hidden = 0, peek = 0, taps = 0, swings = 0,
+            observed = 0;
+        float dt = sill ? .008f : .005f;
+        for (int i = 0; i < 5000 && visiting(&p); i++) {
+          float oldX = p.x, oldY = p.y;
+          advanceSpace(&h, &p, dt);
+          assert(p.x >= 72 && p.x <= ROOM_W - 72 && p.y >= 126 &&
+                 p.y <= ROOM_H);
+          assert(hypotf(p.x - oldX, p.y - oldY) < 12);
+          if (p.support != FURNITURE_ID)
+            continue;
+          if (!observed++) {
+            readBack();
+            renderHome(&h, &p, &(HomeUI){0}, .4f);
+          }
+          if (p.activity == SOFA_NAP) {
+            assert(p.y == SOFA_SEAT_Y && sleeping(&p) &&
+                   selected(UI_BED, &h.room.toys, &p));
+            asleep++;
+          }
+          if (p.activity == BOX_HIDE) {
+            assert(p.y == BOX_RIM_Y && p.visit.depth >= -.001f &&
+                   p.visit.depth <= 1.001f);
+            if (p.visit.depth > .99f && !hidden++) {
+              render(p);
+              for (int j = 0; j < 48; j++)
+                for (int col = 0; col < 48; col++)
+                  assert(!pixels[j][col]);
+            }
+            if (hidden && p.visit.depth < .38f && !peek++) {
+              render(p);
+              assert(pixels[37][24]);
+            }
+          }
+          if (p.activity == BAT_DANGLE) {
+            assert(p.y == TOY_LEDGE_Y && p.dir == p.visit.side);
+            bob = hangingBall(2 * x, ballAngle(&p, 0, p.time));
+            assert(bob.x >= 14 && bob.x <= ROOM_W - 14);
+            assert(fabsf(hypotf(bob.x - 2 * x - STRING_OFFSET,
+                                bob.y - STRING_TOP) -
+                         STRING_LENGTH) < 1);
+            if (p.visit.taps > taps) {
+              assert(p.visit.taps == taps + 1 && p.visit.paw > .99f);
+              // The paw pad at sprite column 38 must touch the 14px ball.
+              assert(hypotf(p.x + 42 * p.dir - bob.x, p.y - 36 - bob.y) <= 10);
+              taps++;
+            }
+            if (taps && p.dir * p.visit.angle > .40f)
+              swings |= 1 << (taps - 1);
+          }
+        }
+        assert(!visiting(&p) && p.support == FLOOR_ID && p.y == ROOM_H);
+        if (kind == SOFA)
+          assert(asleep * dt > 14.9f && p.care.energy > 84);
+        else if (kind == CARDBOARD)
+          assert(hidden > 90 && peek > 100 && p.care.happiness > 69);
+        else
+          assert(taps == 3 && swings == 7 && p.care.happiness > 71);
+        runs++;
+      }
+  assert(runs == 162);
+  puts("PASS 162 sofa, box and dangling ball visits, energy gain, full "
+       "concealment, peeking, three contacts and landing");
 }
 static void interrupts(void) {
   fresh();
@@ -291,6 +387,161 @@ static void shortcuts(void) {
   assert(nextOfKind(&h, BOOKSHELF) == -1);
   puts("PASS keyboard and menu commands cycle through matching copies");
 }
+static void activityEdits(void) {
+  const int kinds[] = {SOFA, CARDBOARD, CAT_TOWER};
+  const Activity at[] = {SOFA_NAP, BOX_HIDE, BAT_DANGLE};
+  for (int i = 0; i < 3; i++) {
+    fresh();
+    addPiece(&h.decor, kinds[i]);
+    addPiece(&h.decor, kinds[i]);
+    assert(beginVisit(&h, &p, 1, 0, i == 2));
+    waitUntil(at[i]);
+    for (int step = 0; step < 120; step++)
+      advanceSpace(&h, &p, .006f);
+    RoomEditor e = {0};
+    assert(beginDecorating(&e, &h));
+    e.selected = 0;
+    removeSelected(&e);
+    int to = h.decor.pieces[1].x > 160 ? 58 : 266;
+    int x = e.draft.decor.pieces[0].x * 2;
+    assert(startArranging(&e, x, 428));
+    arrangeAt(&e, 2 * to, 428);
+    endArranging(&e, 0);
+    double when = p.time;
+    float elapsed = p.elapsed;
+    assert(applyDecor(&e, &h, &p) && h.decor.count == 1 && p.activity == at[i]);
+    assert(p.time == when && p.elapsed == elapsed && p.visit.index == 0);
+    assert(p.visit.center == to * 2 && p.x == p.visit.seatX &&
+           p.support == FURNITURE_ID);
+    readBack();
+    e.active = 0;
+    assert(beginDecorating(&e, &h));
+    e.selected = 0;
+    removeSelected(&e);
+    assert(applyDecor(&e, &h, &p) && !visiting(&p) && !p.support);
+    for (int j = 0; j < 260 && !p.support; j++)
+      advanceSpace(&h, &p, .005f);
+    assert(p.support == FLOOR_ID || p.support == SILL_ID);
+  }
+  puts("PASS move a napping, hidden or playing cat with its furniture, remove "
+       "its twin, then remove its support");
+}
+static void sofaChoice(void) {
+  // With a bed either on the sill or put away, a nearby sofa wins. A
+  // requested bed or a bed next to him must still work.
+  for (int test = 0; test < 4; test++) {
+    fresh();
+    addPiece(&h.decor, SOFA);
+    h.decor.pieces[0].x = 162;
+    Toys *t = &h.room.toys;
+    p.settle = 5;
+    p.care.energy = 16;
+    if (test == 1)
+      putAway(t, &p, BED);
+    if (test == 2)
+      t->items[BED] =
+          (Item){.visible = 1, .x = 342, .y = ROOM_H, .support = FLOOR_ID};
+    if (test == 3)
+      playCommand(&h.room.world, t, &p, UI_BED);
+    if (test < 2) {
+      waitUntil(SOFA_NAP);
+      assert(!t->inBed && p.visit.automatic);
+      for (int i = 0; i < 125; i++)
+        advanceSpace(&h, &p, .008f);
+      assert(p.care.energy > 18 && p.care.energy < 20);
+      playCommand(&h.room.world, t, &p, test == 0 ? UI_BED : UI_PET);
+      assert(p.activity == SOFA_WAKE && p.nextNap > p.time + 29);
+      waitUntil(ROAM);
+      for (int i = 0; i < 700; i++)
+        advanceSpace(&h, &p, .008f);
+      assert(!visiting(&p) && !sleeping(&p));
+    } else {
+      waitUntil(NAP);
+      assert(t->inBed && p.x == t->items[BED].x);
+    }
+  }
+  puts("PASS nearest available rest spot, explicit bed, early sofa wake and "
+       "nap grace period");
+}
+static void independentGames(void) {
+  fresh();
+  addPiece(&h.decor, CAT_TOWER);
+  addPiece(&h.decor, SOFA);
+  addPiece(&h.decor, CARDBOARD);
+  addPiece(&h.decor, CAT_TOWER);
+  const int expected[] = {0, 2, 3, 0, 2, 3, 0};
+  const Activity action[] = {TOWER_PERCH, BOX_HIDE,   TOWER_PERCH, BAT_DANGLE,
+                             BOX_HIDE,    BAT_DANGLE, TOWER_PERCH};
+  // Skip only the quiet time between visits. Each route, game and return
+  // still goes through the normal scheduler.
+  for (int turn = 0; turn < 7; turn++) {
+    p.nextVisit = p.time + .01;
+    p.nextClimb = p.nextStretch = p.time + 30;
+    waitUntil(action[turn]);
+    assert(p.visit.automatic && p.visit.index == expected[turn]);
+    waitUntil(ROAM);
+    assert(p.support == FLOOR_ID && !h.room.toys.focus);
+  }
+  assert(h.nextDangle[0] && !h.nextDangle[3]);
+  RoomEditor e = {0};
+  assert(beginDecorating(&e, &h));
+  e.selected = 1;
+  removeSelected(&e);
+  assert(applyDecor(&e, &h, &p));
+  assert(h.nextDangle[0] && !h.nextDangle[2]);
+  // A meal or a nap can interrupt a spontaneous game.
+  for (int i = 0; i < 2; i++) {
+    fresh();
+    addPiece(&h.decor, i ? CARDBOARD : CAT_TOWER);
+    h.nextDangle[0] = !i;
+    p.nextVisit = 2;
+    waitUntil(i ? BOX_HIDE : BAT_DANGLE);
+    assert(p.visit.automatic);
+    if (i)
+      p.care.energy = TIRED_AT - 1;
+    else
+      p.care.hunger = HUNGRY_AT + 1;
+    advanceSpace(&h, &p, .005f);
+    assert(!visiting(&p) && p.support != FURNITURE_ID);
+    waitUntil(i ? NAP : EAT);
+  }
+  puts("PASS autonomous hide and seek, independent climb and bat turns on two "
+       "towers, meal and sleep interruptions");
+}
+static void leaveFurniture(void) {
+  const int kinds[] = {SOFA, CARDBOARD, CAT_TOWER};
+  const Activity at[] = {SOFA_NAP, BOX_HIDE, BAT_DANGLE};
+  const RoomView view = {30, 78, 1};
+  for (int i = 0; i < 3; i++) {
+    fresh();
+    addPiece(&h.decor, kinds[i]);
+    assert(beginVisit(&h, &p, 0, 0, i == 2));
+    waitUntil(at[i]);
+    for (int j = 0; j < 168; j++)
+      advanceSpace(&h, &p, .005f);
+    assert(startTrip(&h, &p, view, (Box){0}));
+    assert(!visiting(&p) && !sleeping(&p) && p.support != FURNITURE_ID);
+    while (h.trip.active)
+      updateTrip(&h, &p, view, .016f);
+    assert(!h.indoors && !beginVisit(&h, &p, 0, 0, i == 2));
+    for (int j = 0; j < 5000; j++) {
+      advanceSpace(&h, &p, .008f);
+      assert(p.support != FURNITURE_ID && !visiting(&p));
+    }
+    assert(startTrip(&h, &p, view, (Box){0}));
+    while (h.trip.active)
+      updateTrip(&h, &p, view, .016f);
+    assert(h.indoors && p.support == SILL_ID &&
+           beginVisit(&h, &p, 0, 0, i == 2));
+    waitUntil(at[i]);
+    if (i == 1) {
+      assert(inviteToPiece(&h, &p, 0, 0) && p.activity == BOX_POP);
+      waitUntil(ROAM);
+    }
+  }
+  puts("PASS Let Out during each furniture activity, desktop isolation, Send "
+       "Home and replay");
+}
 static void automatic(void) {
   fresh();
   addPiece(&h.decor, CAT_TOWER);
@@ -333,10 +584,15 @@ int main(void) {
   layouts();
   edit();
   visits();
+  homeActivities();
   interrupts();
   occupiedFurniture();
   jumpDown();
   shortcuts();
+  activityEdits();
+  sofaChoice();
   automatic();
+  independentGames();
+  leaveFurniture();
   return 0;
 }

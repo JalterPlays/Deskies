@@ -30,6 +30,7 @@ typedef struct {
   Space desk, room;
   Decor decor;
   int indoors, nextPiece;
+  uint8_t nextDangle[MAX_PIECES];
   Trip trip;
 } Home;
 typedef struct {
@@ -250,8 +251,10 @@ static inline void advanceSpace(Home *h, Pet *p, float dt) {
     return;
   }
   advance(&s->world, &s->toys, p, dt);
-  if (h->indoors)
+  if (h->indoors) {
+    considerSofa(h, p);
     considerFurniture(h, p);
+  }
   if (!h->indoors)
     advanceObjects(&h->room.world, &h->room.toys, dt);
 }

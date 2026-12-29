@@ -4,7 +4,7 @@
 // The picker and the room use the same art. Keep the swatches cached and
 // independent of time of day, so a pattern remains easy to identify at night.
 enum { SW = 39, SH = 22 };
-static uint32_t samples[DECOR_ROWS][STYLE_COUNT][SH][SW];
+static uint32_t samples[DECOR_ROWS][FURNITURE_COUNT][SH][SW];
 static uint32_t pickerImage[HOME_H][PICKER_W];
 
 static void sampleArt(int row, int id, int x, int y, int w, int h, int width,
@@ -27,10 +27,7 @@ static void makeSamples(void) {
     sampleArt(WALL, i, 21, 10, SW, SH, SW, SH);
     floorArt(i);
     sampleArt(FLOORING, i, 30, 245, 52, 30, SW, SH);
-    memset(scene, 0, sizeof scene);
-    drawPiece((Piece){i, 80}, 0, 1);
-    int y = ((int[]){106, 88, 113, 90})[i];
-    sampleArt(FURNITURE, i, 49, y, 62, 240 - y, 19, SH);
+
     memset(scene, 0, sizeof scene);
     memset(pixels, 0, sizeof pixels);
     bedArt(i);
@@ -40,6 +37,13 @@ static void makeSamples(void) {
     memset(scene, 0, sizeof scene);
     rugArt(80, i);
     sampleArt(RUG, i, 10, 240, 140, 40, SW, 16);
+  }
+  for (int i = 0; i < FURNITURE_COUNT; i++) {
+    memset(scene, 0, sizeof scene);
+    drawPiece((Piece){i, 80}, 0, 1, NULL);
+    int y = pieceTop(i) - 2;
+    sampleArt(FURNITURE, i, 49, y, 62, 240 - y, i >= SOFA ? 23 : 17,
+              i >= SOFA ? 19 : SH);
   }
   ready = 1;
 }
@@ -53,7 +57,7 @@ static int chosenStyle(const Decor *d, int group) {
   return ((int[]){d->wall, d->flooring, 0, d->cushion, d->rug})[group];
 }
 static void pickerSwatch(const RoomEditor *e, EditControl c) {
-  int n = c - EC_FIRST, row = n / STYLE_COUNT, id = n % STYLE_COUNT;
+  int row = swatchRow(c), id = swatchOption(c);
   const Decor *d = &e->draft.decor;
   int copies = 0;
   if (row == FURNITURE)
@@ -78,16 +82,17 @@ static void pickerSwatch(const RoomEditor *e, EditControl c) {
     for (int i = 0; i < SW; i++) {
       uint32_t pixel = samples[row][id][j][i];
       if (pixel)
-        dot(x + 3 + i, y + 3 + j, pixel);
+        dot(x + (b.w - SW) / 2 + i, y + 3 + j, pixel);
     }
   if (row == FURNITURE) {
-    panel(x + 32, y, 13, 13, 2, selected ? 0x234853 : 0x674052);
-    panel(x + 33, y + 1, 11, 10, 2, selected ? 0x308473 : 0xb86758);
+    int badge = x + b.w - 10;
+    panel(badge, y, 10, 11, 2, selected ? 0x234853 : 0x674052);
+    panel(badge + 1, y + 1, 8, 8, 1, selected ? 0x308473 : 0xb86758);
     if (copies)
-      roomText(x + 36, y + 3, (char[]){'0' + copies, 0}, 0, HILITE);
+      roomText(badge + 3, y + 2, (char[]){'0' + copies, 0}, 0, HILITE);
     else {
-      rect(x + 35, y + 5, 7, 2, HILITE);
-      rect(x + 38, y + 3, 2, 7, HILITE);
+      rect(badge + 2, y + 4, 6, 2, HILITE);
+      rect(badge + 4, y + 2, 2, 6, HILITE);
     }
   } else if (selected) {
     panel(x + 30, y, 15, 13, 2, 0x244853);
@@ -168,11 +173,12 @@ static inline void renderPicker(const RoomEditor *e) {
     }
     roomText(10, y, groupName[row], 1, INK);
     roomText(PICKER_W - 10 - textSpan(name, 1, 0), y, name, 0, 0x70415d);
-    for (int i = 0; i < STYLE_COUNT; i++)
-      pickerSwatch(e, (EditControl)(EC_FIRST + row * STYLE_COUNT + i));
+    for (int i = 0; i < styleCount(row); i++)
+      pickerSwatch(e, swatchFor(row, i));
   }
   const Decor *d = &e->draft.decor;
   int hasSelection = (unsigned)e->selected < d->count;
+  EditControl choice = e->hot ? e->hot : e->focus;
   const char *tip = e->readOnly ? "Read only"
                     : e->error  ? "Save failed. Retry."
                     : e->fullUntil > e->elapsed
@@ -181,6 +187,8 @@ static inline void renderPicker(const RoomEditor *e) {
                     : e->moving >= MOVE_UNIT ? "Slide along wall"
                     : e->moving == MOVE_RUG  ? "Slide across the floor"
                     : e->moving              ? "Drop on the sill or floor"
+                    : swatchRow(choice) == FURNITURE && !hasSelection
+                        ? finishName[FURNITURE][swatchOption(choice)]
                     : hasSelection
                         ? finishName[FURNITURE][d->pieces[e->selected].kind]
                         : "Click to add. Drag to move.";

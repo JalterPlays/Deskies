@@ -49,7 +49,10 @@ enum Command {
   CMD_PANEL,
   CMD_TRAVEL,
   CMD_TOWER,
-  CMD_FISH
+  CMD_FISH,
+  CMD_SOFA,
+  CMD_BOX,
+  CMD_DANGLE
 };
 
 static BOOL CALLBACK collect(HWND h, LPARAM unused) {
@@ -209,10 +212,10 @@ static int decorate(EditControl action) {
   controls.ui.noticeUntil = p.time + 2.2;
   return 1;
 }
-static void invite(int index) {
+static void invite(int index, int dangle) {
   if (drag.hwnd || menu || quitting || house.editor.active)
     return;
-  if (inviteToPiece(&home, &p, index, 0)) {
+  if (beginVisit(&home, &p, index, 0, dangle)) {
     controls.ui.notice = NULL;
     house.savedUntil = 0;
     house.ui.hint = 0;
@@ -270,8 +273,16 @@ static void command(int action, Layer k) {
   samplePointer(&p, 0, 0, 0);
   if (action == CMD_JUMP && jumpFromFurniture(&p))
     return;
-  if (action == CMD_TOWER || action == CMD_FISH) {
-    invite(nextOfKind(&home, action == CMD_TOWER ? CAT_TOWER : AQUARIUM));
+  if (action == CMD_NAP && p.activity == SOFA_NAP) {
+    wakeOnSofa(&p);
+    return;
+  }
+  if (action >= CMD_TOWER && action <= CMD_DANGLE) {
+    int kind = action == CMD_FISH   ? AQUARIUM
+               : action == CMD_SOFA ? SOFA
+               : action == CMD_BOX  ? CARDBOARD
+                                    : CAT_TOWER;
+    invite(nextOfKind(&home, kind), action == CMD_DANGLE);
     return;
   }
   if (action == CMD_TRAVEL) {
@@ -352,14 +363,21 @@ static void showMenu(HWND h, Layer k, POINT q) {
     int onFurniture = p.support == FURNITURE_ID;
     AppendMenu(m, grounded, CMD_JUMP, onFurniture ? L"Jump down" : L"Jump");
     UINT canNap =
-        onFurniture && !space->toys.items[BED].visible ? MF_GRAYED : grounded;
-    AppendMenu(m, canNap, CMD_NAP,
-               p.activity == NAP ? L"Wake up" : L"Take a nap");
+        onFurniture && !sleeping(&p) && !space->toys.items[BED].visible
+            ? MF_GRAYED
+            : grounded;
+    AppendMenu(m, canNap, CMD_NAP, sleeping(&p) ? L"Wake up" : L"Take a nap");
     AppendMenu(m, onFurniture ? MF_GRAYED : grounded, CMD_STRETCH, L"Stretch");
     AppendMenu(m, nearestSide(&space->world, &p).side ? MF_ENABLED : MF_GRAYED,
                CMD_CLIMB, L"Climb window");
-    if (home.indoors && firstOfKind(&home.decor, CAT_TOWER) >= 0)
+    if (home.indoors && firstOfKind(&home.decor, CAT_TOWER) >= 0) {
       AppendMenu(m, 0, CMD_TOWER, L"Climb cat tower");
+      AppendMenu(m, 0, CMD_DANGLE, L"Bat hanging ball");
+    }
+    if (home.indoors && firstOfKind(&home.decor, SOFA) >= 0)
+      AppendMenu(m, 0, CMD_SOFA, L"Nap on sofa");
+    if (home.indoors && firstOfKind(&home.decor, CARDBOARD) >= 0)
+      AppendMenu(m, 0, CMD_BOX, L"Hide in box");
     if (home.indoors && firstOfKind(&home.decor, AQUARIUM) >= 0)
       AppendMenu(m, 0, CMD_FISH, L"Watch fish");
     AppendMenu(m, p.pointer.disabled ? 0 : MF_CHECKED, CMD_CHASE,

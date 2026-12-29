@@ -5,12 +5,21 @@ enum {
   TOWER_TOP_Y = 184,
   TOWER_BASE_Y = 456,
   TOWER_GRIP_Y = 284,
-  TANK_SEAT_Y = 364
+  TANK_SEAT_Y = 364,
+  SOFA_SEAT_Y = 432,
+  BOX_RIM_Y = 402,
+  TOY_LEDGE_Y = 304,
+  STRING_TOP = 212,
+  STRING_LENGTH = 56,
+  STRING_OFFSET = -8,
+  HANGING_BALL = FURNITURE_COUNT
 };
 #define TOWER_TIME 1.5f
 #define PULL_UP_TIME .60f
 #define PERCH_TIME 3.25f
 #define FISH_TIME 6.4f
+#define DANGLE_TIME 5.4f
+#define HIDE_TIME 5.9f
 
 typedef struct {
   int x, y, dir;
@@ -22,7 +31,47 @@ static inline Fish swimmingFish(float time, int n) {
                 cosf(t) < 0 ? -1 : 1};
 }
 static inline int playful(int kind) {
-  return kind == AQUARIUM || kind == CAT_TOWER;
+  return kind == AQUARIUM || kind == CAT_TOWER || kind == SOFA ||
+         kind == CARDBOARD;
+}
+// Rendering, pointer selection and the paw all use the same pendulum.
+typedef struct {
+  int x, y;
+} Bob;
+static inline Bob hangingBall(int center, float angle) {
+  return (Bob){center + STRING_OFFSET +
+                   (int)roundf(STRING_LENGTH * sinf(angle)),
+               STRING_TOP + (int)roundf(STRING_LENGTH * cosf(angle))};
+}
+static inline float ballAngle(const Pet *p, int index, float time) {
+  if (p && p->activity == BAT_DANGLE && p->visit.index == index)
+    return p->visit.angle;
+  return .072f * sinf(time * 2.2f);
+}
+static inline int atHangingBall(const Home *h, const Pet *p, int index, int x,
+                                int y) {
+  if ((unsigned)index >= h->decor.count ||
+      h->decor.pieces[index].kind != CAT_TOWER)
+    return 0;
+  Bob b =
+      hangingBall(2 * h->decor.pieces[index].x, ballAngle(p, index, p->time));
+  return (x - b.x) * (x - b.x) + (y - b.y) * (y - b.y) <= 22 * 22;
+}
+static inline const char *visitHint(int target) {
+  switch (target) {
+  case CAT_TOWER:
+    return "Climb tower";
+  case AQUARIUM:
+    return "Watch fish";
+  case SOFA:
+    return "Nap on sofa";
+  case CARDBOARD:
+    return "Hide in box";
+  case HANGING_BALL:
+    return "Bat the ball";
+  default:
+    return NULL;
+  }
 }
 // Keyboard and menu commands rotate through matching copies. A click
 // always addresses the exact piece under the pointer.
@@ -77,7 +126,16 @@ static inline void visitStage(Pet *p, Activity action) {
 }
 static inline void planVisit(const Home *h, Pet *p) {
   Visit *v = &p->visit;
-  if (v->kind == CAT_TOWER) {
+  if (v->dangle) {
+    // Sit on the side facing into the room, with a free paw by the ball.
+    v->side = v->center >= ROOM_W / 2 ? 1 : -1;
+    v->seatX = v->center + STRING_OFFSET - v->side * 48;
+    v->walkX = clamp(v->seatX - v->side * 54, 72, ROOM_W - 72);
+  } else if (v->kind == SOFA || v->kind == CARDBOARD) {
+    v->side = v->center >= ROOM_W / 2 ? 1 : -1;
+    v->seatX = clamp(v->center, 72, ROOM_W - 72);
+    v->walkX = clamp(v->seatX - v->side * 96, 72, ROOM_W - 72);
+  } else if (v->kind == CAT_TOWER) {
     v->side = v->center >= ROOM_W / 2 ? 1 : -1;
     v->seatX = clamp(v->center + 11, 72, ROOM_W - 72);
     v->walkX = clamp(v->center - v->side * 100, 72, ROOM_W - 72);
@@ -87,16 +145,23 @@ static inline void planVisit(const Home *h, Pet *p) {
     v->walkX = clamp(v->seatX - v->side * 44, 72, ROOM_W - 72);
   }
 }
-static inline int inviteToPiece(Home *h, Pet *p, int index, int automatic) {
+static inline int beginVisit(Home *h, Pet *p, int index, int automatic,
+                             int dangle) {
   Toys *t = &h->room.toys;
   if (!h->indoors || h->trip.active || p->held || t->dragging ||
       (unsigned)index >= h->decor.count)
     return 0;
   Piece target = h->decor.pieces[index];
-  if (!playful(target.kind))
+  if (!playful(target.kind) || (dangle && target.kind != CAT_TOWER))
     return 0;
-  if (visiting(p) && p->visit.index == index && p->activity != VISIT_RETURN)
+  if (visiting(p) && p->visit.index == index && p->visit.dangle == dangle &&
+      p->activity != VISIT_RETURN) {
+    if (p->activity == BOX_HIDE)
+      change(p, BOX_POP);
+    else if (p->activity == SOFA_NAP)
+      wakeOnSofa(p);
     return 1;
+  }
   stopPlay(t, p);
   samplePointer(p, 0, 0, 0);
   p->love = 0;
@@ -106,7 +171,12 @@ static inline int inviteToPiece(Home *h, Pet *p, int index, int automatic) {
   *v = (Visit){.index = index,
                .kind = target.kind,
                .center = target.x * 2,
-               .automatic = automatic};
+               .automatic = automatic,
+               .dangle = dangle};
+  if (target.kind == CAT_TOWER)
+    h->nextDangle[index] = !dangle;
+  if (target.kind == SOFA)
+    p->napFor = 15;
   planVisit(h, p);
   if (p->support == FLOOR_ID)
     visitStage(p, VISIT_APPROACH);
@@ -115,6 +185,41 @@ static inline int inviteToPiece(Home *h, Pet *p, int index, int automatic) {
     visitStage(p, VISIT_LAND);
   }
   return 1;
+}
+static inline int inviteToPiece(Home *h, Pet *p, int index, int automatic) {
+  return beginVisit(h, p, index, automatic, 0);
+}
+// The regular need scheduler decides when to nap. At that instant a nearer
+// sofa can take the place of a bed, or give him a spot if the bed is put away.
+static inline void considerSofa(Home *h, Pet *p) {
+  Toys *t = &h->room.toys;
+  // Reaching the bed also starts NAP at elapsed zero. That is the end
+  // of a route, not a new decision to make.
+  if (t->inBed)
+    return;
+  int seekingBed = t->focus == BED && t->independent && !t->age;
+  if (!seekingBed && !(p->activity == NAP && !p->elapsed && !t->focus))
+    return;
+  if (p->paused || p->held || t->dragging)
+    return;
+  const Item *bed = &t->items[BED];
+  float distance = seekingBed ? hypotf(p->x - bed->x, p->y - bed->y) : INFINITY;
+  int chosen = -1;
+  for (int i = 0; i < h->decor.count; i++) {
+    Piece a = h->decor.pieces[i];
+    if (a.kind != SOFA)
+      continue;
+    float d = hypotf(p->x - 2 * a.x, p->y - SOFA_SEAT_Y);
+    if (d < distance) {
+      chosen = i;
+      distance = d;
+    }
+  }
+  if (chosen >= 0) {
+    float length = seekingBed ? t->napLength : p->napFor;
+    if (inviteToPiece(h, p, chosen, 1))
+      p->napFor = length;
+  }
 }
 static inline int visitNeeded(const Toys *t, const Pet *p) {
   if (p->care.energy <= TIRED_AT || (p->nextNap && p->time >= p->nextNap))
@@ -134,8 +239,10 @@ static inline void considerFurniture(Home *h, Pet *p) {
     return;
   for (int n = 0; n < h->decor.count; n++) {
     int index = (n + h->nextPiece) % h->decor.count;
-    if (playful(h->decor.pieces[index].kind)) {
-      inviteToPiece(h, p, index, 1);
+    int kind = h->decor.pieces[index].kind;
+    // Leave the sofa for nap time. Alternate play and climbing on the tower.
+    if (playful(kind) && kind != SOFA) {
+      beginVisit(h, p, index, 1, kind == CAT_TOWER && h->nextDangle[index]);
       return;
     }
   }
@@ -174,6 +281,41 @@ static inline void watchFish(Pet *p) {
   float t = clamp((p->elapsed - 3.05f) / 1.14f, 0, 1);
   v->paw = sinf(t * 3.141593f);
 }
+static inline float easeVisit(float t) {
+  float u = clamp(t, 0, 1);
+  return u * u * (3 - 2 * u);
+}
+// The next tap meets the bob at the bottom of the arc. Each impact adds
+// momentum. After the third swipe the pendulum is free to settle.
+static inline void batDangle(Pet *p) {
+  Visit *v = &p->visit;
+  const float halfPeriod = 1.06f, first = .78f;
+  float t = p->elapsed - first;
+  v->paw = 0;
+  for (int i = 0; i < 3; i++) {
+    float d = t - i * halfPeriod;
+    v->paw = fmaxf(v->paw, easeVisit(1 - fabsf(d) / (d < 0 ? .24f : .32f)));
+  }
+  v->taps = (int)clamp(floorf(t / halfPeriod) + 1, 0, 3);
+  float since = t - (v->taps - 1) * halfPeriod;
+  if (!v->taps)
+    v->angle =
+        (1 - easeVisit(p->elapsed / first)) * .072f * sinf(p->time * 2.2f);
+  else {
+    float impulse = .65f + .12f * (v->taps - 1);
+    float decay = v->taps == 3 ? 1.35f : .72f;
+    v->angle = v->side * impulse * expf(-decay * since) *
+               sinf(3.141593f * since / halfPeriod);
+  }
+  v->gazeX = sinf(v->angle) * v->side;
+}
+// Sink behind the rim, show only ears, peek, disappear, then peek again.
+static inline float boxDepth(float t) {
+  return easeVisit(t / .47f) - .20f * easeVisit((t - 1.03f) / .22f) -
+         .45f * easeVisit((t - 1.56f) / .34f) +
+         .65f * easeVisit((t - 3.01f) / .32f) -
+         .80f * easeVisit((t - 4.08f) / .48f);
+}
 // Rebind an active visit after committing an edit. A moved perch carries
 // its occupant. A pet still on the way gets a fresh approach to the piece.
 static inline void followFurniture(Home *h, Pet *p, int index) {
@@ -189,11 +331,13 @@ static inline void followFurniture(Home *h, Pet *p, int index) {
     return;
   v->center = h->decor.pieces[index].x * 2;
   planVisit(h, p);
-  if (p->activity == TOWER_PERCH || p->activity == WATCH_FISH) {
+  if (p->support == FURNITURE_ID) {
     p->x = v->seatX;
     p->dir = p->activity == TOWER_PERCH ? -v->side : v->side;
     if (p->activity == WATCH_FISH)
       watchFish(p);
+    if (p->activity == BAT_DANGLE)
+      batDangle(p);
   } else if (p->activity == TOWER_SCRAMBLE || p->activity == TOWER_PULL) {
     v->fromX = v->center + 22 - v->side * 39;
     p->x = v->fromX;
@@ -209,8 +353,16 @@ static inline void followFurniture(Home *h, Pet *p, int index) {
 }
 // Both the Jump command and a finished visit use the same route down.
 static inline int jumpFromFurniture(Pet *p) {
-  if (p->activity != TOWER_PERCH && p->activity != WATCH_FISH)
+  if (p->support != FURNITURE_ID || !visiting(p))
     return 0;
+  if (p->activity == BOX_HIDE) {
+    change(p, BOX_POP);
+    return 1;
+  }
+  if (p->activity == SOFA_NAP) {
+    wakeOnSofa(p);
+    return 1;
+  }
   p->support = 0;
   visitStage(p, VISIT_RETURN);
   return 1;
@@ -223,15 +375,15 @@ static inline void visitStep(Home *h, Pet *p, float dt) {
   if ((unsigned)v->index >= h->decor.count ||
       h->decor.pieces[v->index].kind != v->kind ||
       h->decor.pieces[v->index].x * 2 != v->center ||
-      (v->automatic && (p->paused || visitNeeded(t, p)))) {
+      (v->automatic && (p->paused || (v->kind != SOFA && visitNeeded(t, p))))) {
     endVisit(p);
     return;
   }
   p->elapsed += dt;
   p->time += dt;
   p->love -= dt;
-  passTime(&p->care, dt, 0,
-           p->activity != TOWER_PERCH && p->activity != WATCH_FISH);
+  passTime(&p->care, dt, sleeping(p),
+           p->support != FURNITURE_ID || p->activity == BAT_DANGLE);
   float u = p->elapsed;
   int side = v->side;
   switch (p->activity) {
@@ -247,7 +399,54 @@ static inline void visitStep(Home *h, Pet *p, float dt) {
       p->x = v->walkX;
       p->dir = side;
       p->support = 0;
-      visitStage(p, v->kind == CAT_TOWER ? TOWER_SPRING : TANK_JUMP);
+      visitStage(p, v->kind == AQUARIUM                  ? TANK_JUMP
+                    : v->kind == CAT_TOWER && !v->dangle ? TOWER_SPRING
+                                                         : FURNITURE_JUMP);
+    }
+    break;
+  case FURNITURE_JUMP: {
+    Activity landing = v->dangle         ? BAT_DANGLE
+                       : v->kind == SOFA ? SOFA_NAP
+                                         : BOX_HIDE;
+    float y = v->dangle         ? TOY_LEDGE_Y
+              : v->kind == SOFA ? SOFA_SEAT_Y
+                                : BOX_RIM_Y;
+    if (visitArc(p, v->seatX, y, v->dangle ? 31 : 56,
+                 v->dangle ? .68f : .56f)) {
+      arrive(p, v->seatX, y, FURNITURE_ID, landing);
+      p->dir = side;
+      if (landing == BAT_DANGLE)
+        batDangle(p);
+    }
+    break;
+  }
+  case SOFA_NAP:
+    if (u >= p->napFor)
+      wakeOnSofa(p);
+    break;
+  case SOFA_WAKE:
+    if (u >= 1.86f)
+      jumpFromFurniture(p);
+    break;
+  case BOX_HIDE:
+    v->depth = boxDepth(u);
+    if (u >= HIDE_TIME) {
+      adjustCare(&p->care, 0, 3, 0);
+      t->quiet = 0;
+      change(p, BOX_POP);
+    }
+    break;
+  case BOX_POP:
+    v->depth = fmaxf(0, v->depth - 3.2f * dt);
+    if (u >= .46f)
+      jumpFromFurniture(p);
+    break;
+  case BAT_DANGLE:
+    batDangle(p);
+    if (u >= DANGLE_TIME) {
+      adjustCare(&p->care, .5, 5, -2);
+      t->quiet = 0;
+      jumpFromFurniture(p);
     }
     break;
   case TOWER_SPRING: {

@@ -119,8 +119,7 @@ static void aimFace(int x, int y, Face mood, int glanceX, int glanceY) {
 static void face(int x, int y, Face mood) { aimFace(x, y, mood, 0, 0); }
 static void sleepPose(Pet p) {
   // Lower head onto paws and wrap tail around the muzzle. Reverse when waking.
-  float f =
-      clamp(p.activity == NAP ? p.elapsed / .36f : 1 - p.elapsed / .28f, 0, 1);
+  float f = clamp(sleeping(&p) ? p.elapsed / .36f : 1 - p.elapsed / .28f, 0, 1);
   int lower = (int)roundf(f * 14);
   int breath = sinf(p.elapsed * 3.9f) > 0;
   body(19, 36 + lower / 10, 12 + lower / 4, 9);
@@ -243,6 +242,50 @@ static void seated(Pet p) {
     draw(5, h + 6, "..w..", "..y..", "wywyw", "..y..", "..w..");
   }
 }
+// Sprite row 47 is the box rim. Clipping the face at that row hides it
+// behind the cardboard, while the paws can still hook over the edge.
+static void hidePose(Pet p) {
+  float depth = p.visit.depth;
+  int rise = roundf(33 * depth), t = roundf(3 * sinf(p.elapsed * 3.6f));
+  int x = 24 + t, y = 16 + rise;
+  if (depth < .33f) {
+    body(24, 42 + rise, 12, 9);
+    scarf(x, 34 + rise);
+  }
+  int blink = p.elapsed > 2.46f && p.elapsed < 2.61f;
+  Face expression = p.activity == BOX_POP ? LOOK_UP
+                    : blink               ? DREAM
+                    : p.elapsed > 4.88f   ? SMILE
+                                          : HUNT;
+  aimFace(x, y, expression, t > 0 ? 0 : -2, 0);
+  memset(pixels[47], 0, sizeof pixels[47]);
+  if (depth < .54f) {
+    int tuck = roundf(clamp((depth - .36f) * 31, 0, 6));
+    paw(15, 47 + tuck);
+    paw(32, 47 + tuck);
+  }
+}
+// Brace on the lower shelf and swing the near paw through the resting
+// position of the hanging ball. Look up as the ball arcs out of reach.
+static void danglePose(Pet p) {
+  float reach = p.visit.paw, gaze = p.visit.gazeX;
+  int lean = roundf(reach * 3), tilt = roundf(gaze * 5);
+  int swish = roundf(5 * sinf(p.elapsed * 6.2f));
+  tail(17, 39, 3, 47, 5 + swish / 2, 32 + swish);
+  body(19, 34, 11, 12);
+  body(16, 39, 9, 7);
+  oval(25, 34, 5, 8, 'w');
+  paw(16, 46);
+  limb(24, 32, 27, 43, 's');
+  paw(27, 46);
+  scarf(22 + lean, 25 - tilt);
+  aimFace(20 + lean, 7 - tilt + lean, p.elapsed > 4.18f ? SMILE : HUNT, 0,
+          gaze > .23f ? -1 : 1);
+  int tx = 27 + roundf(11 * reach),
+      ty = 43 - roundf(6 * reach + 5 * sinf(3.141593f * reach));
+  limb(24, 32, tx - 2, ty - 2, 'o');
+  paw(tx, ty);
+}
 static void standing(Pet p) {
   int air = !p.support, run = !air && p.vx != 0 && !p.held;
   int looking = p.activity == TRACK && !run && !air && !p.held;
@@ -335,20 +378,25 @@ static inline void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
   if (p.held)
     standing(p);
+  else if (p.activity == BOX_HIDE || p.activity == BOX_POP)
+    hidePose(p);
+  else if (p.activity == BAT_DANGLE)
+    danglePose(p);
   else if (p.activity == WATCH_FISH || p.activity == TOWER_PERCH)
     seated(p);
   else if (p.activity == TOWER_SCRAMBLE ||
            (p.activity == TOWER_PULL && p.visit.progress < .51f))
     climbPose(p);
   else if (p.activity == TOWER_SPRING || p.activity == TANK_JUMP ||
-           p.activity == VISIT_LAND || p.activity == VISIT_RETURN)
+           p.activity == FURNITURE_JUMP || p.activity == VISIT_LAND ||
+           p.activity == VISIT_RETURN)
     jumpPose(1, p.visit.progress, 0);
   else if (p.activity == EAT)
     eatPose(p);
-  else if (p.activity == NAP ||
+  else if (sleeping(&p) || (p.activity == SOFA_WAKE && p.elapsed < .26f) ||
            (p.activity == STRETCH && p.elapsed < .26f && p.waking))
     sleepPose(p);
-  else if (p.activity == STRETCH)
+  else if (p.activity == STRETCH || p.activity == SOFA_WAKE)
     bowPose(p);
   else if (p.activity == CLIMB ||
            (p.activity == MANTLE && p.elapsed < PULL_TIME * .42f))
@@ -359,7 +407,7 @@ static inline void render(Pet p) {
   if (p.love > 0)
     draw(p.dir < 0 ? 33 : 6, 1 + (int)(p.love * 4), ".##.##.", "#hh#hh#",
          "#hwhhh#", "#hhhhh#", ".#hhh#.", "..#h#..", "...#...");
-  if (!p.held && p.activity == NAP && p.elapsed > .38f) {
+  if (!p.held && sleeping(&p) && p.elapsed > .38f) {
     int t = (int)(p.elapsed * 8) % 16;
     int x = p.dir < 0 ? 5 : 37;
     int y = 15 - t / 2;

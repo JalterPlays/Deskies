@@ -12,6 +12,8 @@ typedef enum {
   EC_CANCEL = EC_FIRST + DECOR_ROWS * STYLE_COUNT,
   EC_SAVE,
   EC_REMOVE,
+  EC_SOFA,
+  EC_BOX,
   EC_COUNT
 } EditControl;
 typedef enum {
@@ -42,12 +44,32 @@ typedef struct {
 } RoomEditor;
 static const char *const groupName[DECOR_ROWS] = {"Wallpaper", "Flooring",
                                                   "Furniture", "Bed", "Rug"};
-static const char *const finishName[DECOR_ROWS][STYLE_COUNT] = {
+static const char *const finishName[DECOR_ROWS][FURNITURE_COUNT] = {
     {"Rose stripe", "Fern garden", "Starry night", "Honey bloom"},
     {"Maple", "Walnut", "Sea glass", "Checkerboard"},
-    {"Nightstand", "Bookshelf", "Aquarium", "Cat tower"},
+    {"Nightstand", "Bookshelf", "Aquarium", "Cat tower", "Sofa",
+     "Cardboard box"},
     {"Lavender", "Strawberry", "Water lily", "Moon cloud"},
     {"None", "Sunflower", "Ocean braid", "Peach paws"}};
+// Keep the original Win32 control IDs stable when extending a single row.
+static inline int styleCount(int row) {
+  return row == FURNITURE ? FURNITURE_COUNT : STYLE_COUNT;
+}
+static inline EditControl swatchFor(int row, int id) {
+  if (row == FURNITURE && id >= STYLE_COUNT)
+    return (EditControl)(EC_SOFA + id - SOFA);
+  return (EditControl)(EC_FIRST + row * STYLE_COUNT + id);
+}
+static inline int swatchRow(EditControl c) {
+  if (c == EC_SOFA || c == EC_BOX)
+    return FURNITURE;
+  return c >= EC_FIRST && c < EC_CANCEL ? (int)(c - EC_FIRST) / STYLE_COUNT
+                                        : -1;
+}
+static inline int swatchOption(EditControl c) {
+  return c == EC_SOFA || c == EC_BOX ? SOFA + (int)c - EC_SOFA
+                                     : (int)(c - EC_FIRST) % STYLE_COUNT;
+}
 static inline ButtonRect editButton(EditControl c) {
   if (c == EC_REMOVE)
     return (ButtonRect){HOME_W + 133, 256, 68, 17};
@@ -55,11 +77,13 @@ static inline ButtonRect editButton(EditControl c) {
     return (ButtonRect){HOME_W + 9, 276, 66, 25};
   if (c == EC_SAVE)
     return (ButtonRect){HOME_W + 80, 276, 121, 25};
-  if (c < EC_FIRST || c >= EC_CANCEL)
+  int row = swatchRow(c);
+  if (row < 0)
     return (ButtonRect){0};
-  int i = c - EC_FIRST;
-  return (ButtonRect){HOME_W + 9 + 49 * (i % STYLE_COUNT),
-                      47 + 45 * (i / STYLE_COUNT), 45, 28};
+  int id = swatchOption(c);
+  if (row == FURNITURE)
+    return (ButtonRect){HOME_W + 8 + 33 * id, 47 + 45 * row, 30, 28};
+  return (ButtonRect){HOME_W + 9 + 49 * id, 47 + 45 * row, 45, 28};
 }
 static inline EditControl editAt(int x, int y) {
   for (int i = EC_FIRST; i < EC_COUNT; i++) {
@@ -159,11 +183,11 @@ static inline void removeSelected(RoomEditor *e) {
   rememberLayout(e);
 }
 static inline void chooseFinish(RoomEditor *e, EditControl c) {
-  if (!e->active || e->moving || c < EC_FIRST || c >= EC_CANCEL)
+  int group = swatchRow(c);
+  if (!e->active || e->moving || group < 0)
     return;
-  int i = c - EC_FIRST, group = i / STYLE_COUNT;
   Decor *d = &e->draft.decor;
-  int id = i % STYLE_COUNT;
+  int id = swatchOption(c);
   e->fullUntil = 0;
   e->hover = MOVE_NONE;
   if (group == FURNITURE) {
@@ -297,6 +321,13 @@ static inline int applyDecor(const RoomEditor *e, Home *h, Pet *p) {
   if (!e->active || e->readOnly || e->moving || !validDecor(&e->draft.decor) ||
       h->trip.active)
     return 0;
+  // Remember which towers have already had a climb even after deleting
+  // a different piece. A newly added tower always starts with a climb.
+  uint8_t dangle[MAX_PIECES] = {0};
+  for (int i = 0; i < e->draft.decor.count; i++)
+    if (e->origin[i])
+      dangle[i] = h->nextDangle[e->origin[i] - 1];
+  memcpy(h->nextDangle, dangle, sizeof dangle);
   h->decor = e->draft.decor;
   Toys *t = &h->room.toys;
   const Toys *layout = &e->draft.room.toys;

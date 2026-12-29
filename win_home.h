@@ -19,8 +19,8 @@ typedef struct {
   int scale, keyboard, route;
   ULONGLONG lastPaint;
   void (*travel)(void);
-  void (*invite)(int);
-  int reported;
+  void (*invite)(int, int);
+  const char *reported;
   void (*mouse)(HWND, Layer, UINT);
 } HomeWindow;
 static HomeWindow house;
@@ -72,7 +72,9 @@ static int pointerOnHome(POINT pt, int *inside) {
     POINT q = roomPoint(pt);
     int i = invitingAt(house.home, q.x, q.y);
     if (i >= 0 && roomHit(house.home, house.pet, q.x, q.y) == LAYER_COUNT)
-      house.ui.hint = house.home->decor.pieces[i].kind;
+      house.ui.hint = atHangingBall(house.home, house.pet, i, q.x, q.y)
+                          ? HANGING_BALL
+                          : house.home->decor.pieces[i].kind;
   }
   return *inside || (hit && IsChild(house.hwnd, hit));
 }
@@ -98,15 +100,14 @@ static void refreshHome(int force) {
     return;
   v->lastPaint = now;
   RoomEditor *e = &v->editor;
-  int reported = !e->active && h->indoors && visiting(v->pet)
-                     ? 1 + v->pet->activity * STYLE_COUNT + v->pet->visit.kind
-                     : 0;
+  const char *reported = !e->active && h->indoors && visiting(v->pet)
+                             ? activityText(v->pet, &h->room.toys)
+                             : NULL;
   if (reported != v->reported) {
     WCHAR title[96] = L"Deskies Home";
     if (reported) {
       wcscat(title, L" - ");
-      MultiByteToWideChar(CP_UTF8, 0, activityText(v->pet, &h->room.toys), -1,
-                          title + wcslen(title), 76);
+      MultiByteToWideChar(CP_UTF8, 0, reported, -1, title + wcslen(title), 76);
     }
     SetWindowText(v->hwnd, title);
     v->reported = reported;
@@ -464,7 +465,7 @@ static LRESULT CALLBACK homeEvents(HWND h, UINT message, WPARAM key,
       else if (message == WM_LBUTTONDOWN) {
         int index = invitingAt(v->home, q.x, q.y);
         if (index >= 0)
-          v->invite(index);
+          v->invite(index, atHangingBall(v->home, v->pet, index, q.x, q.y));
       }
     }
     return 0;
@@ -501,11 +502,16 @@ static int homeKey(MSG *msg) {
     }
     return 1;
   }
-  if (!house.editor.active && (vk == 'F' || vk == 'T') &&
+  int kind = vk == 'F'                ? AQUARIUM
+             : vk == 'T' || vk == 'B' ? CAT_TOWER
+             : vk == 'S'              ? SOFA
+             : vk == 'H'              ? CARDBOARD
+                                      : -1;
+  if (!house.editor.active && kind >= 0 &&
       !(GetKeyState(VK_CONTROL) & 0x8000)) {
-    int index = nextOfKind(house.home, vk == 'F' ? AQUARIUM : CAT_TOWER);
+    int index = nextOfKind(house.home, kind);
     if (index >= 0 && !(msg->lParam & (1u << 30)))
-      house.invite(index);
+      house.invite(index, vk == 'B');
     return 1;
   }
   if (house.editor.active && (GetKeyState(VK_CONTROL) & 0x8000) &&
@@ -542,7 +548,8 @@ static int homeKey(MSG *msg) {
 static int createHomeWindow(HINSTANCE instance, const Home *home,
                             const Pet *pet, void (*travel)(void),
                             void (*mouse)(HWND, Layer, UINT),
-                            int (*decorate)(EditControl), void (*invite)(int)) {
+                            int (*decorate)(EditControl),
+                            void (*invite)(int, int)) {
   HomeWindow *v = &house;
   v->home = home;
   v->decorate = decorate;
@@ -583,12 +590,17 @@ static int createHomeWindow(HINSTANCE instance, const Home *home,
     if (!v->button[k])
       return 0;
   }
-  for (int i = EC_FIRST; i < EC_COUNT; i++) {
+  // Create the extra buttons in visual order so Tab follows the rows.
+  for (int pos = EC_FIRST; pos < EC_COUNT; pos++) {
+    const int extra = EC_FIRST + (FURNITURE + 1) * STYLE_COUNT;
+    int i = pos < extra       ? pos
+            : pos < extra + 2 ? EC_SOFA + pos - extra
+                              : pos - 2;
     ButtonRect b = editButton((EditControl)i);
     char name[72];
     WCHAR label[72];
-    if (i < EC_CANCEL) {
-      int row = (i - EC_FIRST) / STYLE_COUNT, id = (i - EC_FIRST) % STYLE_COUNT;
+    if (swatchRow((EditControl)i) >= 0) {
+      int row = swatchRow((EditControl)i), id = swatchOption((EditControl)i);
       snprintf(name, sizeof name, "%s - %s",
                row == FURNITURE ? "Add furniture" : groupName[row],
                finishName[row][id]);

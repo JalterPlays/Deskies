@@ -48,13 +48,13 @@ static inline void slidePiece(Decor *d, int moving, int to) {
 // Prefer a free end of the wall. Only shift existing pieces when all
 // remaining gaps are too small, minimizing total distance moved.
 static inline int addPiece(Decor *d, int kind) {
-  if (d->count >= MAX_PIECES || (unsigned)kind >= STYLE_COUNT)
+  if (d->count >= MAX_PIECES || (unsigned)kind >= FURNITURE_COUNT)
     return -1;
   int id = d->count, bestCost = 1000000;
-  int preferred = kind == AQUARIUM    ? 36
-                  : kind == CAT_TOWER ? 278
-                  : kind == BOOKSHELF ? 33
-                                      : 290;
+  const int anchors[FURNITURE_COUNT] = {[NIGHTSTAND] = 290, [BOOKSHELF] = 33,
+                                        [AQUARIUM] = 36,    [CAT_TOWER] = 278,
+                                        [SOFA] = 44,        [CARDBOARD] = 190};
+  int preferred = anchors[kind];
   Decor best = *d;
   for (int x = FURN_MIN; x <= FURN_MAX; x++) {
     Decor candidate = *d;

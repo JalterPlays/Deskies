@@ -17,6 +17,7 @@ typedef struct {
   PanelImage previous;
   int scale, keyboard, sleeping, laser, clearing, settingOut, route;
   int lastValue[3];
+  const char *lastActivity;
   ULONGLONG lastPaint;
 } PanelWindow;
 static PanelWindow controls;
@@ -88,7 +89,7 @@ static void refreshPanel(double dt, int force) {
   if (!force && now - v->lastPaint < 40)
     return;
   v->lastPaint = now;
-  int sleeping = v->pet->activity == NAP, laser = v->toys->focus == LASER;
+  int asleep = sleeping(v->pet), laser = v->toys->focus == LASER;
   int route = v->ui.indoors + 2 * v->ui.travelling;
   if (v->route != route) {
     v->route = route;
@@ -103,9 +104,9 @@ static void refreshPanel(double dt, int force) {
   }
   int clearing = hasObjects(v->toys);
   int settingOut = setupAction(v->toys);
-  if (v->sleeping != sleeping) {
-    v->sleeping = sleeping;
-    SetWindowText(v->button[UI_BED], sleeping ? L"Wake up" : L"Send to bed");
+  if (v->sleeping != asleep) {
+    v->sleeping = asleep;
+    SetWindowText(v->button[UI_BED], asleep ? L"Wake up" : L"Send to bed");
   }
   if (v->laser != laser) {
     v->laser = laser;
@@ -137,11 +138,17 @@ static void refreshPanel(double dt, int force) {
       changed = 1;
     }
   }
-  if (changed) {
+  const char *activity =
+      v->ui.travelling ? "Jumping..." : activityText(v->pet, v->toys);
+  if (changed || activity != v->lastActivity) {
+    v->lastActivity = activity;
     WCHAR title[128];
     swprintf(title, 128,
              L"Deskies - Mochi | Hunger %d%%, Happiness %d%%, Energy %d%%",
              v->lastValue[0], v->lastValue[1], v->lastValue[2]);
+    wcscat(title, L" | ");
+    size_t used = wcslen(title);
+    MultiByteToWideChar(CP_UTF8, 0, activity, -1, title + used, 128 - used);
     SetWindowText(v->hwnd, title);
   }
   v->ui.focus = v->keyboard ? controlFromWindow(GetFocus()) : UI_NONE;

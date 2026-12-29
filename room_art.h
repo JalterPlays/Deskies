@@ -483,15 +483,15 @@ static inline void renderHome(const Home *live, const Pet *p, const HomeUI *ui,
   memcpy(scene, wallpaper, sizeof scene);
   float time = p->time + (e ? e->elapsed : 0);
   sparkle(time, day);
-  drawFurniture(d, time, day);
+  drawFurniture(d, time, day, h->indoors && !h->trip.active ? p : NULL);
   rugArt(d->rugX, d->rug);
   if (h->indoors && !h->trip.active)
     tankShelf(p);
   if (e)
     arrangementGuide(e);
   if (!e && !h->trip.active && h->indoors && !visiting(p) &&
-      playful(ui->hint)) {
-    const char *tip = ui->hint == CAT_TOWER ? "Climb tower" : "Watch fish";
+      visitHint(ui->hint)) {
+    const char *tip = visitHint(ui->hint);
     int w = textSpan(tip, 1, 0);
     panel(160 - w / 2 - 13, 10, w + 26, 21, 4, INK);
     panel(162 - w / 2 - 13, 12, w + 22, 17, 3, 0xffedbf);
@@ -506,7 +506,8 @@ static inline void renderHome(const Home *live, const Pet *p, const HomeUI *ui,
       rect(114 + i, 26 - i, 2, 2, 0x216854);
   }
   int inside = h->indoors && !h->trip.active;
-  if (inside && p->support && !p->held) {
+  if (inside && p->support && !p->held && p->activity != BOX_HIDE &&
+      p->activity != BOX_POP) {
     int x = roundf(p->x * .5f), y = roundf(p->y * .5f);
     for (int j = -2; j < 2; j++) {
       int r = 29 - 5 * abs(j);

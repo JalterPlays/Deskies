@@ -70,7 +70,7 @@ static inline int selected(Control action, const Toys *t, const Pet *p) {
   case UI_BALL:
     return t->focus == BALL;
   case UI_BED:
-    return t->focus == BED || p->activity == NAP;
+    return t->focus == BED || sleeping(p);
   case UI_LASER:
     return t->focus == LASER;
   default:
@@ -81,6 +81,15 @@ static inline void playCommand(World *w, Toys *t, Pet *p, Control action) {
   if (!controlEnabled(action, t) || t->dragging || p->held)
     return;
   samplePointer(p, 0, 0, 0);
+  if (p->activity == SOFA_NAP && (action == UI_BED || action == UI_PET)) {
+    wakeOnSofa(p);
+    if (action == UI_PET) {
+      entertained(t, p);
+      p->love = 1.2f;
+      adjustCare(&p->care, 0, 4, 0);
+    }
+    return;
+  }
   switch (action) {
   case UI_SET_OUT:
     setOutAll(w, t, p);
@@ -122,12 +131,28 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
   if (p->activity == NAP)
     return "Sweet dreams";
   if (visiting(p)) {
+    if (p->activity == SOFA_NAP)
+      return "Sofa snooze";
+    if (p->activity == SOFA_WAKE)
+      return "Waking up";
+    if (p->activity == BOX_HIDE)
+      return p->visit.depth > .72f ? "Hiding!" : "Peekaboo!";
+    if (p->activity == BOX_POP)
+      return "Popping out";
+    if (p->activity == BAT_DANGLE)
+      return "Batting the ball";
     if (p->activity == WATCH_FISH)
       return "Watching fish";
     if (p->activity == TOWER_PERCH)
       return "Up on top!";
     if (p->activity == VISIT_RETURN)
       return "Jumping down";
+    if (p->visit.dangle)
+      return "Off to play";
+    if (p->visit.kind == SOFA)
+      return "To the sofa";
+    if (p->visit.kind == CARDBOARD)
+      return "Found a box";
     if (p->visit.kind == AQUARIUM)
       return "Off to the fish";
     if (p->activity == VISIT_APPROACH || p->activity == VISIT_LAND)

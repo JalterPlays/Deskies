@@ -17,7 +17,7 @@ static void init(void) {
   e = (RoomEditor){0};
 }
 static void selectStyle(int row, int choice) {
-  chooseFinish(&e, (EditControl)(EC_FIRST + STYLE_COUNT * row + choice));
+  chooseFinish(&e, swatchFor(row, choice));
 }
 static void drag(int x, int y, int targetX, int targetY, Movable item) {
   assert(startArranging(&e, x, y) && e.moving == item);
@@ -29,14 +29,22 @@ static void drag(int x, int y, int targetX, int targetY, Movable item) {
 }
 static void combinations(void) {
   init();
+  // Start with an empty wall so the original nightstand is not an extra copy.
+  h.decor.count = 0;
   int count = 0;
-  for (int code = 0; code < 1024; code++) {
+  for (int code = 0; code < 1536; code++) {
     int n = code;
     e.active = 0;
     assert(beginDecorating(&e, &h));
     for (int i = DECOR_ROWS - 1; i >= 0; i--) {
-      selectStyle(i, n % STYLE_COUNT);
-      n /= STYLE_COUNT;
+      int option = n % styleCount(i);
+      EditControl control = swatchFor(i, option);
+      assert(swatchRow(control) == i && swatchOption(control) == option);
+      selectStyle(i, option);
+      if (i == FURNITURE)
+        assert(e.draft.decor.count == 1 &&
+               e.draft.decor.pieces[0].kind == option);
+      n /= styleCount(i);
     }
     Home chosen = h;
     Pet pet = p;
@@ -60,8 +68,8 @@ static void combinations(void) {
         assert(homeImage[y][x] >> 24 == 255);
     count++;
   }
-  assert(count == 1024);
-  puts("PASS all 1,024 designs rendered and survived a save round trip, with "
+  assert(count == 1536);
+  puts("PASS all 1,536 designs rendered and survived a save round trip, with "
        "care and both spaces intact");
 }
 static void controls(void) {
@@ -88,7 +96,7 @@ static void controls(void) {
     renderPicker(&e);
   }
   for (int row = 0; row < DECOR_ROWS; row++)
-    for (int i = 0; i < STYLE_COUNT; i++)
+    for (int i = 0; i < styleCount(row); i++)
       for (int j = 0; j < i; j++)
         assert(
             memcmp(samples[row][i], samples[row][j], sizeof samples[row][i]));
@@ -114,7 +122,7 @@ static void controls(void) {
   renderPicker(&e);
   assert(furnishingAt(&e, -1, 100) == MOVE_NONE &&
          furnishingAt(&e, 350, ROOM_H) == MOVE_NONE);
-  puts("PASS 23 picker buttons, distinct thumbnails, undo cap, branching redo, "
+  puts("PASS 25 picker buttons, distinct thumbnails, undo cap, branching redo, "
        "reset and no free meals");
 }
 static void moves(void) {
@@ -233,6 +241,22 @@ static void migration(void) {
   v3[94] = 4;
   put32(v3 + 108, checksumBytes(v3, 108));
   assert(decodeSession(v3, sizeof v3, &h, &p) == RECORD_INVALID);
+  // 0.9 used the same record length, but only knew the first four IDs.
+  SessionRecord v4 = record;
+  uint8_t *oldBytes = v4.bytes;
+  oldBytes[7] = 4;
+  oldBytes[94] = 4;
+  for (int i = 0; i < 4; i++) {
+    oldBytes[100 + i] = i;
+    put32(oldBytes + 108 + 4 * i, 40 + i * 72);
+  }
+  put32(oldBytes + SESSION_CHECK, checksumBytes(oldBytes, SESSION_CHECK));
+  assert(decodeSession(oldBytes, SESSION_SIZE, &h, &p) == RECORD_OK);
+  assert(h.decor.count == 4 && h.decor.pieces[3].kind == CAT_TOWER &&
+         h.decor.pieces[3].x == 256);
+  oldBytes[103] = SOFA;
+  put32(oldBytes + SESSION_CHECK, checksumBytes(oldBytes, SESSION_CHECK));
+  assert(decodeSession(oldBytes, SESSION_SIZE, &h, &p) == RECORD_INVALID);
   Home unchanged = h;
   for (int i = 0; i < 17; i++) {
     SessionRecord bad = record;
@@ -242,7 +266,7 @@ static void migration(void) {
     else if (i < 8)
       d[92 + i] = 1;
     else if (i == 8)
-      put32(d + 100, 4);
+      put32(d + 100, FURNITURE_COUNT);
     else if (i == 9)
       put32(d + 100, UINT32_MAX);
     else if (i == 10)
@@ -268,9 +292,10 @@ static void migration(void) {
   assert(decodeSession(v2, sizeof v2, &h, &p) == RECORD_INVALID);
   h.decor.rug = 255;
   assert(!encodeSession(&record, &h, &p));
-  puts("PASS 0.7 and 0.8 upgrade and rejection of invalid choices, reserved "
-       "fields, "
-       "coordinates and corrupt records");
+  puts(
+      "PASS 0.7 through 0.9 upgrade and rejection of invalid choices, reserved "
+      "fields, "
+      "coordinates and corrupt records");
 }
 int main(void) {
   combinations();

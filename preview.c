@@ -10,17 +10,16 @@ enum {
   TOP = 60,
   PX = 788,
   PY = 84,
-  EDIT = 28,
-  GRAB_BED = 48,
-  PLACE_BED = 70,
-  ADD_FISH = 101,
-  ADD_TOWER = 126,
-  ADD_BOOKS = 151,
-  REMOVE_BOOKS = 184,
-  SAVE = 217,
-  CLIMB_NOW = 259,
-  WATCH_NOW = 483,
-  END_FRAME = 31 * FPS
+  EDIT = 23,
+  ADD_SOFA = 51,
+  ADD_TOWER = 74,
+  ADD_BOX = 96,
+  SAVE = 124,
+  DOZE = 160,
+  WAKE = 311,
+  HIDE = 405,
+  BAT = 631,
+  END_FRAME = 35 * FPS
 };
 typedef struct {
   int x, y;
@@ -37,28 +36,30 @@ static Point cursorPosition(int n) {
                       {6, 760, 590},
                       {EDIT - 4, 414, 92},
                       {EDIT + 4, 414, 92},
-                      {GRAB_BED - 3, 287, 447},
-                      {GRAB_BED, 287, 447},
-                      {PLACE_BED, 411, 447},
-                      {PLACE_BED + 4, 411, 447},
-                      {ADD_FISH - 5, 1006, 361},
-                      {ADD_FISH + 6, 1006, 361},
-                      {ADD_TOWER - 5, 1104, 361},
-                      {ADD_TOWER + 6, 1104, 361},
-                      {ADD_BOOKS - 5, 908, 361},
-                      {ADD_BOOKS + 9, 908, 361},
-                      {REMOVE_BOOKS - 5, 1080, 586},
-                      {REMOVE_BOOKS + 9, 1080, 586},
+                      {ADD_SOFA - 5, 1058, 362},
+                      {ADD_SOFA + 5, 1058, 362},
+                      {ADD_TOWER - 5, 992, 362},
+                      {ADD_TOWER + 5, 992, 362},
+                      {ADD_BOX - 5, 1124, 362},
+                      {ADD_BOX + 6, 1124, 362},
                       {SAVE - 6, 1033, 635},
                       {SAVE + 6, 1033, 635},
-                      {CLIMB_NOW - 12, 562, 429},
-                      {CLIMB_NOW + 5, 562, 429},
-                      {CLIMB_NOW + 24, 764, 561},
-                      {WATCH_NOW - 42, 764, 561},
-                      {WATCH_NOW - 11, 177, 409},
-                      {WATCH_NOW + 5, 177, 409},
-                      {WATCH_NOW + 21, 104, 640},
-                      {END_FRAME, 104, 640}};
+                      {DOZE - 8, 186, 533},
+                      {DOZE + 4, 186, 533},
+                      {DOZE + 24, 763, 610},
+                      {WAKE - 25, 763, 610},
+                      {WAKE - 6, 880, 543},
+                      {WAKE + 5, 880, 543},
+                      {WAKE + 18, 763, 610},
+                      {HIDE - 31, 763, 610},
+                      {HIDE - 9, 434, 554},
+                      {HIDE + 4, 434, 554},
+                      {HIDE + 21, 763, 610},
+                      {BAT - 33, 763, 610},
+                      {BAT - 10, 550, 382},
+                      {BAT + 3, 550, 382},
+                      {BAT + 20, 763, 610},
+                      {END_FRAME, 763, 610}};
   for (size_t i = 1; i < sizeof keys / sizeof keys[0]; i++) {
     Key a = keys[i - 1], b = keys[i];
     if (n <= b.frame) {
@@ -71,9 +72,8 @@ static Point cursorPosition(int n) {
 }
 static int pressing(int n, int action) { return n >= action - 4 && n < action; }
 static void pointerArt(Point q, int n) {
-  const int clicks[] = {EDIT,      PLACE_BED, ADD_FISH,
-                        ADD_TOWER, ADD_BOOKS, REMOVE_BOOKS,
-                        SAVE,      CLIMB_NOW, WATCH_NOW};
+  const int clicks[] = {EDIT, ADD_SOFA, ADD_TOWER, ADD_BOX, SAVE,
+                        DOZE, WAKE,     HIDE,      BAT};
   for (size_t i = 0; i < sizeof clicks / sizeof clicks[0]; i++) {
     int age = n - clicks[i];
     if (age < 0 || age > 8)
@@ -120,7 +120,7 @@ static void compose(int n, const Home *h, Pet *p, HomeUI ui,
                     const RoomEditor *e, PanelState *care, Point q) {
   desktopSky(n / (float)FPS);
   shadow(LEFT, TOP, e->active ? STUDIO_W : HOME_W, HOME_H);
-  renderHome(h, p, &ui, .05f);
+  renderHome(h, p, &ui, .19f);
   if (e->active)
     renderPicker(e);
   else {
@@ -149,12 +149,11 @@ static void fresh(Home *h, Pet *p) {
   *h = (Home){
       .indoors = 1,
       .desk = {.world = {.area = {0, 0, 2 * W, 2 * FLOOR, 0}, .scale = 3}}};
-  *p = (Pet){.dir = 1, .care = {34, 77, 64}};
+  *p = (Pet){.dir = 1, .care = {34, 72, 42}};
   furnishRoom(h);
-  h->decor.wall = 2;
+  h->decor.wall = 3;
   h->decor.flooring = 1;
-  h->decor.rug = 3;
-  h->decor.cushion = 3;
+  h->decor.rug = 1;
 }
 int main(int argc, char **argv) {
   int trace = argc > 1 && !strcmp(argv[1], "--trace");
@@ -167,7 +166,7 @@ int main(int argc, char **argv) {
   PanelState care = {.indoors = 1};
   SessionRecord record = {0};
   Activity last = ROAM;
-  int perch = 0, climb = 0, watch = 0, reached = 0;
+  int snooze = 0, hidden = 0, peeks = 0, taps = 0, batting = 0;
   if (!trace)
     paintMeadow();
   for (int n = 0; n < END_FRAME; n++) {
@@ -186,37 +185,17 @@ int main(int argc, char **argv) {
       e.hot = editAt(x, y);
       e.hover = furnishingAt(&e, u, v);
       e.down = EC_NONE;
-      const int actions[] = {ADD_FISH, ADD_TOWER, ADD_BOOKS};
+      const int actions[] = {ADD_SOFA, ADD_TOWER, ADD_BOX};
       for (int i = 0; i < 3; i++) {
         if (pressing(n, actions[i]))
           e.down = e.hot;
         if (n == actions[i]) {
-          assert(e.hot >= EC_FIRST && e.hot < EC_CANCEL);
-          int k = e.hot - EC_FIRST;
+          assert(swatchRow(e.hot) == FURNITURE);
           chooseFinish(&e, e.hot);
           if (trace)
-            fprintf(stderr, "PICK %5.2f %s %s\n", n / (float)FPS,
-                    groupName[k / 4], finishName[k / 4][k % 4]);
+            fprintf(stderr, "PICK %5.2f %s\n", n / (float)FPS,
+                    finishName[FURNITURE][swatchOption(e.hot)]);
         }
-      }
-      if (n == GRAB_BED)
-        if (!startArranging(&e, u, v))
-          return 1;
-      if (e.moving)
-        arrangeAt(&e, u, v);
-      if (n == PLACE_BED) {
-        if (trace)
-          fprintf(stderr, "DRAG %5.2f item %d\n", n / (float)FPS, e.moving);
-        endArranging(&e, 0);
-      }
-      if (pressing(n, REMOVE_BOOKS))
-        e.down = EC_REMOVE;
-      if (n == REMOVE_BOOKS) {
-        assert(e.hot == EC_REMOVE && e.draft.decor.count == 4 &&
-               e.selected == 3);
-        removeSelected(&e);
-        if (trace)
-          fprintf(stderr, "REMOVE %5.2f Bookshelf\n", n / (float)FPS);
       }
       if (pressing(n, SAVE))
         e.down = EC_SAVE;
@@ -239,22 +218,31 @@ int main(int argc, char **argv) {
       if (decodeSession(record.bytes, sizeof record, &restored, &pet) !=
           RECORD_OK)
         return 1;
-      assert(h.decor.count == 3 && h.room.toys.items[BED].x == 309 &&
-             sameDecor(&h.decor, &restored.decor));
-      assert(h.decor.pieces[1].kind == AQUARIUM &&
-             h.decor.pieces[2].kind == CAT_TOWER);
+      assert(h.decor.count == 4 && sameDecor(&h.decor, &restored.decor));
+      assert(h.decor.pieces[1].kind == SOFA &&
+             h.decor.pieces[2].kind == CAT_TOWER &&
+             h.decor.pieces[3].kind == CARDBOARD);
     }
     if (!e.active) {
       care.hot = controlAt((q.x - PX) / 2, (q.y - PY) / 2);
       int target =
           roomHit(&h, &p, u, v) == LAYER_COUNT ? invitingAt(&h, u, v) : -1;
+      int dangle = target >= 0 && atHangingBall(&h, &p, target, u, v);
       if (target >= 0)
-        ui.hint = h.decor.pieces[target].kind;
-      if (n == CLIMB_NOW || n == WATCH_NOW) {
-        if (target != (n == CLIMB_NOW ? 2 : 1) ||
-            !inviteToPiece(&h, &p, target, 0))
+        ui.hint = dangle ? HANGING_BALL : h.decor.pieces[target].kind;
+      if (n == DOZE || n == HIDE || n == BAT) {
+        if (target != (n == DOZE   ? 1
+                       : n == HIDE ? 3
+                                   : 2) ||
+            dangle != (n == BAT) || !beginVisit(&h, &p, target, 0, dangle))
           return 1;
         care.notice = NULL;
+      }
+      care.pressed = pressing(n, WAKE) ? UI_BED : UI_NONE;
+      if (n == WAKE) {
+        assert(care.hot == UI_BED && p.activity == SOFA_NAP &&
+               p.care.energy > 52);
+        playCommand(&h.room.world, &h.room.toys, &p, care.hot);
       }
       pointAt(&h.room.world, &h.room.toys, &p, 1, u, v);
       for (int i = 0; i < 5; i++)
@@ -264,25 +252,27 @@ int main(int argc, char **argv) {
         fprintf(stderr, "PLAY %5.2f %s at %.0f,%.0f\n", n / (float)FPS,
                 activityText(&p, &h.room.toys), p.x, p.y);
       last = p.activity;
-      if (p.activity == TOWER_SCRAMBLE)
-        climb++;
-      if (p.activity == TOWER_PERCH)
-        perch++;
-      if (p.activity == WATCH_FISH) {
-        watch++;
-        if (p.visit.paw > .86f)
-          reached++;
+      snooze += p.activity == SOFA_NAP;
+      hidden += p.activity == BOX_HIDE && p.visit.depth > .98f;
+      peeks += p.activity == BOX_HIDE && p.visit.depth < .38f;
+      if (p.activity == BAT_DANGLE) {
+        batting++;
+        if (p.visit.taps > taps) {
+          taps = p.visit.taps;
+          if (trace)
+            fprintf(stderr, "TAP  %5.2f %d\n", n / (float)FPS, taps);
+        }
       }
     }
     if (!trace)
       compose(n, &h, &p, ui, &e, &care, q);
   }
-  assert(climb > 32 && perch > 70 && watch > 150 && reached > 6 &&
-         p.support == FLOOR_ID && !visiting(&p));
+  assert(snooze > 80 && hidden > 20 && peeks > 40 && taps == 3 &&
+         batting > 130 && p.support == FLOOR_ID && !visiting(&p));
   if (trace)
     fprintf(stderr,
-            "PASS %d frames, three pieces saved, %d climbing, %d perched, %d "
-            "watching fish, %d paw at glass, safe return\n",
-            END_FRAME, climb, perch, watch, reached);
+            "PASS %d frames, four pieces saved, %d asleep, %d hidden, %d "
+            "peeking, %d swipes, safe landing\n",
+            END_FRAME, snooze, hidden, peeks, taps);
   return 0;
 }

@@ -151,18 +151,19 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
   uiStar(163, 47, 1, 0xffffcf);
   uiStar(164, 32, 1, 0xffdaab);
   // The portrait responds to the same activity as the cat on the desktop.
-  int asleep = p->activity == NAP;
+  int asleep = sleeping(p);
   int play = t->focus == BALL || t->focus == LASER;
   int pressed = ui->pressed == UI_PET;
   int bob = (sinf(p->time * (play ? 7 : 3.8)) > 0) + pressed;
   int chewing = p->activity == EAT && fmodf(p->elapsed, .61f) < .31f;
-  Face mood = asleep || chewing || fmod(p->time, 3.8) < .11 ? DREAM
-              : pressed || p->love > 0                      ? SMILE
-              : p->activity == STRETCH                      ? YAWN
-              : p->activity == TOWER_PERCH                  ? SMILE
-              : p->activity == TOWER_SCRAMBLE               ? LOOK_UP
-              : (play || p->activity == WATCH_FISH)         ? HUNT
-                                                            : BRIGHT;
+  Face mood = asleep || chewing || fmod(p->time, 3.8) < .11          ? DREAM
+              : pressed || p->love > 0                               ? SMILE
+              : (p->activity == STRETCH || p->activity == SOFA_WAKE) ? YAWN
+              : p->activity == TOWER_PERCH                           ? SMILE
+              : p->activity == TOWER_SCRAMBLE                        ? LOOK_UP
+              : (play || p->activity == WATCH_FISH || p->activity == BAT_DANGLE)
+                  ? HUNT
+                  : BRIGHT;
   memset(pixels, 0, sizeof pixels);
   body(24, 35, 12, 9);
   scarf(24, 26 + bob);
@@ -227,7 +228,7 @@ static void toyButton(Control k, const Pet *p, const Toys *t,
   const int *c = colors[k - UI_FEED];
   const char *text = k == UI_FEED   ? "Feed"
                      : k == UI_BALL ? "Toss ball"
-                     : k == UI_BED  ? (p->activity == NAP ? "Wake up" : "Bed")
+                     : k == UI_BED  ? (sleeping(p) ? "Wake up" : "Bed")
                                     : (t->focus == LASER ? "Stop" : "Laser");
   ButtonRect r = buttons[k];
   int active = selected(k, t, p), hot = ui->hot == k;

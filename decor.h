@@ -6,7 +6,15 @@
 // Horizontal centres use the 320-pixel artwork grid. Each piece has a
 // permanent 60-pixel footprint at the back of the room.
 typedef enum { WALL, FLOORING, FURNITURE, CUSHION, RUG, DECOR_ROWS } Finish;
-typedef enum { NIGHTSTAND, BOOKSHELF, AQUARIUM, CAT_TOWER } Furniture;
+typedef enum {
+  NIGHTSTAND,
+  BOOKSHELF,
+  AQUARIUM,
+  CAT_TOWER,
+  SOFA,
+  CARDBOARD,
+  FURNITURE_COUNT
+} Furniture;
 enum {
   STYLE_COUNT = 4,
   MAX_PIECES = 4,
@@ -34,7 +42,7 @@ static inline int validDecor(const Decor *d) {
     return 0;
   for (int i = 0; i < d->count; i++) {
     Piece a = d->pieces[i];
-    if ((unsigned)a.kind >= STYLE_COUNT || a.x < FURN_MIN || a.x > FURN_MAX)
+    if ((unsigned)a.kind >= FURNITURE_COUNT || a.x < FURN_MIN || a.x > FURN_MAX)
       return 0;
     for (int j = 0; j < i; j++)
       if (abs(d->pieces[j].x - a.x) < PIECE_GAP)
@@ -57,7 +65,7 @@ static inline int sameDecor(const Decor *a, const Decor *b) {
          samePieces(a, b);
 }
 static inline int pieceTop(int kind) {
-  return ((int[]){107, 91, 116, 92})[kind];
+  return ((int[]){107, 91, 116, 92, 177, 181})[kind];
 }
 static inline int pieceAt(const Decor *d, int x, int y) {
   for (int i = 0; i < d->count; i++) {

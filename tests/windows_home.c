@@ -16,7 +16,9 @@ enum {
   CHOICE = 401,
   CANCEL_LAYOUT = 421,
   SAVE_LAYOUT = 422,
-  REMOVE_PIECE = 423
+  REMOVE_PIECE = 423,
+  ADD_SOFA = 424,
+  ADD_BOX = 425
 };
 static TestHome files;
 static PROCESS_INFORMATION child;
@@ -166,7 +168,13 @@ static int checkDecor(int changed) {
   if (!ok || decodeSession(record.bytes, n, &h, &p) != RECORD_OK)
     return 0;
   Decor expected = originalDecor();
-  if (changed)
+  if (changed == 2)
+    expected = (Decor){
+        .rugX = 160,
+        .count = 4,
+        .pieces = {
+            {NIGHTSTAND, 290}, {SOFA, 44}, {CAT_TOWER, 228}, {CARDBOARD, 166}}};
+  else if (changed)
     expected = (Decor){
         .wall = 2,
         .flooring = 1,
@@ -205,6 +213,8 @@ static int studio(void) {
         !IsWindowEnabled(GetDlgItem(room, DOOR)));
   for (int i = 0; i < 20; i++)
     CHECK(IsWindowVisible(GetDlgItem(room, CHOICE + i)));
+  CHECK(label(room, ADD_SOFA, L"Add furniture - Sofa") &&
+        label(room, ADD_BOX, L"Add furniture - Cardboard box"));
   click(room, CHOICE + 2);
   CHECK(IsWindowEnabled(GetDlgItem(room, DECORATE)) &&
         label(room, DECORATE, L"Undo"));
@@ -266,6 +276,35 @@ static int studio(void) {
   CHECK(quit() && checkDecor(1));
   puts("PASS failed write kept draft and previous save, retry, restart, reset "
        "and undo, discard on close");
+  CHECK(launch(1));
+  click(room, DECORATE);
+  click(room, PANEL);
+  click(room, ADD_SOFA);
+  click(room, CHOICE + 8 + CAT_TOWER);
+  click(room, ADD_BOX);
+  click(room, SAVE_LAYOUT);
+  CHECK(quit() && checkDecor(2) && launch(1));
+  CHECK(PostMessage(room, WM_KEYDOWN, 'S', 1));
+  CHECK(awaitActivity(L"Deskies Home - Sofa snooze"));
+  Sleep(600);
+  CHECK(label(panel, 203, L"Wake up"));
+  click(panel, 203);
+  CHECK(awaitActivity(L"Deskies Home - Waking up"));
+  CHECK(awaitActivity(L"Deskies Home - Jumping down") &&
+        awaitActivity(L"Deskies Home"));
+  CHECK(PostMessage(room, WM_KEYDOWN, 'H', 1));
+  CHECK(awaitActivity(L"Deskies Home - Hiding!") &&
+        awaitActivity(L"Deskies Home - Peekaboo!"));
+  CHECK(PostMessage(room, WM_KEYDOWN, 'H', 1) &&
+        awaitActivity(L"Deskies Home - Popping out"));
+  CHECK(awaitActivity(L"Deskies Home"));
+  CHECK(PostMessage(room, WM_KEYDOWN, 'B', 1));
+  CHECK(awaitActivity(L"Deskies Home - Batting the ball"));
+  CHECK(awaitActivity(L"Deskies Home - Jumping down") &&
+        awaitActivity(L"Deskies Home"));
+  CHECK(quit() && checkDecor(2));
+  puts("PASS sofa and box restored, nap and wake button, hide and peek, "
+       "hanging-ball play and landing");
   return 1;
 cleanup:
   if (lock != INVALID_HANDLE_VALUE)

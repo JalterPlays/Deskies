@@ -38,6 +38,17 @@ static int level(HWND window, const WCHAR *name) {
   const WCHAR *pos = wcsstr(title, name);
   return pos ? _wtoi(pos + wcslen(name)) : -1;
 }
+static int activityShown(HWND panel, const WCHAR *activity) {
+  ULONGLONG start = GetTickCount64();
+  WCHAR title[160] = {0};
+  do {
+    pump();
+    if (GetWindowText(panel, title, 160) && wcsstr(title, activity))
+      return 1;
+  } while (GetTickCount64() - start < 3000);
+  fprintf(stderr, "Expected %ls in %ls\n", activity, title);
+  return 0;
+}
 static int hasFocus(HWND h) {
   GUITHREADINFO info = {.cbSize = sizeof info};
   for (int i = 0; i < 80; i++) {
@@ -48,7 +59,7 @@ static int hasFocus(HWND h) {
   }
   return 0;
 }
-static int choose(HWND cat, int row, HWND item, BOOL expected) {
+static int popup(HWND cat, int row) {
   if (!PostMessage(cat, WM_RBUTTONUP, 0, 0))
     return 0;
   // The popup consumes the following messages on the same thread.
@@ -56,6 +67,11 @@ static int choose(HWND cat, int row, HWND item, BOOL expected) {
   for (int i = 1; i < row; i++)
     sendKey(cat, VK_DOWN);
   sendKey(cat, VK_RETURN);
+  return 1;
+}
+static int choose(HWND cat, int row, HWND item, BOOL expected) {
+  if (!popup(cat, row))
+    return 0;
   ULONGLONG start = GetTickCount64();
   do {
     pump();
@@ -158,6 +174,31 @@ int main(void) {
   }
   CHECK(landed && rode && fell && climbed);
   puts("PASS approached, climbed and perched on a Win32 window");
+  // With no bed out, Take a nap uses the current ledge. Jump from the
+  // same ledge, checking actual motion independently of the status label.
+  CHECK(popup(cat, 1) && activityShown(panel, L"Staying put"));
+  CHECK(popup(cat, 3) && activityShown(panel, L"Sweet dreams"));
+  CHECK(popup(cat, 3) && activityShown(panel, L"Big stretch"));
+  CHECK(activityShown(panel, L"Staying put"));
+  CHECK(popup(cat, 2));
+  int rose = 0, landedAgain = 0;
+  start = GetTickCount64();
+  while (GetTickCount64() - start < 3000) {
+    pump();
+    CHECK(GetWindowRect(cat, &r));
+    if (r.bottom - 3 < 200)
+      rose = 1;
+    if (rose && (r.bottom - 3 == 800 || r.bottom - 3 == 210)) {
+      landedAgain = 1;
+      break;
+    }
+  }
+  CHECK(rose && landedAgain);
+  CHECK(popup(cat, 4) && activityShown(panel, L"Big stretch"));
+  CHECK(activityShown(panel, L"Staying put"));
+  CHECK(popup(cat, 1));
+  puts("PASS Stay here, nap on the window, wake, jump, land, stretch and "
+       "resume");
   const WCHAR *names[] = {L"Deskies - Ball", L"Deskies - Bowl",
                           L"Deskies - Bed", L"Deskies - Laser"};
   HWND items[4];
