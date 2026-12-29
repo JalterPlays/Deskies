@@ -15,7 +15,11 @@ enum {
   CLEAR = 205,
   PORTRAIT = 206,
   QUIT = 209,
-  SET_OUT = 210
+  SET_OUT = 210,
+  OPEN_HOME = 212,
+  DECORATE = 304,
+  CANCEL_LAYOUT = 421,
+  SAVE_LAYOUT = 422
 };
 static TestHome home;
 static PROCESS_INFORMATION child;
@@ -304,6 +308,16 @@ int main(void) {
   BOOL ok = WriteFile(future, saved, sizeof saved, &n, NULL);
   CloseHandle(future);
   CHECK(ok && n == sizeof saved && launch());
+  click(OPEN_HOME);
+  HWND room = FindWindowW(L"DeskiesHome", NULL);
+  CHECK(room && IsWindowVisible(room));
+  SendMessageW(GetDlgItem(room, DECORATE), BM_CLICK, 0, 0);
+  CHECK(IsWindowVisible(GetDlgItem(room, SAVE_LAYOUT)) &&
+        !IsWindowEnabled(GetDlgItem(room, SAVE_LAYOUT)));
+  SendMessageW(GetDlgItem(room, CANCEL_LAYOUT), BM_CLICK, 0, 0);
+  CHECK(IsWindowVisible(panel));
+  puts("PASS read-only profiles can preview decorations without overwriting "
+       "their save");
   click(PORTRAIT);
   SendMessageW(panel, WM_CLOSE, 0, 0);
   CHECK(PostMessageW(cat, WM_CLOSE, 0, 0) && answerWarning(IDYES) &&

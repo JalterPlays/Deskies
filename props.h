@@ -5,7 +5,38 @@ static const Layer order[] = {BED, CAT, BOWL, BALL, LASER};
 
 // Like the pet, each object is a small 48x48 transparent layer. Draw the
 // front bolster over sleeping paws so the cat sits inside the cushion.
-static void bolster(void) {
+static void bolster(int style) {
+  if (style) {
+    char outer = style == 1 ? 'j' : style == 2 ? 'g' : 'e';
+    char fill = style == 1 ? 'h' : style == 2 ? 'm' : 't';
+    char tip = style == 1 ? 'b' : style == 2 ? 'r' : 'i';
+    for (int i = -22; i <= 22; i++) {
+      int edge = abs(i) > 17 ? (abs(i) - 17) / 2 : 0;
+      int top = 39 - edge;
+      for (int j = top; j <= 46 - edge; j++)
+        ink(23 + i, j,
+            j == top || j == 46 - edge || abs(i) == 22 ? '#'
+            : j == top + 1                             ? tip
+            : j >= 44 - edge                           ? outer
+                                                       : fill);
+    }
+    if (style == 1) {
+      for (int i = -15; i <= 15; i += 6)
+        ink(23 + i, 42, 'w');
+      draw(20, 39, ".gg.g.", "..gmg.", "#hhhhh#", "#hwhhh#", ".#hhh#.",
+           "..###..");
+    } else if (style == 2) {
+      for (int i = -14; i <= 14; i += 7)
+        draw(22 + i, 40, "rr.", "..r");
+      draw(20, 37, "...p...", "bp.p.pb", "bpphppb", ".ppcpp.", "..byb..");
+    } else {
+      draw(19, 38, "...yyy..", "..yy....", ".yy.....", ".yy...y.", "..yyyy..",
+           "...yy...");
+      draw(11, 41, ".w.", "wyw", ".w.");
+      draw(34, 40, ".w.", "wyw", ".w.");
+    }
+    return;
+  }
   draw(1, 37, ".###......................................###.",
        "#iui###................................###iui#",
        "#uiiiiu####........................####uiiiiu#",
@@ -21,7 +52,39 @@ static void bolster(void) {
   for (int i = 0; i < 4; i++)
     draw(10 + 8 * i + (i >= 2 ? 2 : 0), 42, "ii");
 }
-static void bedArt(void) {
+static void bedArt(int style) {
+  if (style) {
+    if (style == 1) {
+      oval(23, 32, 19, 11, '#');
+      oval(23, 32, 18, 10, 'j');
+      oval(23, 32, 17, 9, 'h');
+      draw(17, 18, ".##...##...##.", "#rr###rr###rr#", ".#rmmmmmmmmr#.",
+           "..##ggmmgg##..", "...##gmmg##...");
+      for (int x = 10; x <= 36; x += 5)
+        ink(x, x % 2 ? 28 : 30, 'w');
+    } else if (style == 2) {
+      for (int i = 0; i < 5; i++) {
+        int x = 7 + 8 * i, y = 28 + (int)abs(i - 2) * 3;
+        oval(x, y, 6, 10, '#');
+        oval(x, y, 5, 9, 'g');
+        oval(x, y - 1, 4, 7, 'm');
+        oval(x - 1, y - 2, 1, 4, 'r');
+      }
+    } else {
+      for (int i = 0; i < 5; i++) {
+        int y = 32 - 2 * (i % 2) - (i == 2 ? 4 : 0), x = 7 + 8 * i;
+        oval(x, y, 7, 8, '#');
+        oval(x, y, 6, 7, 'i');
+        oval(x, y + 2, 5, 5, 'w');
+      }
+    }
+    oval(23, 37, 22, 8, '#');
+    oval(23, 37, 21, 7, style == 1 ? 'j' : style == 2 ? 'g' : 't');
+    oval(23, 38, 18, 5, 'c');
+    oval(23, 37, 15, 3, 'w');
+    bolster(style);
+    return;
+  }
   draw(4, 23, ".###..............................###.",
        "#iii##..........................##iii#",
        "#iuiii##......................##iiiui#",
@@ -36,7 +99,7 @@ static void bedArt(void) {
   oval(23, 38, 18, 4, 'c');
   oval(23, 37, 15, 3, 'w');
   draw(12, 36, ".c.........c........c", "cc.........c.......cc");
-  bolster();
+  bolster(style);
 }
 static void bowlArt(int food) {
   draw(10, 35, "..########################..", ".#rrrrrrrrrrrrrrrrrrrrrrrr#.",
@@ -139,7 +202,7 @@ static void thoughtCloud(const Toys *t, const Pet *p) {
          ".#nnknnknn#.", "#rrrrrrrrrr#", "#gmmmwwmmmg#", "#ggmmmmmmgg#",
          ".##########.");
 }
-static void drawLayer(const Toys *t, Pet p, Layer k) {
+static void drawStyledLayer(const Toys *t, Pet p, Layer k, int style) {
   if (k == CAT) {
     render(p);
     if (thinking(t) && !p.held && p.support)
@@ -147,14 +210,14 @@ static void drawLayer(const Toys *t, Pet p, Layer k) {
     if (t->inBed && p.activity == NAP && !p.held) {
       memmove(pixels, pixels[5], 43 * sizeof pixels[0]);
       memset(pixels[43], 0, 5 * sizeof pixels[0]);
-      bolster();
+      bolster(style);
     }
     return;
   }
   memset(pixels, 0, sizeof pixels);
   switch (k) {
   case BED:
-    bedArt();
+    bedArt(style);
     break;
   case BOWL:
     bowlArt(t->food);
@@ -174,6 +237,9 @@ static void drawLayer(const Toys *t, Pet p, Layer k) {
   default:
     break;
   }
+}
+static inline void drawLayer(const Toys *t, Pet p, Layer k) {
+  drawStyledLayer(t, p, k, 0);
 }
 static void layerOrigin(const Toys *t, const Pet *p, Layer k, int s, int *x,
                         int *y) {

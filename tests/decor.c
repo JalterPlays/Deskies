@@ -1,0 +1,254 @@
+#include "../home_save.h"
+#include "../picker.h"
+#include <assert.h>
+
+static Home h;
+static Pet p;
+static RoomEditor e;
+static void init(void) {
+  h = (Home){.indoors = 1,
+             .desk = {.world = {.scale = 3, .area = {0, 0, 1280, 800, 0}}}};
+  p = (Pet){.dir = 1, .care = {34.25, 59.125, 72.5}};
+  furnishRoom(&h);
+  enterSpace(&h, &p);
+  setOutAll(&h.desk.world, &h.desk.toys, &p);
+  h.desk.toys.food = 2;
+  h.room.toys.food = 1;
+  e = (RoomEditor){0};
+}
+static void selectStyle(int row, int choice) {
+  chooseFinish(&e, (EditControl)(EC_FIRST + STYLE_COUNT * row + choice));
+}
+static void drag(int x, int y, int targetX, int targetY, Movable item) {
+  assert(startArranging(&e, x, y) && e.moving == item);
+  int before = e.index;
+  for (int n = 1; n <= 12; n++)
+    arrangeAt(&e, x + (targetX - x) * n / 12, y + (targetY - y) * n / 12);
+  assert(e.index == before);
+  endArranging(&e, 0);
+}
+static void combinations(void) {
+  init();
+  int count = 0;
+  for (int code = 0; code < 1024; code++) {
+    int n = code;
+    e.active = 0;
+    assert(beginDecorating(&e, &h));
+    for (int i = DECOR_ROWS - 1; i >= 0; i--) {
+      selectStyle(i, n % STYLE_COUNT);
+      n /= STYLE_COUNT;
+    }
+    Home chosen = h;
+    Pet pet = p;
+    assert(applyDecor(&e, &chosen, &pet));
+    assert(sameDecor(&e.draft.decor, &chosen.decor) &&
+           !memcmp(&pet.care, &p.care, sizeof p.care));
+    assert(!memcmp(&chosen.desk, &h.desk, sizeof h.desk));
+    SessionRecord saved;
+    assert(encodeSession(&saved, &chosen, &pet));
+    Home restored = h;
+    Pet back = {0};
+    assert(decodeSession(saved.bytes, SESSION_SIZE, &restored, &back) ==
+           RECORD_OK);
+    assert(sameDecor(&chosen.decor, &restored.decor) &&
+           restored.room.toys.food == 1 && restored.desk.toys.food == 2 &&
+           restored.indoors);
+    assert(!memcmp(&back.care, &p.care, sizeof p.care));
+    renderHome(&restored, &back, &(HomeUI){0}, 0);
+    for (int y = 0; y < HOME_H * 2; y += 21)
+      for (int x = 0; x < HOME_W * 2; x += 19)
+        assert(homeImage[y][x] >> 24 == 255);
+    count++;
+  }
+  assert(count == 1024);
+  puts("PASS all 1,024 designs rendered and survived a save round trip, with "
+       "care and both spaces intact");
+}
+static void controls(void) {
+  init();
+  assert(beginDecorating(&e, &h));
+  assert(!beginDecorating(&e, &h));
+  selectStyle(WALL, 0);
+  resetDecor(&e);
+  assert(e.index == 0);
+  e.readOnly = 1;
+  renderPicker(&e);
+  assert(!applyDecor(&e, &h, &p));
+  e.readOnly = 0;
+  int measured[EC_COUNT] = {0};
+  for (int y = 0; y < HOME_H; y++)
+    for (int x = 0; x < STUDIO_W; x++)
+      measured[editAt(x, y)]++;
+  for (int i = EC_FIRST; i < EC_COUNT; i++) {
+    ButtonRect b = editButton((EditControl)i);
+    assert(b.x >= HOME_W && b.x + b.w <= STUDIO_W && b.y >= 0 &&
+           b.y + b.h <= HOME_H);
+    assert(measured[i] == b.w * b.h);
+    e.hot = e.focus = e.down = (EditControl)i;
+    renderPicker(&e);
+  }
+  for (int row = 0; row < DECOR_ROWS; row++)
+    for (int i = 0; i < STYLE_COUNT; i++)
+      for (int j = 0; j < i; j++)
+        assert(
+            memcmp(samples[row][i], samples[row][j], sizeof samples[row][i]));
+  for (int n = 0; n < 60; n++)
+    selectStyle(WALL, (n + 1) % 4);
+  assert(e.index == HISTORY_SIZE - 1 && e.last == e.index);
+  for (int n = 0; n < 60; n++)
+    undoDecor(&e, -1);
+  assert(!e.index);
+  undoDecor(&e, 1);
+  assert(e.index == 1);
+  selectStyle(RUG, 3);
+  assert(e.last == 2 && e.index == 2);
+  undoDecor(&e, 1);
+  assert(e.last == e.index);
+  resetDecor(&e);
+  assert(sameDecor(&e.draft.decor, &h.decor) && e.draft.room.toys.food == 1);
+  undoDecor(&e, -1);
+  assert(e.draft.decor.choice[RUG] == 3);
+  undoDecor(&e, 1);
+  assert(e.draft.decor.choice[RUG] == 0);
+  e.error = 1;
+  renderPicker(&e);
+  assert(furnishingAt(&e, -1, 100) == MOVE_NONE &&
+         furnishingAt(&e, 350, ROOM_H) == MOVE_NONE);
+  puts("PASS 22 picker buttons, distinct thumbnails, undo cap, branching redo, "
+       "reset and no free meals");
+}
+static void moves(void) {
+  init();
+  Home before = h;
+  assert(beginDecorating(&e, &h));
+  selectStyle(FURNITURE, 2);
+  selectStyle(RUG, 1);
+  drag(580, 320, 90, 320, MOVE_UNIT);
+  assert(e.draft.decor.furnitureX == 45);
+  drag(320, 520, 384, 520, MOVE_RUG);
+  assert(e.draft.decor.rugX == 192);
+  drag(185, 340, 352, 340, MOVE_BED);
+  assert(e.draft.room.toys.items[BED].x == 352 &&
+         e.draft.room.toys.items[BED].support == SILL_ID);
+  drag(541, 534, 161, 314, MOVE_BOWL);
+  assert(e.draft.room.toys.items[BOWL].support == SILL_ID);
+  drag(110, 540, 352, 343, MOVE_BALL);
+  Item *ball = &e.draft.room.toys.items[BALL];
+  assert(ball->support &&
+         (ball->support == FLOOR_ID || fabsf(ball->x - 352) > 92));
+  assert(!memcmp(&before, &h, sizeof h));
+  int index = e.index;
+  assert(startArranging(&e, 90, 300));
+  arrangeAt(&e, 1308, 0);
+  assert(e.draft.decor.furnitureX == FURN_MAX && !applyDecor(&e, &h, &p));
+  endArranging(&e, 1);
+  assert(e.index == index && e.draft.decor.furnitureX == 45);
+  assert(applyDecor(&e, &h, &p));
+  assert(h.room.toys.food == 1 && h.desk.toys.food == 2 && h.decor.rugX == 192);
+  for (int i = 0; i < 4000; i++) {
+    Layer k = (Layer)(1 + i % 3);
+    int x = rand() % 2400 - 950, y = rand() % 1400 - 440;
+    placeInRoom(&h.room, k, x, y);
+    Item a = h.room.toys.items[k];
+    assert(a.support == SILL_ID || a.support == FLOOR_ID);
+    assert(!a.vx && !a.vy);
+    assert(a.x >= halfWidth(k) * 3 && a.x <= ROOM_W - halfWidth(k) * 3);
+    if (a.support == SILL_ID)
+      assert(fitsLedge(&h.room.world, 0, k, a.x) && a.y == SILL_Y);
+    for (Layer other = BED; other <= BALL; other++) {
+      Item b = h.room.toys.items[other];
+      if (k != other && a.support == b.support)
+        assert(fabsf(b.x - a.x) >= (halfWidth(other) + halfWidth(k)) * 3 + 7);
+    }
+  }
+  puts("PASS furniture, rug, bed, bowl, ball, cancelled capture and 4,000 "
+       "bounded non-overlapping placements");
+}
+static void petSafety(void) {
+  init();
+  h.trip.active = 1;
+  assert(!beginDecorating(&e, &h));
+  h.trip.active = 0;
+  h.room.toys.dragging = BED;
+  assert(!beginDecorating(&e, &h));
+  h.room.toys.dragging = CAT;
+  playCommand(&h.room.world, &h.room.toys, &p, UI_BED);
+  for (int i = 0; i < 700; i++)
+    advanceSpace(&h, &p, .005f);
+  assert(p.activity == NAP && h.room.toys.inBed);
+  assert(beginDecorating(&e, &h));
+  drag(185, 340, 280, 533, MOVE_BED);
+  for (int i = 0; i < 4; i++) {
+    selectStyle(CUSHION, i);
+    assert(applyDecor(&e, &h, &p));
+    assert(p.activity == NAP && p.x == 280 && p.y == ROOM_H &&
+           p.support == FLOOR_ID);
+    advanceSpace(&h, &p, .005f);
+    assert(h.room.toys.inBed && p.activity == NAP);
+    renderHome(&h, &p, &(HomeUI){0}, .75f);
+  }
+  init();
+  h.indoors = 0;
+  enterSpace(&h, &p);
+  Pet before = p;
+  Space desk = h.desk;
+  putAway(&h.room.toys, &p, BED);
+  assert(beginDecorating(&e, &h));
+  selectStyle(CUSHION, 3);
+  assert(applyDecor(&e, &h, &p));
+  assert(h.room.toys.items[BED].visible && h.decor.choice[CUSHION] == 3);
+  assert(!memcmp(&h.desk, &desk, sizeof desk) &&
+         !memcmp(&p, &before, sizeof p) && !h.indoors);
+  puts("PASS moving a sleeping pet with its bed, bed recovery, travel lock and "
+       "edits while outside");
+}
+static void migration(void) {
+  init();
+  SessionRecord record;
+  assert(encodeSession(&record, &h, &p));
+  uint8_t v2[HOME_V2_SIZE];
+  memcpy(v2, record.bytes, 92);
+  v2[7] = 2;
+  put32(v2 + 92, checksumBytes(v2, 92));
+  Home old = h;
+  Pet pet = p;
+  h.decor.choice[WALL] = 3;
+  assert(decodeSession(v2, sizeof v2, &h, &p) == RECORD_OK);
+  assert(sameDecor(&old.decor, &h.decor) && h.indoors &&
+         h.room.toys.food == 1 && h.desk.toys.food == 2);
+  assert(!memcmp(&p.care, &pet.care, sizeof p.care));
+  Home unchanged = h;
+  for (int i = 0; i < 12; i++) {
+    SessionRecord bad = record;
+    uint8_t *d = bad.bytes;
+    if (i < 5)
+      d[92 + i] = 4;
+    else if (i < 8)
+      d[92 + i] = 1;
+    else if (i == 8)
+      put32(d + 100, 0);
+    else if (i == 9)
+      put32(d + 100, UINT32_MAX);
+    else if (i == 10)
+      put32(d + 104, RUG_MIN - 1);
+    else
+      put32(d + 104, RUG_MAX + 1);
+    put32(d + SESSION_CHECK, checksumBytes(d, SESSION_CHECK));
+    assert(decodeSession(d, SESSION_SIZE, &h, &p) == RECORD_INVALID);
+    assert(!memcmp(&h, &unchanged, sizeof h));
+  }
+  v2[84] ^= 2;
+  assert(decodeSession(v2, sizeof v2, &h, &p) == RECORD_INVALID);
+  h.decor.choice[RUG] = 255;
+  assert(!encodeSession(&record, &h, &p));
+  puts("PASS 0.7 upgrade and rejection of invalid choices, reserved fields, "
+       "coordinates and corrupt records");
+}
+int main(void) {
+  combinations();
+  controls();
+  moves();
+  petSafety();
+  migration();
+  return 0;
+}

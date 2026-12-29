@@ -1,10 +1,10 @@
 #pragma once
-#include "home.h"
 #include "panel.h"
 #include "props.h"
+#include "room_editor.h"
 
 // The little room in Deskies Home and the preview share this pixel canvas.
-// Only the lights and sky change between frames. Cache the scenery underneath.
+// Cache the static wall, floor and window. Redraw lights, furniture and pets.
 enum { ROOM_X = -90, ROOM_Y = 30 };
 static int offsetX, offsetY;
 static uint32_t scene[HOME_H][HOME_W], wallpaper[HOME_H][HOME_W];
@@ -69,6 +69,8 @@ static void glint(int x, int y, int r) {
   rect(x, y - r, 1, 2 * r + 1, 0xfff2b5);
 }
 static void lampGlow(int x, int y, int r, float amount) {
+  if (amount <= 0)
+    return;
   for (int v = y - r; v <= y + r; v++)
     for (int u = x - r; u <= x + r; u++) {
       if ((unsigned)(v + offsetY) >= HOME_H ||
@@ -118,33 +120,14 @@ static void book(int x, int y, int width, int c) {
   rect(x + 4, y + 2, width - 5, 3, 0xffcd9b);
   rect(x + 7, y + 3, width - 9, 1, 0xd79989);
 }
-static void background(float day) {
-  noise = 101;
+#include "finishes.h"
+#include "furnishings.h"
+
+static void background(float day, const Decor *d) {
   memset(scene, 0, sizeof scene);
-  // A moonlit lake outside a bedroom window. The room floor and sill are also
-  // solid surfaces.
-  for (int x = 0; x < HOME_W; x++) {
-    int c = (x % 17 < 3) ? 0x784963 : 0x834e6f;
-    c = blend(c, x % 17 < 3 ? 0xe59c85 : 0xf2b690, day);
-    for (int y = 0; y < 240; y++)
-      dot(x, y, blend(c, blend(0x493159, 0xc47d78, day), y / 273.f));
-  }
-  for (int y = 240; y < (ROOM_H / 2); y++) {
-    int k = (y - 240) % 10;
-    rect(0, y, HOME_W, 1,
-         k == 0   ? 0x613450
-         : k == 1 ? 0xfcb67e
-         : k == 9 ? 0xa7585a
-                  : 0xc97765);
-    if (k == 5)
-      for (int j = 0; j < 44; j++)
-        rect(dice(HOME_W), y + dice(3), 3 + dice(14), 1, 0xb96360);
-  }
-  for (int y = 240; y < (ROOM_H / 2); y += 10)
-    for (int x = (y % 3) * 42; x < HOME_W; x += 113)
-      rect(x, y, 1, 10, 0x754257);
-  rect(0, 232, HOME_W, 8, 0x472546);
-  rect(0, 233, HOME_W, 2, 0xab5e64);
+  paperArt(d->choice[WALL], day);
+  floorArt(d->choice[FLOORING]);
+  noise = 101;
   offsetX = ROOM_X;
   offsetY = ROOM_Y;
   panel(88, 12, 272, 150, 6, 0x36203e);
@@ -232,6 +215,13 @@ static void background(float day) {
                     : fold < 11 ? 0x9cd5bb
                                 : 0x568c94;
         c = blend(c, light, day);
+        if (d->choice[WALL]) {
+          int shade[3][4] = {{0x286266, 0x498e78, 0x81b687, 0x356959},
+                             {0x35305b, 0x56539e, 0x8a80c2, 0x443777},
+                             {0x984054, 0xca655b, 0xf49876, 0xaa5057}};
+          int idx = fold < 3 ? 0 : fold < 8 ? 1 : fold < 11 ? 2 : 3;
+          c = blend(shade[d->choice[WALL] - 1][idx], 0xffde95, day * .14f);
+        }
         if (y >= 106 && y <= 112)
           c = y == 108 ? 0xffcc73 : 0xb8726b;
         if (j == width - 1 || j == 0 || y == 180)
@@ -251,22 +241,6 @@ static void background(float day) {
       rect(x - 1, y + 4, 3, 4, 0xfff4b9);
     }
   }
-  offsetX = 271;
-  offsetY = 32;
-  cabinet(8, 136, 53);
-  lampGlow(28, 100, 72, .7f * (1 - day));
-  panel(16, 128, 25, 5, 2, 0x5b3043);
-  rect(20, 128, 17, 2, 0xffce75);
-  rect(26, 100, 5, 28, 0x68374b);
-  rect(27, 100, 2, 28, 0xffb35f);
-  disc(28, 79, 4, 0xf2ae65);
-  for (int y = 0; y < 28; y++) {
-    int r = 10 + y / 3;
-    rect(28 - r, 80 + y, 2 * r + 1, 1, (y < 2 || y > 25) ? 0xbb5860 : 0xffbd65);
-    rect(31 - r, 80 + y, 2 * r - 6, 1, y % 5 == 0 ? 0xffdb81 : 0xffed9d);
-  }
-  rect(43, 108, 1, 9, 0x4b2b46);
-  disc(43, 117, 2, 0xffc86a);
   offsetX = ROOM_X;
   offsetY = ROOM_Y;
   plant(121, 151, 12);
@@ -331,14 +305,18 @@ typedef enum {
   HC_TRAVEL,
   HC_PANEL,
   HC_MINIMIZE,
+  HC_EDIT,
   HC_COUNT
 } HomeControl;
 typedef struct {
   HomeControl hot, pressed, focus;
+  const RoomEditor *editor;
+  int saved;
 } HomeUI;
 static const ButtonRect homeButtons[HC_COUNT] = {
-    [HC_TRAVEL] = {151, 4, 89, 19},
-    [HC_PANEL] = {244, 4, 50, 19},
+    [HC_TRAVEL] = {178, 4, 73, 19},
+    [HC_PANEL] = {254, 4, 41, 19},
+    [HC_EDIT] = {111, 4, 64, 19},
     [HC_MINIMIZE] = {298, 4, 21, 19}};
 static inline HomeControl homeControlAt(int x, int y) {
   for (HomeControl k = HC_TRAVEL; k < HC_COUNT; k++) {
@@ -371,16 +349,28 @@ static void homeTitle(const Home *h, const HomeUI *ui) {
     for (int i = 0; i < 18; i++)
       if (pixels[j][i])
         dot(7 + i, 4 + j, pixels[j][i]);
-  roomText(30, 10, "DESKIES HOME", 1, 0xffdb97);
-  roomText(30, 9, "DESKIES HOME", 1, INK);
+  roomText(26, 10, "DESKIES HOME", 1, 0xffdb97);
+  roomText(26, 9, "DESKIES HOME", 1, INK);
   for (HomeControl k = HC_TRAVEL; k < HC_COUNT; k++) {
     ButtonRect b = homeButtons[k];
     int d = ui->pressed == k ? 2 : 0;
     int x = b.x, y = b.y + d;
-    int travel = k == HC_TRAVEL;
+    const RoomEditor *e = ui->editor;
+    int editing = e && e->active;
+    int inactive = editing && ((k == HC_EDIT && !e->index) ||
+                               (k == HC_TRAVEL && e->index == e->last));
+    int travel = !editing && k == HC_TRAVEL;
     int fill = travel ? (h->indoors ? 0x93e6cc : 0xdbc4ff) : PAPER;
     int edge = travel ? (h->indoors ? 0x4ba797 : 0x9974c2) : 0xd28560;
-    int hot = ui->hot == k && !(travel && h->trip.active);
+    if (k == HC_EDIT && !editing) {
+      fill = 0xffde87;
+      edge = 0xd68545;
+    }
+    if (inactive) {
+      fill = 0xeac1a8;
+      edge = 0xb4786a;
+    }
+    int hot = ui->hot == k && !inactive && !(travel && h->trip.active);
     panel(x, y, b.w, b.h - d, 3, INK);
     panel(x + 1, y + 1, b.w - 2, b.h - 2 - d, 2, edge);
     panel(x + 1, y + 1, b.w - 2, b.h - 5, 2, HILITE);
@@ -388,8 +378,12 @@ static void homeTitle(const Home *h, const HomeUI *ui) {
     if (k == HC_MINIMIZE)
       rect(x + 6, y + 10, 9, 2, INK);
     else {
-      const char *label =
-          travel ? travelLabel(h->indoors, h->trip.active) : "Panel";
+      const char *label = editing  ? (k == HC_EDIT     ? "Undo"
+                                      : k == HC_TRAVEL ? "Redo"
+                                                       : "Reset")
+                          : travel ? travelLabel(h->indoors, h->trip.active)
+                          : k == HC_EDIT ? "Decorate"
+                                         : "Panel";
       int arrow = travel && !h->trip.active;
       int start = x + (b.w - textSpan(label, 1, 0) - 14 * arrow) / 2;
       if (arrow) {
@@ -400,7 +394,7 @@ static void homeTitle(const Home *h, const HomeUI *ui) {
           rect(start + 4 + sign * i, y + 12 - i, 2, 2, INK);
         }
       }
-      roomText(start + 14 * arrow, y + 5, label, 0, INK);
+      roomText(start + 14 * arrow, y + 5, label, 0, inactive ? 0x835c62 : INK);
     }
     if (ui->focus == k)
       for (int i = 4; i < b.w - 3; i += 3) {
@@ -422,19 +416,72 @@ static uint32_t over(uint32_t bg, uint32_t fg) {
   return c;
 }
 
+static void arrangementGuide(const RoomEditor *e) {
+  Movable k = e->moving ? e->moving : e->hover;
+  if (!k)
+    return;
+  const Decor *d = &e->draft.decor;
+  int x, y, w, height;
+  if (k == MOVE_UNIT) {
+    x = d->furnitureX;
+    y = 239;
+    w = 30;
+    height = 239 - ((int[]){107, 91, 113, 90})[d->choice[FURNITURE]];
+  } else if (k == MOVE_RUG) {
+    x = d->rugX;
+    y = 278;
+    w = 70;
+    height = 39;
+  } else {
+    const Item *a = &e->draft.room.toys.items[k];
+    x = roundf(a->x / 2);
+    y = roundf(a->y / 2);
+    w = halfWidth((Layer)k) * 1.5f + 3;
+    height = k == MOVE_BED ? 43 : k == MOVE_BOWL ? 34 : 26;
+  }
+  for (int i = -1; i <= 1; i += 2)
+    for (int j = 0; j < 2; j++) {
+      int u = clamp(x + i * w, 1, 318), v = clamp(y - (j ? height : 0), 1, 278);
+      int c = e->moving ? 0x89ffe2 : 0xffef9a;
+      rect(u - (i > 0 ? 7 : 0), v, 8, 2, c);
+      rect(u, v - (j ? 0 : 7), 2, 8, c);
+    }
+}
+
 // Keep art at 2x, so the room and a normal 3x desktop cat share the same
 // pixel grid on a 96 DPI display. Scale the complete image as a unit at other
 // DPIs.
 static uint32_t homeImage[HOME_H * 2][HOME_W * 2];
-static inline void renderHome(const Home *h, const Pet *p, const HomeUI *ui,
+static inline void renderHome(const Home *live, const Pet *p, const HomeUI *ui,
                               float day) {
+  const RoomEditor *e = ui->editor && ui->editor->active ? ui->editor : NULL;
+  const Home *h = e ? &e->draft : live;
+  const Decor *d = &h->decor;
   static float cachedDay = -1;
-  if (day != cachedDay) {
-    background(day);
+  static int wall = -1, floor = -1;
+  if (day != cachedDay || wall != d->choice[WALL] ||
+      floor != d->choice[FLOORING]) {
+    background(day, d);
     cachedDay = day;
+    wall = d->choice[WALL];
+    floor = d->choice[FLOORING];
   }
   memcpy(scene, wallpaper, sizeof scene);
-  sparkle(p->time, day);
+  float time = p->time + (e ? e->elapsed : 0);
+  sparkle(time, day);
+  drawFurniture(d, time, day);
+  rugArt(d->rugX, d->choice[RUG]);
+  if (e)
+    arrangementGuide(e);
+  if (ui->saved && !e) {
+    panel(105, 12, 110, 23, 4, INK);
+    panel(107, 14, 106, 19, 3, 0x97ebcb);
+    roomText(125, 19, "Layout saved!", 0, INK);
+    for (int i = 0; i < 4; i++)
+      rect(111 + i, 23 + i, 2, 2, 0x216854);
+    for (int i = 0; i < 7; i++)
+      rect(114 + i, 26 - i, 2, 2, 0x216854);
+  }
   int inside = h->indoors && !h->trip.active;
   if (inside && p->support && !p->held) {
     int x = roundf(p->x * .5f), y = roundf(p->y * .5f);
@@ -461,7 +508,7 @@ static inline void renderHome(const Home *h, const Pet *p, const HomeUI *ui,
       continue;
     int x, y;
     layerOrigin(t, p, k, s, &x, &y);
-    drawLayer(t, *p, k);
+    drawStyledLayer(t, *p, k, h->decor.choice[CUSHION]);
     for (int j = 0; j < 48 * s; j++) {
       if ((unsigned)(y + j) >= ROOM_H)
         continue;
@@ -492,7 +539,7 @@ static inline Layer roomHit(const Home *h, const Pet *p, int x, int y) {
     if ((unsigned)(x - ox) >= (unsigned)(s * 48) ||
         (unsigned)(y - oy) >= (unsigned)(s * 48))
       continue;
-    drawLayer(t, *p, k);
+    drawStyledLayer(t, *p, k, h->decor.choice[CUSHION]);
     if (pixels[(y - oy) / s][(x - ox) / s] >> 24)
       return k;
   }

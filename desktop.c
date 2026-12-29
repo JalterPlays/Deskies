@@ -128,8 +128,9 @@ static void paintAll(void) {
   for (int i = 0; i < LAYER_COUNT; i++) {
     Layer k = order[i];
     Surface *v = &views[k];
-    int visible = (home.trip.active && k == CAT) ||
-                  (!home.indoors && visibleLayer(&home.desk.toys, k));
+    int visible = !house.editor.active &&
+                  ((home.trip.active && k == CAT) ||
+                   (!home.indoors && visibleLayer(&home.desk.toys, k)));
     if (visible)
       paintLayer(k);
     if (visible != v->shown) {
@@ -188,8 +189,26 @@ static void syncSpace(void) {
   controls.ui.indoors = home.indoors;
   controls.ui.travelling = home.trip.active;
 }
+static int decorate(EditControl action) {
+  if (action == EC_NONE)
+    return !menu && !drag.hwnd && !quitting && !home.trip.active;
+  if (action != EC_SAVE || saves.readOnly)
+    return 0;
+  Home candidate = home;
+  Pet pet = p;
+  if (!applyDecor(&house.editor, &candidate, &pet) ||
+      !saveSession(&saves, &candidate, &pet))
+    return 0;
+  home = candidate;
+  p = pet;
+  syncSpace();
+  nextSave = p.time + 60;
+  controls.ui.notice = "Layout saved!";
+  controls.ui.noticeUntil = p.time + 2.2;
+  return 1;
+}
 static void travel(void) {
-  if (drag.hwnd || menu || quitting || home.trip.active)
+  if (drag.hwnd || menu || quitting || home.trip.active || house.editor.active)
     return;
   scan();
   openHome();
@@ -205,6 +224,10 @@ static void travel(void) {
   paintAll();
 }
 static void fromPanel(Control k) {
+  if (house.editor.active) {
+    openHome();
+    return;
+  }
   if (k == UI_CLOSE) {
     checkpoint();
     return;
@@ -395,7 +418,8 @@ static int mousePosition(HWND h, POINT *q) {
   return 1;
 }
 static void mouseInput(HWND h, Layer k, UINT msg) {
-  if (home.trip.active || home.indoors != (h == house.hwnd))
+  if (house.editor.active || home.trip.active ||
+      home.indoors != (h == house.hwnd))
     return;
   if (k == LAYER_COUNT) {
     if (drag.hwnd != h)
@@ -442,6 +466,11 @@ static void tickScene(void) {
   last = now;
   if (menu || quitting)
     return;
+  if (house.editor.active) {
+    editorTick(dt);
+    paintAll();
+    return;
+  }
   if (home.trip.active) {
     if (updateTrip(&home, &p, homeView(), dt)) {
       syncSpace();
@@ -582,7 +611,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
     return 1;
   if (GetLastError() == ERROR_ALREADY_EXISTS) {
     // Launching again brings back the existing session without a second pet.
-    HWND existing = FindWindow(L"DeskiesPanel", NULL);
+    HWND room = FindWindow(L"DeskiesHome", NULL);
+    HWND existing =
+        room && IsWindowVisible(GetDlgItem(room, PICKER_ID + EC_SAVE))
+            ? room
+            : FindWindow(L"DeskiesPanel", NULL);
     if (existing)
       PostMessage(existing, WM_APP + 1, 0, 0);
     CloseHandle(lock);
@@ -621,8 +654,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   if (!SetTimer(views[CAT].hwnd, 1, 16, NULL))
     return 1;
   if (!createPanel(instance, &home.desk.world, &p, &space->toys, fromPanel) ||
-      !createHomeWindow(instance, &home, &p, travel, mouseInput))
+      !createHomeWindow(instance, &home, &p, travel, mouseInput, decorate))
     return 1;
+  if (saves.readOnly)
+    EnableWindow(house.swatch[EC_SAVE], FALSE);
   paintAll();
   MSG msg;
   while (GetMessage(&msg, NULL, 0, 0) > 0) {

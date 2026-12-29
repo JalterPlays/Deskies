@@ -204,14 +204,14 @@ static void records(void) {
       put32(d + 72, SAVE_UNIT + 1);
     if (i == 5)
       d[84] = 0;
-    put32(d + 92, checksumBytes(d, 92));
+    put32(d + SESSION_CHECK, checksumBytes(d, SESSION_CHECK));
     assert(decodeSession(d, SESSION_SIZE, &h, &p) == RECORD_INVALID);
   }
   saved.bytes[7]++;
   assert(decodeSession(saved.bytes, SESSION_SIZE, &h, &p) == RECORD_NEWER);
   assert(!memcmp(&before, &h, sizeof h) && !memcmp(&pet, &p, sizeof p));
   puts("PASS v1 migration, both layouts, shared care, midair saves, "
-       "truncation, all 768 flipped bits and atomic validation");
+       "truncation, all 896 flipped bits and atomic validation");
 }
 
 int main(void) {

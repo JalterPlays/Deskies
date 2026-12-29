@@ -11,7 +11,11 @@ enum {
   OPEN_HOME = 212,
   DOOR = 301,
   PANEL = 302,
-  MINIMIZE = 303
+  MINIMIZE = 303,
+  DECORATE = 304,
+  CHOICE = 401,
+  CANCEL_LAYOUT = 421,
+  SAVE_LAYOUT = 422
 };
 static TestHome files;
 static PROCESS_INFORMATION child;
@@ -106,7 +110,8 @@ static int checkSaved(int inside, int furnished) {
   DWORD n = 0;
   BYTE b[SESSION_SIZE + 1];
   int ok = ReadFile(file, b, sizeof b, &n, NULL) && n == SESSION_SIZE &&
-           b[7] == SESSION_VERSION && take32(b + 92) == checksumBytes(b, 92) &&
+           b[7] == SESSION_VERSION &&
+           take32(b + SESSION_CHECK) == checksumBytes(b, SESSION_CHECK) &&
            b[88] == inside && b[84] == 7 && b[56] == (furnished ? 7 : 0);
   CloseHandle(file);
   return ok;
@@ -145,6 +150,95 @@ static int followJump(int returning, int sillX, int sillY) {
   return 0;
 }
 
+static int checkDecor(int changed) {
+  HANDLE f = CreateFile(files.primary, GENERIC_READ, FILE_SHARE_READ, NULL,
+                        OPEN_EXISTING, 0, NULL);
+  if (f == INVALID_HANDLE_VALUE)
+    return 0;
+  SessionRecord record;
+  DWORD n = 0;
+  BOOL ok = ReadFile(f, record.bytes, SESSION_SIZE, &n, NULL);
+  CloseHandle(f);
+  Home h = {.desk = {.world = {.area = {0, 0, 1280, 800, 0}, .scale = 3}}};
+  Pet p = {0};
+  furnishRoom(&h);
+  if (!ok || decodeSession(record.bytes, n, &h, &p) != RECORD_OK)
+    return 0;
+  Decor expected = originalDecor();
+  if (changed)
+    memcpy(expected.choice, (uint8_t[]){2, 1, 2, 3, 1}, DECOR_ROWS);
+  return sameDecor(&h.decor, &expected) && h.indoors &&
+         h.room.toys.items[BED].visible && h.desk.toys.items[BALL].visible;
+}
+static int studio(void) {
+  RECT r;
+  HANDLE lock = INVALID_HANDLE_VALUE;
+  CHECK(launch(1) && checkDecor(0));
+  CHECK(label(room, DECORATE, L"Decorate"));
+  // The picker needs extra space. Automatic repositioning is temporary.
+  CHECK(SetWindowPos(room, NULL, 580, 85, 0, 0, SWP_NOSIZE | SWP_NOZORDER));
+  click(room, DECORATE);
+  CHECK(!IsWindowVisible(panel) && !IsWindowVisible(cat));
+  CHECK(GetWindowRect(room, &r) && r.right - r.left == 1072 && r.right <= 1280);
+  CHECK(label(room, SAVE_LAYOUT, L"Save layout") &&
+        label(room, CANCEL_LAYOUT, L"Cancel"));
+  CHECK(!IsWindowEnabled(GetDlgItem(room, DECORATE)) &&
+        !IsWindowEnabled(GetDlgItem(room, DOOR)));
+  for (int i = 0; i < 20; i++)
+    CHECK(IsWindowVisible(GetDlgItem(room, CHOICE + i)));
+  click(room, CHOICE + 2);
+  CHECK(IsWindowEnabled(GetDlgItem(room, DECORATE)) &&
+        label(room, DECORATE, L"Undo"));
+  click(room, DECORATE);
+  CHECK(IsWindowEnabled(GetDlgItem(room, DOOR)) && label(room, DOOR, L"Redo"));
+  click(room, DOOR);
+  CHECK(!IsWindowEnabled(GetDlgItem(room, DOOR)));
+  click(room, CANCEL_LAYOUT);
+  CHECK(GetWindowRect(room, &r) && r.left == 580 && r.top == 85);
+  CHECK(IsWindowVisible(panel) &&
+        !IsWindowVisible(GetDlgItem(room, SAVE_LAYOUT)));
+  click(room, DECORATE);
+  CHECK(SetWindowPos(room, NULL, 101, 118, 0, 0, SWP_NOSIZE | SWP_NOZORDER));
+  SendMessage(room, WM_EXITSIZEMOVE, 0, 0);
+  click(room, CANCEL_LAYOUT);
+  CHECK(GetWindowRect(room, &r) && r.left == 101 && r.top == 118);
+  CHECK(quit() && checkDecor(0) && launch(1));
+  puts("PASS Decorate, real swatch buttons, undo, redo, cancel and panel "
+       "restoration");
+  click(room, DECORATE);
+  int selection[] = {2, 1, 2, 3, 1};
+  for (int i = 0; i < 5; i++)
+    click(room, CHOICE + 4 * i + selection[i]);
+  lock = CreateFile(files.primary, GENERIC_READ, FILE_SHARE_READ, NULL,
+                    OPEN_EXISTING, 0, NULL);
+  CHECK(lock != INVALID_HANDLE_VALUE);
+  click(room, SAVE_LAYOUT);
+  CHECK(IsWindowVisible(GetDlgItem(room, SAVE_LAYOUT)) && checkDecor(0));
+  CloseHandle(lock);
+  lock = INVALID_HANDLE_VALUE;
+  click(room, SAVE_LAYOUT);
+  CHECK(checkDecor(1) && !IsWindowVisible(GetDlgItem(room, SAVE_LAYOUT)));
+  CHECK(quit() && launch(1));
+  click(room, DECORATE);
+  CHECK(label(room, PANEL, L"Reset"));
+  click(room, PANEL);
+  CHECK(IsWindowEnabled(GetDlgItem(room, DECORATE)));
+  click(room, DECORATE);
+  click(room, SAVE_LAYOUT);
+  CHECK(checkDecor(1));
+  click(room, DECORATE);
+  click(room, PANEL);
+  SendMessage(room, WM_CLOSE, 0, 0);
+  CHECK(checkDecor(1) && IsWindowVisible(panel) && !IsIconic(room));
+  CHECK(quit() && checkDecor(1));
+  puts("PASS failed write kept draft and previous save, retry, restart, reset "
+       "and undo, discard on close");
+  return 1;
+cleanup:
+  if (lock != INVALID_HANDLE_VALUE)
+    CloseHandle(lock);
+  return 0;
+}
 int main(void) {
   int status = 1;
   RECT bounds;
@@ -210,6 +304,7 @@ int main(void) {
   CHECK(quit());
   puts("PASS mid-jump quit in both directions, both layouts and last requested "
        "space restored");
+  CHECK(studio());
   status = 0;
 cleanup:
   if (child.hProcess) {

@@ -5,7 +5,7 @@ ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
 HEADERS = motion.h pixel.h toys.h props.h care.h
-HOME_HEADERS = home.h home_save.h room_art.h save.h
+HOME_HEADERS = home.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
 PANEL_HEADERS = controls.h letters.h icons.h panel.h
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
@@ -19,13 +19,14 @@ windows: build/Deskies.exe
 build/Deskies.exe: desktop.c win_panel.h win_home.h win_save.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< -luser32 -lgdi32 -ldwmapi -o $@
 
-test: build/test build/objects build/test-panel build/test-save build/test-needs build/test-home build/preview
+test: build/test build/objects build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/preview
 	build/test
 	build/objects
 	build/test-panel
 	build/test-save
 	build/test-needs
 	build/test-home
+	build/test-decor
 	build/preview --trace 2> build/trajectory.txt
 
 build/test: test.c $(HEADERS) | build
@@ -46,6 +47,9 @@ build/test-needs: tests/needs.c controls.h save.h $(HEADERS) | build
 build/test-home: tests/home.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
+build/test-decor: tests/decor.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
 sanitize: | build
 	$(CC) $(WARN) -O1 -g $(SANITIZE) test.c -lm -o build/sanitize
 	build/sanitize
@@ -59,6 +63,8 @@ sanitize: | build
 	build/sanitize-needs
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/home.c -lm -o build/sanitize-home
 	build/sanitize-home
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/decor.c -lm -o build/sanitize-decor
+	build/sanitize-decor
 	$(CC) $(WARN) -O1 -g $(SANITIZE) preview.c -lm -o build/sanitize-preview
 	build/sanitize-preview > /dev/null
 

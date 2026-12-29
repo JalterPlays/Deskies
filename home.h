@@ -1,4 +1,5 @@
 #pragma once
+#include "decor.h"
 #include "toys.h"
 
 // The room runs in fixed coordinates. Moving or scaling its window only changes
@@ -27,6 +28,7 @@ typedef struct {
 } Trip;
 typedef struct {
   Space desk, room;
+  Decor decor;
   int indoors;
   Trip trip;
 } Home;
@@ -40,6 +42,7 @@ static inline Space *currentSpace(Home *h) {
 }
 
 static inline void furnishRoom(Home *h) {
+  h->decor = originalDecor();
   h->room =
       (Space){.world = {.area = {0, 0, ROOM_W, ROOM_H, 0},
                         .scale = 3,
