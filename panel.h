@@ -93,10 +93,16 @@ static void titleBar(const PanelState *ui) {
   uiBox(2, 25, PANEL_W - 4, 2, INK);
   uiIcon(7, 4, ICON_PAW);
   uiText(29, 9, "DESKIES", 1, 1, INK);
-  for (int i = 0; i < 3; i++) {
-    uiBox(85, 8 + i * 4, 57, 1, 0xe9876d);
-    uiBox(85, 9 + i * 4, 57, 1, 0xffcf92);
-  }
+  ButtonRect quit = buttons[UI_SAVE_QUIT];
+  int down = ui->pressed == UI_SAVE_QUIT;
+  uiRound(quit.x, quit.y + down, quit.w, quit.h - down, 2, INK);
+  uiRound(quit.x + 1, quit.y + 1 + down, quit.w - 2, 15 - down, 1, 0xcf8864);
+  uiRound(quit.x + 1, quit.y + 1 + down, quit.w - 2, 13, 1,
+          ui->hot == UI_SAVE_QUIT ? HILITE : 0xffe0ae);
+  uiBox(quit.x + 2, quit.y + 1 + down, quit.w - 4, 1, HILITE);
+  const char *label = "Save & quit";
+  uiText(quit.x + (quit.w - textSpan(label, 1, 0)) / 2, quit.y + 4 + down,
+         label, 1, 0, INK);
   for (Control k = UI_MINIMIZE; k <= UI_CLOSE; k++) {
     ButtonRect b = buttons[k];
     int x = b.x, y = b.y, d = ui->pressed == k ? 1 : 0;
@@ -168,7 +174,10 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
   }
   uiText(75, 39, "Mochi", 2, 1, INK);
   uiText(75, 37, "Mochi", 2, 1, 0xffedc6);
-  const char *status = activityText(p, t);
+  const char *status =
+      ui->notice && p->time < ui->noticeUntil && !t->focus && p->love <= 0
+          ? ui->notice
+          : activityText(p, t);
   uiText(75, 59, status, 1, 0, 0x402c5e);
   uiText(75, 58, status, 1, 0, HILITE);
   uiBox(2, 82, 192, 2, INK);

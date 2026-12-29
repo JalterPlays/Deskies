@@ -1,12 +1,16 @@
 #define UNICODE
 #include "props.h"
 #include "win_panel.h"
+#include "win_save.h"
 #include <dwmapi.h>
 #include <windows.h>
 
 static World w = {.scale = 3};
 static Pet p = {.dir = 1, .care = INITIAL_CARE};
 static Toys toys;
+static SaveFiles saves;
+static int quitting;
+static double nextSave;
 typedef struct {
   HWND hwnd;
   HDC dc;
@@ -130,9 +134,50 @@ static void paintAll(void) {
     }
 }
 
+static int checkpoint(void) {
+  nextSave = p.time + 60;
+  int ok = saveSession(&saves, &w, &p, &toys);
+  if (!ok) {
+    controls.ui.notice = "Save unavailable";
+    controls.ui.noticeUntil = INFINITY;
+  } else if (controls.ui.noticeUntil == INFINITY)
+    controls.ui.notice = NULL;
+  return ok;
+}
+static void requestQuit(void) {
+  if (quitting)
+    return;
+  quitting = 1;
+  if (!checkpoint()) {
+    int answer = MessageBoxW(
+        panelVisible() ? controls.hwnd : views[CAT].hwnd,
+        saves.readOnly
+            ? L"Deskies couldn't open the save or it belongs to a newer "
+              L"version. "
+              L"The existing file has been left untouched. Quit without saving?"
+            : L"Deskies couldn't save Mochi's progress. Check free space and "
+              L"write "
+              L"access to your Local AppData folder. Quit without saving?",
+        L"Deskies - Save unavailable",
+        MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING);
+    if (answer != IDYES) {
+      quitting = 0;
+      return;
+    }
+  }
+  DestroyWindow(views[CAT].hwnd);
+}
 static void fromPanel(Control k) {
+  if (k == UI_CLOSE) {
+    checkpoint();
+    return;
+  }
   if (drag.hwnd || menu)
     return;
+  if (k == UI_SAVE_QUIT) {
+    requestQuit();
+    return;
+  }
   playCommand(&w, &toys, &p, k);
   paintAll();
 }
@@ -239,7 +284,7 @@ static void showMenu(HWND h, Layer k, POINT q) {
   DestroyMenu(m);
   menu = 0;
   if (action == CMD_QUIT) {
-    DestroyWindow(views[CAT].hwnd);
+    requestQuit();
     return;
   }
   command(action, k);
@@ -293,7 +338,7 @@ static void tickScene(void) {
   ULONGLONG now = GetTickCount64();
   float dt = fminf(.06f, (now - last) * .001f);
   last = now;
-  if (menu)
+  if (menu || quitting)
     return;
   if (drag.hwnd) {
     POINT q;
@@ -327,6 +372,8 @@ static void tickScene(void) {
     dt -= d;
   }
   paintAll();
+  if (!drag.hwnd && p.time >= nextSave && !saves.readOnly)
+    checkpoint();
   refreshPanel(elapsed, 0);
 }
 static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
@@ -369,15 +416,24 @@ static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
     return 0;
   case WM_CLOSE:
     if (k == CAT)
-      DestroyWindow(h);
+      requestQuit();
     else {
       putAway(&toys, &p, k);
       paintAll();
     }
     return 0;
+  case WM_QUERYENDSESSION:
+    return TRUE;
+  case WM_ENDSESSION:
+    if (key && k == CAT && !quitting)
+      checkpoint();
+    return 0;
   case WM_DESTROY:
-    if (h == views[CAT].hwnd)
+    if (h == views[CAT].hwnd) {
+      if (!quitting)
+        checkpoint();
       PostQuitMessage(0);
+    }
     return 0;
   }
   return DefWindowProc(h, msg, key, data);
@@ -431,6 +487,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   scan();
   p.x = w.area.x + (w.area.r - w.area.x) * .32f;
   p.y = w.area.y + 48 * w.scale;
+  LoadResult state = loadSession(&saves, &w, &p, &toys);
+  nextSave = 60;
+  controls.ui.notice = state == RESTORED      ? "Welcome back!"
+                       : state == RECOVERED   ? "Save recovered"
+                       : state == DAMAGED     ? "Damaged save"
+                       : state == UNAVAILABLE ? "Save unavailable"
+                                              : NULL;
+  controls.ui.noticeUntil = state == UNAVAILABLE ? INFINITY
+                            : state == DAMAGED   ? 8
+                                                 : 3;
   WNDCLASS wc = {.hInstance = instance,
                  .lpfnWndProc = events,
                  .lpszClassName = L"DeskiesMochi",

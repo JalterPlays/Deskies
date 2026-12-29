@@ -21,6 +21,7 @@ typedef enum {
   UI_PET,
   UI_MINIMIZE,
   UI_CLOSE,
+  UI_SAVE_QUIT,
   UI_COUNT
 } Control;
 typedef struct {
@@ -30,7 +31,8 @@ static const ButtonRect buttons[UI_COUNT] = {
     [UI_FEED] = {11, 186, 84, 27},    [UI_BALL] = {101, 186, 84, 27},
     [UI_BED] = {11, 218, 84, 27},     [UI_LASER] = {101, 218, 84, 27},
     [UI_CLEAR] = {119, 166, 66, 16},  [UI_PET] = {6, 27, 61, 54},
-    [UI_MINIMIZE] = {149, 5, 18, 17}, [UI_CLOSE] = {171, 5, 18, 17}};
+    [UI_MINIMIZE] = {149, 5, 18, 17}, [UI_CLOSE] = {171, 5, 18, 17},
+    [UI_SAVE_QUIT] = {80, 5, 66, 17}};
 static inline Control controlAt(int x, int y) {
   for (int i = UI_FEED; i < UI_COUNT; i++) {
     ButtonRect b = buttons[i];
@@ -139,6 +141,8 @@ typedef struct {
   Control hot, pressed, focus;
   int ready;
   double value[3];
+  const char *notice;
+  double noticeUntil;
 } PanelState;
 static inline void updateMeters(PanelState *ui, const Pet *p, double dt) {
   double goal[] = {p->care.hunger, p->care.happiness, p->care.energy};

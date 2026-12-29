@@ -1,6 +1,7 @@
 // Black-box smoke test. Run only on a clean 1280x800 virtual desktop.
 // It never moves the cursor and only sends messages to the child it launches.
 #define UNICODE
+#include "save_fixture.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
@@ -81,6 +82,8 @@ int main(void) {
   STARTUPINFO si = {.cb = sizeof si};
   PROCESS_INFORMATION pi = {0};
   DWORD owner = 0;
+  TestHome home = {0};
+  CHECK(isolatedHome(&home));
   CHECK(SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0));
   CHECK(work.right == 1280 && work.bottom == 800 && work.left == 0 &&
         work.top == 0);
@@ -175,6 +178,7 @@ int main(void) {
        "and clearing all objects");
   SendMessage(close, BM_CLICK, 0, 0);
   CHECK(visible(panel, FALSE) && IsWindowVisible(cat));
+  CHECK(GetFileAttributesW(home.primary) != INVALID_FILE_ATTRIBUTES);
   CHECK(choose(cat, 12, panel, TRUE));
   sendKey(panel, VK_TAB);
   CHECK(hasFocus(feed));
@@ -267,5 +271,6 @@ cleanup:
   }
   if (shelf)
     DestroyWindow(shelf);
+  releaseHome(&home);
   return status;
 }

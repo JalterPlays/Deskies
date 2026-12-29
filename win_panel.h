@@ -269,6 +269,7 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
   }
   case WM_CLOSE:
     // Closing the controller leaves Mochi and the session on the desktop.
+    v->activate(UI_CLOSE);
     ShowWindow(h, SW_HIDE);
     v->ui.pressed = v->ui.hot = UI_NONE;
     v->keyboard = 0;
@@ -347,7 +348,8 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                                                 L"Put everything away",
                                                 L"Pet Mochi",
                                                 L"Minimize panel",
-                                                L"Hide panel"};
+                                                L"Hide panel",
+                                                L"Save and quit Deskies"};
   for (Control k = UI_FEED; k < UI_COUNT; k++) {
     ButtonRect b = buttons[k];
     v->button[k] =

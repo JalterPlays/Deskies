@@ -1,4 +1,4 @@
-# Deskies · Mochi 0.4
+# Deskies · Mochi 0.5
 
 Mochi is a pixel-art orange tabby who explores the Windows desktop. He naps with his tail tucked around him, stretches when he wakes, chases a nearby moving pointer and climbs the exposed sides of windows. He can ride a moving window or tumble off when it disappears.
 
@@ -16,11 +16,21 @@ Choose **Feed**, **Toss ball**, **Bed** or **Laser**. While he's sleeping, **Bed
 
 Tab and Shift+Tab cycle through the controls. Arrow keys move through them in order. Enter or Space activates a focused control. The three percentages also appear in the window title for assistive tools.
 
-**Esc** or **×** hides the panel while Mochi stays on the desktop. Right-click Mochi and choose **Open control panel**, or launch Deskies again to bring it back. Minimizing keeps the panel on the taskbar. **Quit Deskies** ends the session. A fresh session starts at 63% hunger, 58% happiness and 76% energy. All three levels stay in memory and reset on quit.
+Use **Save & quit** in the title bar or right-click Mochi and choose **Quit Deskies** to save and exit. **Esc** or **×** saves and hides the panel while Mochi stays on the desktop. Right-click Mochi and choose **Open control panel**, or launch Deskies again to bring it back. Minimizing keeps the panel on the taskbar.
+
+## Picking up where you left off
+
+Mochi starts at 63% hunger, 58% happiness and 76% energy on the first launch. After that, he remembers all three levels, including fractional points. They stay frozen while Deskies is closed. If he's already tired when you return, he'll look for a nap soon.
+
+The bed, bowl and ball return to their saved positions with any leftover food in the bowl. Items you put away stay put away. Positions scale with the usable desktop. If a window has an exposed edge in the same place, the item can ride it again. If the ledge is gone, gravity takes over. A moving ball starts at rest. The laser starts off and play doesn't resume until you interact with Mochi or he starts exploring.
+
+Deskies saves about once a minute during play, when you hide the panel, when you quit and when Windows ends your session. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. The file stays on the computer running Deskies. There is no account or online sync.
+
+Each save is a versioned 64-byte record with a checksum. Deskies writes and flushes a temporary file before replacing the main save. It then refreshes `Mochi.bak`. If the main file is missing or damaged, Deskies tries the backup and shows **Save recovered** on success. If both copies are missing or damaged, it starts with the defaults. If a file it needs is inaccessible or from a newer version, the session opens read-only. If saving fails, **Save unavailable** appears in the panel. When quitting, you can cancel and keep playing or exit without saving.
 
 ## Toys and furniture
 
-Right-click Mochi to bring out a toy or a piece of furniture. The desktop starts clear each session.
+Right-click Mochi to bring out a toy or a piece of furniture.
 
 | Menu command | How to use it |
 | --- | --- |
@@ -56,26 +66,29 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | Target | Output or checks |
 | --- | --- |
 | `make windows` | Unsigned, standalone `build/Deskies.exe` |
-| `make test` | Motion, interaction, sprite, meter, button layout and preview checks, plus a trajectory log |
-| `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation and preview |
+| `make test` | Motion, interaction, sprite, meter, button layout, save and preview checks, plus a trajectory log |
+| `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation, save format and preview |
 | `make preview` | `build/Mochi.gif` and `build/Mochi.mp4` |
-| `make smoke` | Optional Wine 10 / Xvfb integration test on a disposable 1280×800 display. Requires wine64, xvfb-run and xauth. |
+| `make smoke` | Wine 10 / Xvfb integration and restart tests on a disposable 1280×800 display. Requires wine64, xvfb-run and xauth. |
 
-The 26-second preview renders 650 frames at 25 fps. Scripted pointer movements and clicks drive the same panel, simulation, meters and sprites as the app. The moonlit bedroom, activity bar and dedicated play area on the right are preview scenery. The Windows app places the movable panel, Mochi and his objects directly over your desktop.
+The 21-second preview renders 525 frames at 25 fps. Scripted pointer movements and clicks drive the same panel, simulation, meters and sprites as the app. The preview writes a temporary save, clears the simulation, reloads the file through the shared decoder, and checks all three meters and three item positions. The bedroom, sunrise, shortcut and activity bar are preview scenery. The Windows app places the movable panel, Mochi and his objects directly over your desktop.
 
 ## Project layout
 
 - `motion.h` handles the activity state, steering, collisions and window tracking independently of the artwork.
 - `care.h` tracks the three levels. `controls.h` connects panel actions, activity labels and meter animation to the pet.
+- `save.h` encodes and validates care levels and object placement. `win_save.h` manages the files and recovery copy.
 - `panel.h`, `letters.h` and `icons.h` draw the panel. `win_panel.h` hosts it in a separate Win32 window with named buttons and keyboard support.
 - `toys.h` handles object physics, pointer play, eating, bed use and interruptions. `props.h` draws the object layers.
 - `pixel.h` draws the 48×48 poses, expressions and effects. The desktop displays them at 3× scale.
 - `desktop.c` connects the simulation to the transparent Windows overlay, menu and input.
 - `preview.c` draws the demonstration scene. `test.c`, `tests/objects.c` and `tests/panel.c` exercise the portable code.
+- `tests/save.c` checks the save format, damaged records, food, different desktop sizes and changing window ledges.
 - `tests/windows_smoke.c` checks the compiled app on a virtual display. It exercises a movable Win32 ledge, popup commands, transparent layers, panel controls, keyboard navigation and reopening a running session.
+- `tests/windows_restart.c` starts fresh processes to verify saving, restoring, removing toys and recovering from errors. `tests/save_fixture.h` isolates the Windows tests in temporary profile folders.
 
 ## Scope
 
-This prototype uses the primary monitor's work area. It samples cursor location and window geometry in memory. It does not move the pointer, read window contents, inject into games, use the network, register for startup or save data. Pixel transparency allows clicks through empty space. The visible pet, ball, bowl and bed accept clicks.
+This prototype uses the primary monitor's work area. Cursor location, window geometry and window handles stay in memory and are excluded from saves. Deskies does not move the pointer, read window contents, inject into games, use the network or register for startup. Pixel transparency allows clicks through empty space. The visible pet, ball, bowl and bed accept clicks.
 
 The integration test covers Wine on Linux. Native Windows 10/11 display scaling, exclusive fullscreen games and protected desktops remain unverified.
