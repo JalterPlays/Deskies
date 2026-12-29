@@ -1,19 +1,55 @@
-# Deskies · Mochi 0.10
+# Deskies 0.11
 
-Mochi is a pixel-art orange tabby with a little room of his own. Let him live in **Deskies Home** or invite him onto your Windows desktop to explore, chase the pointer, and climb your windows.
+Seven pixel-art companions for quiet moments on a Windows desktop. Keep a pet in **Deskies Home** or choose **Let Out** to let it run across the desktop, climb other windows and meet its friends.
+
+![Mochi, Biscuit, Clover, Maple, Bamboo, Pickles and Ember show their tricks, run, nap and stretch](docs/lineup.gif)
+
+[View the original character concepts](docs/lineup.png). The app draws the animated pets in code, with a shared 48×48 pixel grid and individual markings, accessories and movements.
+
+## Adopt, switch and invite
+
+![The Pets panel alongside Deskies Home, with Mochi selected and six adoption choices](docs/pets.png)
+
+Open **Pets** next to the portrait. Mochi is already yours. Select **Adopt** to make another pet yours, then **Switch** to return to one you already have. Each pet keeps its own hunger, happiness and energy. The three meters on the main panel always describe the selected pet.
+
+- Click **+** to invite a friend. This also adopts them. Friends appear outside immediately or join you on the next **Let Out**. You can invite all six.
+- Click a friend on the desktop to take control of that pet. The previous pet keeps its place in the group. The star on the Pets page marks the pet you control.
+- Use **−** to dismiss one friend, **Solo** to dismiss everyone or **Done** to return to the controls. On the Pets page, keys **1–7** select the corresponding row and Esc goes back.
+- Friends explore on their own, greet each other with hearts, and take turns with idle toys. A hungry friend takes one portion from a stocked bowl. A tired one can borrow the bed. A bored one can play with the loose ball. Your selected pet gets first use of the toys.
+- The pets share one decorated Home. **Send Home** brings the selected pet inside and clears the companions from the desktop. The invitation list is remembered. Pets who are away keep their stats until they come back.
+
+### Tricks and favorites
+
+Click the button between **Home** and **Let Out** for a trick. Its name changes with the pet. You can also right-click a pet to find the same command. If the pet is falling, the trick waits until it lands.
+
+| Deskie | Trick and play | Favorite furniture |
+| --- | --- | --- |
+| **Mochi** · Tabby | Crouches for a pounce, then springs forward. | Scratching post |
+| **Biscuit** · Corgi | Wags and digs. After the first bat, carries the ball back toward your cursor or the starting spot. | Kennel |
+| **Clover** · Bunny | Twitches her nose and kicks out in a double hop called a binky. | Bunny tunnel |
+| **Maple** · Fox | Dives after toys and carries the ball to the far end of the floor. | Hollow log |
+| **Bamboo** · Panda | Rolls into a ball, then sits up to chew bamboo. | Bamboo grove |
+| **Pickles** · Penguin | Waddles on foot and slides belly-first on the floor or a window ledge. | Ice rink |
+| **Ember** · Dragon | Flies to a clear window top or across open space and sneezes a spark on landing. | Ember nest |
+
+![Seven separate Home views showing each animal using its favorite](docs/favorites.gif)
+
+Choose **Decorate**, add a piece from **Favorites** and save. Click that piece in the room or press **V** while Home has focus to visit the selected pet’s favorite. Any pet can try every piece, including another pet’s favorite. Try the tunnel and log for hide-and-seek, the kennel and nest for sleep, or the post, grove and rink for scratching, snacking and sliding.
 
 ## Deskies Home
 
-New profiles start in a furnished room. Drag the peach title bar to move Home. The light changes with the computer's clock.
+New profiles start with a furnished room. Drag the peach title bar to move Home. The light changes with the computer’s clock.
 
-- Choose **Let Out** to watch Mochi hop onto the sill, crouch and leap onto the desktop. The landing spot favors open floor beside Home.
-- Choose **Send Home** to bring him back to the sill. You can move or minimize Home while he's out. Deskies restores it and aims for its current position.
-- The travel button is available in Home, on the control panel and in Mochi's right-click menu. It reads **Jumping...** during the short hop. Care and play controls work again as soon as he lands.
-- Click **Home** on the panel to bring the room forward without moving Mochi. Click **Panel** in Home to reopen the controls. The minus button or Esc in Home minimizes the room. Mochi can keep playing inside while it's minimized.
+- **Let Out** makes your Deskie hop onto the sill, crouch and jump out. The landing spot favors open floor beside Home.
+- **Send Home** brings the pet back to the sill. You can move or minimize the room during an outing. Deskies restores it and aims for its current position.
+- Travel is available in Home, on the panel and in the right-click menu. **Jumping...** temporarily locks the care buttons and pet selection until landing.
+- **Home** on the panel brings the room forward. **Panel** in Home reopens the controls. Minus or Esc minimizes the room. A pet can keep playing inside while it’s minimized.
 
-There's one Mochi and one set of care levels. Home and the desktop each keep their own bed, ball, bowl and food. The panel controls the space Mochi is in. His desktop toys disappear when he comes inside and return on his next outing. He leaves the room furniture behind when he goes out. Inside Home, try moving the bed to the other side of the sill, tossing the ball, or clicking Mochi to pet him. The laser and casual cursor chase stay inside his current play area.
+Home and the desktop have separate beds, balls, bowls and food supplies. The panel controls the current space. Desktop toys disappear when you go inside and return on the next outing. Large furniture stays indoors. The laser and cursor chase work within the current play area.
 
 ## Nap, hide and play at home
+
+All seven Deskies can do the original activities below. Mochi demonstrates them in the walkthroughs.
 
 ![Mochi curls up on the sofa, peeks out of a cardboard box and bats the hanging ball three times](docs/home-comfort.gif)
 
@@ -43,15 +79,16 @@ Right-click Mochi and choose **Jump down** to end a visit early. If you move a p
 
 ## Decorating Home
 
-![A moonlit room with a sofa, cardboard box, cat tower and nightstand next to the six furniture swatches](docs/home-editor.png)
+![A moonlit room with a sofa, cardboard box, cat tower and nightstand next to the furniture and Favorites swatches](docs/home-editor.png)
 
-Choose **Decorate** in the title bar. The room changes as you pick swatches. Checkmarks show the current finishes. The furniture row shows how many pieces are in the room. While you decorate, Mochi peeks over the picker, the care panel steps aside and the simulation pauses. You can decorate even when Mochi is out on the desktop.
+Choose **Decorate** in the title bar. The room changes as you pick swatches. Checkmarks show the current finishes. The furniture row shows how many pieces are in the room. While you decorate, your Deskie peeks over the picker, the care panel steps aside and the simulation pauses. You can decorate even when your pet is out on the desktop.
 
 | Change | Choices |
 | --- | --- |
 | Wallpaper and matching curtains | Rose stripe, Fern garden, Starry night, Honey bloom |
 | Flooring | Maple, Walnut parquet, Sea glass tile, Checkerboard |
 | Furniture | Nightstand with a lamp, Bookshelf, Aquarium with swimming fish, Cat tower with hanging ball, Sofa, Cardboard box |
+| Favorites | Scratching post, Kennel, Bunny tunnel, Hollow log, Bamboo grove, Ice rink, Ember nest |
 | Bed | Lavender, Strawberry, Water lily, Moon cloud |
 | Rug | Off, Sunflower, Ocean braid, Peach paws |
 
@@ -66,76 +103,78 @@ The back wall fits **up to four pieces** in any combination, including duplicate
 - **Save layout** or Ctrl+S saves one room per Windows user and returns to play. Look for **Layout saved!**. If writing fails, your draft stays open so you can retry. Read-only profiles can preview designs with saving disabled.
 - **Cancel** or Esc discards the draft. During a drag, the first Esc cancels just that move. Minimizing keeps your draft open.
 
-The picker and room scale together to fit the primary display. Home returns to its previous position when you finish, unless you moved the editor. The wallpaper and flooring belong to Mochi's room. Your computer's wallpaper and the toys on the desktop stay as they were.
+The picker and room scale together to fit the primary display. Home returns to its previous position when you finish, unless you moved the editor. The wallpaper and flooring belong to the shared room. Your computer's wallpaper and the toys on the desktop stay as they were.
 
-## Let Mochi choose
+## Independent care
 
-Home starts with a bed, a stocked food bowl and a ball. Click **Set out all** to place any missing items in the current space. It leaves existing items where you put them and preserves partially eaten meals. You can hide the panel and keep playing your game. Little thought bubbles show what Mochi has in mind.
+New rooms have a bed, a stocked food bowl and a ball. **Set out all** adds missing items in the current space and leaves existing items and partial meals alone. When all three items are out and the bowl is empty, choose **Stock bowl** to leave food for later. **Feed** calls the selected pet to eat immediately.
 
-| When | What Mochi does |
+You can hide the panel and keep playing your game. Thought bubbles show what your Deskie is looking for.
+
+| When | What the selected pet does |
 | --- | --- |
-| **Hunger reaches 60%** | He walks or jumps to his bowl and eats whatever is left. At an empty bowl he waits and asks for food. He can ask again after five minutes. |
-| **Energy falls to 20%** | At home he picks the nearest available sofa or bed. Outside he uses his desktop bed. Without a resting spot he naps where he is. Waking him early gives him 30 seconds before he tries again. |
-| **Happiness falls to 40% or he goes 90 seconds without play** | He approaches a resting ball, gives it a swipe, chases it and bats it again. He takes at least a minute between games he starts himself. Time spent sleeping, paused or using a toy doesn't count towards boredom. |
+| **Hunger reaches 60%** | Walks or jumps to the bowl and eats what’s left. At an empty bowl, waits and asks for food. A reminder can appear after five minutes. |
+| **Energy falls to 20%** | Looks for the nearest available bed, sofa, kennel or nest at Home, or a bed on the desktop. Without a resting spot, naps in place. Waking the pet early gives it 30 seconds before it tries again. |
+| **Happiness falls to 40% or 90 seconds pass without play** | Chases and bats a resting ball. At least a minute passes between games the pet starts. Sleeping, pausing and playing with toys stop the boredom clock. |
 
-When needs coincide, a stocked bowl comes first unless energy is at 8% or lower. Rest takes priority over an empty bowl and play. Your commands, dragging and **Stay here** take priority over new decisions. He never brings back items you put away or starts the laser on his own.
-
-When everything is out and the bowl is empty, **Set out all** becomes **Stock bowl**. Stocking leaves food for later without interrupting a nap or game. Use **Feed** to call him over for a meal right away.
+A stocked bowl usually comes first. At 8% energy or less, sleep comes first. Rest takes priority over an empty bowl and play. Your commands, dragging and **Stay here** take priority over new decisions. Pets leave put-away toys alone and wait for you to start the laser.
 
 ## Control panel
 
-The panel opens alongside Mochi. Drag the peach title bar to move it. His portrait and the line under his name follow what he's doing. Click his portrait to pet him.
+Drag the peach title bar to move the panel. The portrait and the line under the name follow what the selected pet is doing. Click the portrait to give your Deskie a heart.
 
 | Meter | How to read it |
 | --- | --- |
-| **Hunger** | 0% means full. Appetite grows slowly during a session. Each bite removes 15 points, so a full meal takes off 45. If he leaves the bowl, only completed bites count. |
-| **Happiness** | Petting him, eating and catching toys raise his spirits. His mood drifts down slowly while he's awake, a little faster when he's very hungry. |
+| **Hunger** | 0% means full. Each completed bite removes 15 points, up to 45 for a full meal. |
+| **Happiness** | Petting, eating, playing, doing tricks and greeting friends raise spirits. Mood drifts down slowly while awake, a little faster when very hungry. |
 | **Energy** | Running, batting the ball and pouncing use energy. A nap restores three points per second. |
 
-Choose **Feed**, **Toss ball**, **Bed** or **Laser**. The **Bed** button calls him to his bed when he’s awake. While he’s asleep, even on a sofa, it becomes **Wake up**. Move the pointer into the room or onto the desktop where Mochi is playing to show the laser dot and use **Stop** to switch it off. **Put away** clears the bed, bowl, ball and laser in the current space. The room design stays in place. The right-click commands below also update the meters.
+Choose **Feed**, **Toss ball**, **Bed** or **Laser**. **Bed** becomes **Wake up** during a nap, even on furniture. Move the pointer into the room or onto the desktop where the pet is playing to see the laser dot. **Stop** switches it off. **Put away** clears the bed, bowl, ball and laser in the current space. The room design stays in place.
 
-Tab and Shift+Tab cycle through the controls. Arrow keys move through them in order. Enter or Space activates a focused control. The panel title includes the three percentages and the current activity for assistive tools.
+Tab and Shift+Tab cycle through the controls. Arrow keys move through them in order. Enter or Space activates a focused control. The window title includes the current pet, percentages and activity for assistive tools.
 
-Use **Save & quit** in the title bar or right-click Mochi and choose **Quit Deskies** to save and exit. **Esc** or **×** saves and hides the panel while Mochi stays where he is. Right-click Mochi and choose **Open control panel**, or launch Deskies again to bring it back. Minimizing keeps the panel on the taskbar.
+**Save & quit** in the title bar or **Quit Deskies** in the right-click menu saves and exits. **Esc** or **×** on the main panel saves and hides it. Your pets keep playing. Right-click the selected Deskie and choose **Open control panel**, use **Panel** in Home or launch Deskies again to bring it back.
 
 ## Picking up where you left off
 
-Mochi starts at 63% hunger, 58% happiness and 76% energy on the first launch. After that, he remembers all three levels, including fractional points. They stay frozen while Deskies is closed. If he's already tired when you return, he'll look for a nap soon.
+Each new pet starts at 63% hunger, 58% happiness and 76% energy. All three levels, including fractional points, stay frozen while Deskies is closed. The next session restores who you adopted, who you selected and who you invited. Pets start fresh activities in the last space you chose. Quitting mid-jump saves the destination.
 
-On launch, Mochi starts in the space you last chose. The room opens in its default window position. Quitting during a jump saves the intended destination. Profiles from 0.5 and 0.6 reopen on the desktop with the original stats and layout. Their first save adds a furnished Home automatically. Profiles from 0.7 keep their existing room and desktop arrangements and start with the original finishes. Profiles from 0.8 keep their finishes and the exact position of their original piece. Profiles from 0.9 keep their full furniture list. All six furniture types and their positions are saved in 0.10. Mochi starts a fresh activity when you reopen the app.
+Both spaces keep the positions of their beds, bowls and balls and any remaining food. Positions scale with the usable desktop. If a ledge is gone, gravity takes over. The ball starts at rest and the laser starts off. Home reopens at its default window position with your saved wallpaper, flooring, rug, bed style and furniture layout.
 
-The bed, bowl and ball return to their saved positions with any leftover food in the bowl. Positions scale with the usable desktop. If a window has an exposed edge in the same place, the item can ride it again. If the ledge is gone, gravity takes over. A moving ball starts at rest and the laser starts off. Mochi reassesses his needs when you reopen Deskies.
+Deskies saves when you adopt, switch, change invitations, choose **Save layout**, finish a trip, hide the panel, quit or end your Windows session. It also saves about once a minute during play. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. That original filename now covers every pet. The file stays on the computer running Deskies. There is no account or online sync.
 
-Deskies saves when you choose **Save layout**, after each trip, about once a minute during play, when you hide the panel, when you quit and when Windows ends your session. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. The file stays on the computer running Deskies. There is no account or online sync.
+The current save is a 300-byte version 6 record with a checksum. Profiles from 0.5 through 0.10 open with Mochi selected, preserving the stats, spaces and furniture supported by the original version. Older profiles without Home get a furnished room. The 0.10 app opens a newer save read-only and leaves it untouched.
 
-Each save is a 128-byte version 5 record with a checksum. Deskies also reads the older 64-byte, 96-byte and 112-byte formats and the previous 128-byte version 4 records. If you open 0.9 after saving in 0.10, the older app uses defaults with saving disabled and leaves the newer profile untouched. Deskies writes and flushes a temporary file before replacing the main save. It then refreshes `Mochi.bak`. If the main file is missing or damaged, Deskies tries the backup and shows **Save recovered** on success. If both copies are missing or damaged, it starts with the defaults. If a file it needs is inaccessible or from a newer version, the session opens read-only. If saving fails, **Save unavailable** appears in the panel. When quitting, you can cancel and keep playing or exit without saving.
+Deskies writes and flushes a temporary file before replacing the main save and refreshing `Mochi.bak`. If the main file is missing or damaged, Deskies tries the backup and shows **Save recovered** on success. If both copies are missing or damaged, it starts with defaults. An inaccessible or newer file opens read-only. **Save unavailable** warns if saving fails. When quitting, you can cancel and keep playing or exit without saving.
 
 ## Toys and furniture
 
-Right-click Mochi to bring out a toy, bed or bowl. Use **Decorate** in Home to add or remove the larger furniture.
+Right-click the selected pet to bring out a toy, bed or bowl. Use **Decorate** in Home to add or remove the larger furniture.
 
 | Menu command | How to use it |
 | --- | --- |
-| **Throw ball** | Click the ball for another toss, or drag and flick it. The faster the release, the farther it goes. Hold it still before letting go for a straight drop. Mochi chases it and bats it twice. |
-| **Fill food bowl** | Mochi approaches the mint bowl, takes three bites and gives you a heart. Click the bowl to serve another helping. |
-| **Send to bed** | Click the cushion to call Mochi for a nap. He also looks for it when he gets sleepy on his own. Click him to wake him. |
-| **Laser pointer** | Move the cursor to guide a glowing dot. Try a low sweep for a paw swipe or a higher one for a jump. Aim just above a clear window top to lead Mochi there. Toggle the command again to stop, or leave the pointer still for ten seconds. |
+| **Throw ball** | Click the ball for another toss, or drag and flick it. The faster the release, the farther it goes. Hold it still before letting go for a straight drop. Most pets bat it twice. Biscuit brings it back and Maple runs off with it. |
+| **Fill food bowl** | Your Deskie approaches the mint bowl, takes three bites and gives you a heart. Click the bowl to serve another helping. |
+| **Send to bed** | Click the cushion to call your Deskie for a nap. Click the sleeping pet to wake it. |
+| **Laser pointer** | Move the cursor to guide a glowing dot. Try a low sweep for a paw swipe or a higher one for a jump. Aim just above a clear window top to lead your Deskie there. Toggle the command again to stop, or leave the pointer still for ten seconds. |
 
 Drag the bowl or bed above a wide, clear window edge and release. It lands on the sill, rides along when the window moves, and falls if the ledge goes away. The ball can bounce off window tops, the bowl and the bed. The bed and bowl stay put until you drag them or their support changes.
 
-Right-click the ball, bed or bowl and choose **Put this away** to remove it. Right-click Mochi and choose **Put everything away** to clear his bed, bowl and ball and switch off the laser. The laser lets clicks through. It works independently of **Chase cursor**, which controls casual pursuit.
+Right-click the ball, bed or bowl and choose **Put this away** to remove it. Right-click the selected pet and choose **Put everything away** to clear the bed, bowl and ball and switch off the laser. The laser lets clicks through. It works independently of **Chase cursor**, which controls casual pursuit.
 
-## Playing with Mochi on the desktop
+## Playing on the desktop
+
+![Ember flies to a moving window while the other six Deskies roam](docs/friends.gif)
 
 ![Mochi climbs the right edge of a separate window, perches, moves with it and lands after it is hidden](docs/desktop-climb.gif)
 
-The clip shows the Windows build on a disposable cloud desktop under Wine. The checklist is a separate test window. The climb and landing respond to its actual position and visibility.
+Both desktop clips show Windows builds on a disposable cloud desktop under Wine. The checklists are separate test windows. Climbing, perching and landing respond to the actual position and visibility of each window.
 
 | Gesture or right-click command | What happens |
 | --- | --- |
-| Click | Pet him for a heart. A sleeping Mochi wakes and stretches. |
-| Drag and release | Pick him up, then let gravity choose his next landing. |
-| Move a visible cursor nearby | He follows along the floor or ledge, brakes and reaches out a paw. |
+| Click | Pet the selected Deskie for a heart or wake it up for a stretch. Click a friend to select them. |
+| Drag and release | Pick up the selected pet, then let gravity choose his next landing. |
+| Move a visible cursor nearby | The closest interested pet follows along the floor or ledge, brakes and reaches out. |
 | Chase cursor | Toggle automatic pursuit for this session. A hidden pointer never starts a chase. |
 | Take a nap / Wake up | Take a 15-second nap or wake up early. Automatic naps last 8–17 seconds. |
 | Stretch | Yawn, extend the front paws and lift the tail. |
@@ -143,7 +182,7 @@ The clip shows the Windows build on a disposable cloud desktop under Wine. The c
 | Stay here / Resume roaming | Pause or resume independent movement. Explicit play commands, gravity and moving surfaces still work. |
 | Jump / Quit Deskies | Jump from a surface or exit the app. |
 
-For climbing, use a restored window with at least 132 px of space above it, 117 px to one side, and at least 135 px of visible height. Another window covering the route can prevent a climb. The command is unavailable when Mochi is off the floor or has no reachable side.
+For climbing, use a restored window with at least 132 px of space above it, 117 px to one side, and at least 135 px of visible height. Another window covering the route can prevent a climb. The command is unavailable when the selected pet is off the floor or has no reachable side.
 
 ## Cloud build and verification
 
@@ -152,37 +191,49 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | Target | Output or checks |
 | --- | --- |
 | `make windows` | Unsigned, standalone `build/Deskies.exe` |
-| `make test` | Motion, Home, 1,536 single-piece designs, 1,555 furniture lists, 108 tower and aquarium visits, 162 sofa, box and hanging-ball visits, sprites, meters, saves, independent behavior and a preview replay |
-| `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation, save format and preview |
-| `make preview` | `build/Mochi.gif`, `build/Mochi.mp4`, the close-up `build/Home.gif` and `build/home-editor.png` |
-| `make smoke` | Wine 10 / Xvfb desktop, Home and restart tests on a disposable 1280×800 display. Requires wine64, xvfb-run and xauth. |
+| `make test` | All seven pets, motion, care, toys, sharing, portraits, travel, 3,328 single-piece designs, 30,941 furniture lists, 252 visits across the seven pets, save migration, all 2,400 single-bit changes to a current save, plus the preview replays |
+| `make soak` | Simulates a day with seven pets, moving windows, shared toys, repeated switches, travel, saves and reloads. Checks each pet’s progress after every save. |
+| `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation, save format, tests and animation renderers |
+| `make lineup` | `build/Lineup.mp4`, `build/Lineup.gif`, `build/Favorites.gif`, `build/Home-tour.mp4` and `build/Desktop-tour.mp4` |
+| `make preview` | Everything from `make lineup` plus `build/Mochi.gif`, `build/Mochi.mp4`, the close-up `build/Home.gif` and `build/home-editor.png` |
+| `make smoke` | Drives the Windows application on disposable 1280×800 Xvfb displays. Requires Wine 10 with wine64, xvfb-run and xauth. |
 
-The 35-second preview renders 875 frames at 25 fps using the app’s editor, artwork, simulation and save format. The scripted pointer adds the sofa, tower and box to the original nightstand, then saves. The preview checks the saved layout and shows a nap and wake-up, two peeks from the box and three swipes at the hanging ball. The landscape background, taskbar and pointer are demonstration artwork. The Windows tests separately launch fresh processes and read back real files.
+Set `ZIG` to the Zig binary if it is outside PATH. Run the commands from the repository root. Use a disposable cloud environment for the integration tests. Each test creates an isolated profile for its child process.
+
+The **17-second lineup** showcases the actual sprite renderer. The **56-second Home tour** follows seven separate sessions through favorite furniture, the tower, hanging ball, aquarium, sofa and box. The **40-second desktop tour** feeds scripted cursor and window positions to seven game sessions. It checks each climb, moving ledge, landing, chase, meal, nap and greeting as the frames render. The multi-view layouts, wallpaper and checklist windows in these demonstrations belong to the previews. In the app, friends share the same desktop.
+
+The **35-second Mochi walkthrough** uses the app’s editor, artwork, simulation and save format. Its 875 frames show a scripted pointer adding three pieces to the nightstand, saving, napping and waking, two peeks from the box and three swipes at the hanging ball. The Windows tests separately launch fresh processes and read back real files.
 
 ## Project layout
 
+- `species.h` describes each pet. `coats.h` and `poses.h` draw the individual features and actions. `tricks.h` animates tricks and tracks their landing surfaces.
+- `family.h` handles adoption, control changes, desktop friends, greetings, toy sharing and spacing. `roster.h` draws the pet picker.
 - `motion.h` handles the activity state, steering, collisions and window tracking independently of the artwork.
 - `care.h` tracks the three levels. `controls.h` connects panel actions, activity labels and meter animation to the pet.
 - `home.h` maps between room and desktop coordinates, chooses a clear landing spot and animates travel in either direction. `room_art.h` draws the room, furniture, controls and jump poses. `win_home.h` hosts the interactive Home window.
-- `decor.h` defines the five categories, the furniture list and position limits. `placement.h` adds, moves and removes individual pieces. `room_editor.h` manages the draft, snapping and history. `finishes.h`, `furnishings.h` and `picker.h` draw the options, room details and swatches.
+- `decor.h` defines the five categories, the furniture list and position limits. `placement.h` adds, moves and removes individual pieces. `room_editor.h` manages the draft, snapping and history. `finishes.h`, `furnishings.h`, `favorites.h` and `picker.h` draw the options, room details and swatches.
 - `home_play.h` chooses furniture visits, plans approaches, handles sofa naps and box hiding, animates climbing, and shares ball and fish coordinates with the artwork and input code.
-- `save.h` encodes and validates care and toy layouts. `home_save.h` reads all five save versions and stores both layouts, the selected space and decorations. `win_save.h` manages files and the recovery copy.
+- `save.h` encodes and validates care and toy layouts. `home_save.h` reads all six save versions and stores the adopted pets, levels, invitations, selected pet, both layouts, selected space and decorations. `win_save.h` manages files and the recovery copy.
 - `panel.h`, `letters.h` and `icons.h` draw the panel. `win_panel.h` hosts it in a separate Win32 window with named buttons and keyboard support.
 - `toys.h` handles decisions, object physics, pointer play, eating, bed use and interruptions. `props.h` draws the objects and thought bubbles.
 - `pixel.h` draws the 48×48 poses, expressions and effects. The desktop displays them at 3× scale.
 - `desktop.c` connects the simulation to the transparent Windows overlay, menu and input.
+- `lineup.c`, `gallery.c` and `playground.c` render the cast, Home and desktop tours. They share the scenery and layout in `preview_cast.h` and `preview_cards.h`.
 - `preview.c` runs the animated walkthrough. `preview_desktop.h` draws the fictional desktop. `test.c`, `tests/objects.c` and `tests/panel.c` exercise the portable code.
+- `tests/family.c` checks independent stats, interrupted tricks, sprites, fetch, ball theft, moving windows, cross-species furniture visits, group interactions and switching pets.
 - `tests/needs.c` checks priorities, interruptions, partial meals, boredom, naps, 1,500 layouts and two simulated hours of independent play.
 - `tests/save.c` checks the save format, damaged records, food, different desktop sizes and changing window ledges.
 - `tests/home.c` checks 2,500 round trips, room interactions, scales, lighting, migration, interrupted trips and corrupted saves.
 - `tests/decor.c` checks all single-piece designs, 4,000 placements, moving a sleeping Mochi, undo and redo, older saves and invalid choices.
 - `tests/furniture.c` checks the furniture combinations, crowded layouts, duplicate selection, precise landings, fish tracking, sofa choice, box concealment, paw contact with the swinging ball, edits during visits, care priorities and travel.
+- `tests/day.c` checks 24 simulated hours of play and compares all 21 meters through repeated save cycles. It shares the helpers in `tests/family_fixture.h` with the family tests.
+- `tests/windows_family.c` drives adoption, keyboard selection, tricks, favorites, six guest windows, handoff, fetch, theft, Solo and saved invitations. `tests/window_fixture.h` contains shared window helpers.
 - `tests/windows_home.c` follows the actual overlay in both directions, moves and minimizes Home, changes the decor, checks Cancel, tests a failed save and retry, and verifies saved layouts and all five furniture activities across restarts.
 - `tests/windows_smoke.c` checks the compiled app on a virtual display. It exercises a movable Win32 ledge, a nap and jump on the ledge, popup commands, transparent layers, panel controls, keyboard navigation and reopening a running session.
 - `tests/windows_restart.c` starts fresh processes to verify saving, restoring, removing toys, recovering from errors and acting independently after launch. `tests/save_fixture.h` isolates the Windows tests in temporary profile folders.
 
 ## Scope
 
-This prototype uses the primary monitor's work area. Cursor location, window geometry and window handles stay in memory and are excluded from saves. Deskies does not move the pointer, read window contents, inject into games, use the network or register for startup. The desktop overlays let clicks through empty space. The visible pet, ball, bowl and bed accept clicks.
+This prototype uses the primary monitor's work area. Cursor location, window geometry and window handles stay in memory and are excluded from saves. Deskies does not move the pointer, read window contents, inject into games, use the network or register for startup. The desktop overlays let clicks through empty space. The visible pets, ball, bowl and bed accept clicks.
 
 The integration test covers Wine on Linux. Native Windows 10/11, FiveM, exclusive fullscreen games and protected desktops remain unverified.

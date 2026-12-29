@@ -26,8 +26,21 @@ typedef struct {
   float time, hop, duration;
   float fromX, fromY, sillX, landX;
 } Trip;
+// The current pet gets priority over the one physical set of toys.
+// A visitor may borrow an idle item until the current pet needs it.
+// The current pet's slot is unused until a different pet takes over.
+typedef struct {
+  Pet members[PET_COUNT];
+  unsigned adopted, company, placed;
+  int nextFriend, meeting;
+  double greetAt, until;
+  Toys turn;
+  int borrower, nextTurn;
+  double shareAt;
+} Family;
 typedef struct {
   Space desk, room;
+  Family family;
   Decor decor;
   int indoors, nextPiece;
   uint8_t nextDangle[MAX_PIECES];
@@ -44,6 +57,10 @@ static inline Space *currentSpace(Home *h) {
 
 static inline void furnishRoom(Home *h) {
   h->decor = originalDecor();
+  h->family = (Family){.adopted = 1};
+  for (int i = 0; i < PET_COUNT; i++)
+    h->family.members[i] =
+        (Pet){.species = (Species)i, .dir = 1, .care = INITIAL_CARE};
   h->room =
       (Space){.world = {.area = {0, 0, ROOM_W, ROOM_H, 0},
                         .scale = 3,
@@ -123,10 +140,12 @@ static inline float chooseLanding(const Home *h, RoomView view,
 }
 #define GATHER_TIME .22f
 #define LAND_TIME .23f
+static inline void endFriendTurn(Home *h, double now);
 static inline int startTrip(Home *h, Pet *p, RoomView view, Box panelBounds) {
   Toys *t = &currentSpace(h)->toys;
   if (h->trip.active || t->dragging || p->held || view.zoom <= 0)
     return 0;
+  endFriendTurn(h, p->time);
   stopPlay(t, p);
   samplePointer(p, 0, 0, 0);
   float sill = openSill(h);
@@ -218,6 +237,9 @@ static inline int updateTrip(Home *h, Pet *p, RoomView view, float dt) {
     return 0;
   int dir = tripFrame(h, view).dir;
   h->indoors = !h->indoors;
+  h->family.placed = h->family.meeting = 0;
+  h->family.greetAt = p->time + 3;
+  h->family.shareAt = p->time + 8;
   Space *next = currentSpace(h);
   World *w = &next->world;
   p->x = h->indoors ? j->sillX : j->landX;
@@ -242,6 +264,7 @@ static inline int updateTrip(Home *h, Pet *p, RoomView view, float dt) {
   return 1;
 }
 
+#include "family.h"
 #include "home_play.h"
 static inline void advanceSpace(Home *h, Pet *p, float dt) {
   Space *s = currentSpace(h);
@@ -255,6 +278,9 @@ static inline void advanceSpace(Home *h, Pet *p, float dt) {
     considerSofa(h, p);
     considerFurniture(h, p);
   }
-  if (!h->indoors)
+  if (!h->indoors) {
     advanceObjects(&h->room.world, &h->room.toys, dt);
+    if (h->family.company)
+      advanceFriends(h, p, dt);
+  }
 }

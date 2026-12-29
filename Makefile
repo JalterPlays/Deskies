@@ -4,12 +4,12 @@ SHELL := /bin/bash
 ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
-HEADERS = motion.h pixel.h toys.h props.h care.h
-HOME_HEADERS = home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
-PANEL_HEADERS = decor.h controls.h letters.h icons.h panel.h
+HEADERS = decor.h motion.h pixel.h toys.h props.h care.h species.h tricks.h coats.h poses.h
+HOME_HEADERS = favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
+PANEL_HEADERS = roster.h decor.h controls.h letters.h icons.h panel.h
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
-.PHONY: all test sanitize preview windows smoke
+.PHONY: all test sanitize preview windows smoke lineup soak
 all: test windows preview
 
 build:
@@ -19,7 +19,7 @@ windows: build/Deskies.exe
 build/Deskies.exe: desktop.c win_panel.h win_home.h win_save.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< -luser32 -lgdi32 -ldwmapi -o $@
 
-test: build/test build/objects build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/preview
+test: build/test build/objects build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground
 	build/test
 	build/objects
 	build/test-panel
@@ -28,6 +28,10 @@ test: build/test build/objects build/test-panel build/test-save build/test-needs
 	build/test-home
 	build/test-decor
 	build/test-furniture
+	build/test-family
+	build/gallery --trace
+	build/playground --trace
+	build/lineup 96 >/dev/null
 	build/preview --trace 2> build/trajectory.txt
 
 build/test: test.c $(HEADERS) | build
@@ -54,6 +58,15 @@ build/test-decor: tests/decor.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | bu
 build/test-furniture: tests/furniture.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
+build/test-family: tests/family.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+soak: build/test-day
+	build/test-day
+
+build/test-day: tests/day.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
 sanitize: | build
 	$(CC) $(WARN) -O1 -g $(SANITIZE) test.c -lm -o build/sanitize
 	build/sanitize
@@ -71,13 +84,55 @@ sanitize: | build
 	build/sanitize-decor
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/furniture.c -lm -o build/sanitize-furniture
 	build/sanitize-furniture
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/family.c -lm -o build/sanitize-family
+	build/sanitize-family
 	$(CC) $(WARN) -O1 -g $(SANITIZE) preview.c -lm -o build/sanitize-preview
 	build/sanitize-preview > /dev/null
+	$(CC) $(WARN) -O1 -g $(SANITIZE) lineup.c -lm -o build/sanitize-lineup
+	build/sanitize-lineup > /dev/null
+	$(CC) $(WARN) -O1 -g $(SANITIZE) gallery.c -lm -o build/sanitize-gallery
+	build/sanitize-gallery --tour > /dev/null
+	$(CC) $(WARN) -O1 -g $(SANITIZE) playground.c -lm -o build/sanitize-playground
+	build/sanitize-playground > /dev/null
 
 build/preview: preview.c preview_desktop.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
-preview: build/Mochi.gif build/Mochi.mp4 build/Home.gif build/home-editor.png
+CAST_DEPS = preview_cast.h preview_desktop.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS)
+build/lineup: lineup.c $(CAST_DEPS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/playground: playground.c preview_cards.h $(CAST_DEPS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/gallery: gallery.c preview_cards.h $(CAST_DEPS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+READ_FRAMES = ffmpeg -nostdin -loglevel error -f rawvideo -pixel_format bgra -video_size 1280x800 -framerate 25 -i -
+WRITE_VIDEO = -an -c:v libx264 -crf 12 -preset fast -pix_fmt yuv420p -movflags +faststart
+SMALL = fps=15,scale=640:400:flags=area
+
+lineup: build/Lineup.mp4 build/Lineup.gif build/Home-tour.mp4 build/Favorites.gif build/Desktop-tour.mp4
+
+build/Lineup.mp4: build/lineup
+	$< | $(READ_FRAMES) $(WRITE_VIDEO) -y $@
+
+build/Desktop-tour.mp4: build/playground
+	$< | $(READ_FRAMES) $(WRITE_VIDEO) -y $@
+
+build/Home-tour.mp4: build/gallery
+	$< --tour | $(READ_FRAMES) $(WRITE_VIDEO) -y $@
+
+# Keep the small loops at half resolution for the README.
+build/Lineup.gif: build/lineup
+	$< | $(READ_FRAMES) -vf '$(SMALL),palettegen' -frames:v 1 -y build/lineup-colors.png
+	$< | $(READ_FRAMES) -i build/lineup-colors.png -filter_complex '[0:v]$(SMALL)[v];[v][1:v]paletteuse=dither=none' -loop 0 -y $@
+
+build/Favorites.gif: build/gallery
+	$< | $(READ_FRAMES) -vf '$(SMALL),palettegen' -frames:v 1 -y build/favorite-colors.png
+	$< | $(READ_FRAMES) -i build/favorite-colors.png -filter_complex '[0:v]$(SMALL)[v];[v][1:v]paletteuse=dither=none' -loop 0 -y $@
+
+preview: lineup build/Mochi.gif build/Mochi.mp4 build/Home.gif build/home-editor.png
 build/scene.mkv: build/preview
 	$< | ffmpeg -loglevel error -f rawvideo -pixel_format bgra -video_size 1280x800 -framerate 25 -i - -c:v ffv1 -y $@
 
@@ -109,9 +164,13 @@ build/smoke.exe: tests/windows_smoke.c tests/save_fixture.h $(HOME_HEADERS) $(HE
 build/restart.exe: tests/windows_restart.c tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
 
-build/home.exe: tests/windows_home.c tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
+build/home.exe: tests/windows_home.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
+
+build/family.exe: tests/windows_family.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
 
 # Run only on a disposable virtual display, never on the current desktop.
-smoke: windows build/smoke.exe build/restart.exe build/home.exe
+smoke: windows build/smoke.exe build/restart.exe build/home.exe build/family.exe
 	cd build && timeout 165 xvfb-run -a -s '-screen 0 1280x800x24' bash -ec 'wine64 smoke.exe && wine64 restart.exe && wine64 home.exe'
+	cd build && timeout 100 xvfb-run -a -s '-screen 0 1280x800x24' wine64 family.exe

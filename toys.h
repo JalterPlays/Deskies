@@ -17,6 +17,9 @@ typedef struct {
   int food, inBed, hits, hasPounced;
   float age, rest, idle, lastX, lastY, glow;
   float napLength;
+  // Biscuit retrieves the loose ball. Maple carries it to a hiding place.
+  int carrying, returnDir;
+  float returnX, carriedFor;
   // Only live decisions belong here. A restart re-evaluates the saved needs.
   int independent, asking, mealSize;
   Layer reward;
@@ -123,6 +126,20 @@ static void updateItem(World *w, Layer k, Item *a, float dt) {
 }
 static void stopPlay(Toys *t, Pet *p) {
   endVisit(p);
+  p->trickQueued = 0;
+  p->hello = 0;
+  if (p->activity == TRICK) {
+    if (!p->support)
+      drop(p);
+    else
+      relax(p);
+  }
+  if (t->carrying) {
+    Item *a = &t->items[BALL];
+    a->support = 0;
+    a->vx = a->vy = 0;
+    t->carrying = 0;
+  }
   if ((t->focus == BED || (p->activity == NAP && p->elapsed > 0)) &&
       p->care.energy <= TIRED_AT)
     p->nextNap = p->time + 30;
@@ -148,6 +165,10 @@ static void beginPlay(Toys *t, Pet *p, Layer k) {
   if (onWall(p))
     drop(p);
   t->focus = k;
+  if (k == BALL) {
+    t->returnX = p->x;
+    t->carriedFor = 0;
+  }
   t->rest = t->age = t->idle = t->glow = 0;
   t->hits = t->hasPounced = 0;
   p->love = 0;
@@ -283,6 +304,9 @@ static inline void pointAt(World *w, Toys *t, Pet *p, int visible, float x,
   int active = visible && !t->dragging && !p->held && x >= w->area.x &&
                x < w->area.r && y >= w->area.y && y < w->area.b;
   samplePointer(p, active && !t->focus && !p->paused, x, y);
+  if (active && t->focus == BALL && p->species == BISCUIT && !t->independent &&
+      t->carriedFor < 3.5f)
+    t->returnX = x;
   Item *dot = &t->items[LASER];
   if (t->focus != LASER || !active) {
     dot->visible = 0;
@@ -337,7 +361,8 @@ static void followTarget(World *w, Pet *p, float x, float speed, float dt) {
   int s = w->scale;
   if (fabsf(dx) > s)
     p->dir = dx > 0 ? 1 : -1;
-  float a = s * 780, limit = fminf(speed * s, sqrtf(2 * a * fabsf(dx)));
+  float a = s * 780, limit = fminf(speed * s * pets[p->species].pace,
+                                   sqrtf(2 * a * fabsf(dx)));
   float want = clamp(dx / dt, -limit, limit);
   p->vx += clamp(want - p->vx, -a * dt, a * dt);
   if (fabsf(p->vx * dt) >= fabsf(dx) && dx * p->vx >= 0) {
@@ -414,6 +439,62 @@ static void considerNeeds(Toys *t, Pet *p, float dt) {
       (p->care.happiness <= BORED_AT || t->quiet >= BORED_SECONDS))
     chooseItem(t, p, BALL);
 }
+static inline void requestTrick(World *w, Toys *t, Pet *p) {
+  if (p->held || t->dragging)
+    return;
+  stopPlay(t, p);
+  if (onWall(p))
+    drop(p);
+  samplePointer(p, 0, 0, 0);
+  relax(p);
+  p->love = 0;
+  p->trickQueued = 1;
+  t->chooseAfter = p->time + 3;
+  entertained(t, p);
+  if (p->support)
+    startTrick(w, p);
+}
+// Keep the physical ball attached to the muzzle, even when the retriever
+// jumps down. Other commands and a new drag can interrupt at any point.
+static inline void returnBall(World *w, Toys *t, Pet *p, float dt) {
+  float s = w->scale;
+  Item *a = &t->items[BALL];
+  t->carriedFor += dt;
+  float goal = clamp(t->returnX, w->area.x + 9 * s, w->area.r - 9 * s);
+  if (fabsf(goal - p->x) > 33 * s)
+    t->returnDir = goal > p->x ? 1 : -1;
+  if (goal < w->area.x + 40 * s)
+    t->returnDir = -1;
+  if (goal > w->area.r - 40 * s)
+    t->returnDir = 1;
+  float x = clamp(goal - 18 * s * t->returnDir, w->area.x + 24 * s,
+                  w->area.r - 24 * s);
+  if (p->support == FLOOR_ID) {
+    followTarget(w, p, x, 109, dt);
+    if (fabsf(x - p->x) < s && t->carriedFor > .38f) {
+      p->dir = t->returnDir;
+      a->support = 0;
+      a->x = goal;
+      a->y = p->y - 10 * s;
+      a->vx = 0;
+      a->vy = 0;
+      t->carrying = 0;
+      adjustCare(&p->care, 1, 6, -2.5);
+      finish(t, p);
+      return;
+    }
+  } else if (p->support) {
+    p->destination = FLOOR_ID;
+    jumpTo(w, p, x, w->area.b);
+  }
+  if (p->activity != RETRIEVE)
+    change(p, RETRIEVE);
+  a->x = p->x + p->dir * 13 * s;
+  a->y = p->y - (13 + fabsf(sinf(p->elapsed * 9))) * s;
+  a->vx = a->vy = 0;
+  a->support = 0;
+  fitItem(w, BALL, a);
+}
 static void toyStep(World *w, Toys *t, Pet *p, float dt) {
   Layer k = t->focus;
   Item *a = &t->items[k];
@@ -425,6 +506,10 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
   if ((k == LASER && t->idle > 10) || (k != LASER && t->age > 25)) {
     stopPlay(t, p);
     t->chooseAfter = p->time + 10;
+    return;
+  }
+  if (t->carrying) {
+    returnBall(w, t, p, dt);
     return;
   }
   if (t->asking) {
@@ -495,6 +580,20 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
       return;
     p->dir = dx >= 0 ? 1 : -1;
     p->vx = 0;
+    if (t->hits == 1 && (p->species == BISCUIT || p->species == MAPLE)) {
+      if (p->species == MAPLE) {
+        // Steal it away to the quieter end of the floor.
+        t->returnX = p->x < (w->area.x + w->area.r) / 2 ? w->area.r - 16 * s
+                                                        : w->area.x + 16 * s;
+      }
+      t->carrying = 1;
+      t->carriedFor = 0;
+      t->returnDir = t->returnX > p->x ? 1 : -1;
+      t->hits++;
+      p->destination = FLOOR_ID;
+      returnBall(w, t, p, dt);
+      return;
+    }
     change(p, BAT_BALL);
     int d = p->dir;
 
@@ -589,12 +688,13 @@ static void bumpFurniture(World *w, Toys *t, float oldX, float oldY) {
 static inline void advanceObjects(World *w, Toys *t, float dt) {
   Item before = t->items[BALL];
   for (int k = BED; k <= BALL; k++)
-    if ((Layer)k != t->dragging)
+    if ((Layer)k != t->dragging && !(k == BALL && t->carrying))
       updateItem(w, k, &t->items[k], dt);
-  bumpFurniture(w, t, before.x, before.y);
+  if (!t->carrying)
+    bumpFurniture(w, t, before.x, before.y);
 }
-static inline void advance(World *w, Toys *t, Pet *p, float dt) {
-  advanceObjects(w, t, dt);
+// Each pet has independent motion. The shared items advance once per tick.
+static inline void advancePet(World *w, Toys *t, Pet *p, float dt) {
   if (p->held)
     return;
   if (p->paused && t->independent)
@@ -611,6 +711,15 @@ static inline void advance(World *w, Toys *t, Pet *p, float dt) {
     Item *a = &t->items[t->focus];
     p->destination = a->support ? a->support : FLOOR_ID;
   }
+  if (p->species != MOCHI && !p->nextTrick)
+    p->nextTrick = p->time + pets[p->species].interval;
+  if (!t->focus && !t->dragging && !p->paused && !p->trickQueued &&
+      p->nextTrick && p->nextTrick <= p->time && p->activity == ROAM &&
+      p->support && p->settle <= 0 && p->love <= 0 && p->pointer.recent <= 0 &&
+      !p->nextNap && p->time >= t->chooseAfter && p->care.energy > TIRED_AT &&
+      (p->care.hunger < HUNGRY_AT ||
+       (!t->items[BOWL].visible && p->care.hunger < 80)))
+    requestTrick(w, t, p);
   step(w, p, dt);
   if (t->focus) {
     toyStep(w, t, p, dt);
@@ -625,4 +734,8 @@ static inline void advance(World *w, Toys *t, Pet *p, float dt) {
     t->napLength = p->napFor;
     chooseItem(t, p, BED);
   }
+}
+static inline void advance(World *w, Toys *t, Pet *p, float dt) {
+  advanceObjects(w, t, dt);
+  advancePet(w, t, p, dt);
 }

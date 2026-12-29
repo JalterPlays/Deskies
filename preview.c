@@ -31,35 +31,40 @@ static float ease(int n, int a, int b) {
   float f = clamp((n - a) / (float)(b - a), 0, 1);
   return f * f * (3 - 2 * f);
 }
+static Key swatchCenter(int frame, EditControl id) {
+  ButtonRect b = editButton(id);
+  return (Key){frame, LEFT + 2 * b.x + b.w, TOP + 2 * b.y + b.h};
+}
 static Point cursorPosition(int n) {
-  const Key keys[] = {{0, 760, 590},
-                      {6, 760, 590},
-                      {EDIT - 4, 414, 92},
-                      {EDIT + 4, 414, 92},
-                      {ADD_SOFA - 5, 1058, 362},
-                      {ADD_SOFA + 5, 1058, 362},
-                      {ADD_TOWER - 5, 992, 362},
-                      {ADD_TOWER + 5, 992, 362},
-                      {ADD_BOX - 5, 1124, 362},
-                      {ADD_BOX + 6, 1124, 362},
-                      {SAVE - 6, 1033, 635},
-                      {SAVE + 6, 1033, 635},
-                      {DOZE - 8, 186, 533},
-                      {DOZE + 4, 186, 533},
-                      {DOZE + 24, 763, 610},
-                      {WAKE - 25, 763, 610},
-                      {WAKE - 6, 880, 543},
-                      {WAKE + 5, 880, 543},
-                      {WAKE + 18, 763, 610},
-                      {HIDE - 31, 763, 610},
-                      {HIDE - 9, 434, 554},
-                      {HIDE + 4, 434, 554},
-                      {HIDE + 21, 763, 610},
-                      {BAT - 33, 763, 610},
-                      {BAT - 10, 550, 382},
-                      {BAT + 3, 550, 382},
-                      {BAT + 20, 763, 610},
-                      {END_FRAME, 763, 610}};
+  const Key keys[] = {
+      {0, 760, 590},
+      {6, 760, 590},
+      {EDIT - 4, 414, 92},
+      {EDIT + 4, 414, 92},
+      swatchCenter(ADD_SOFA - 5, swatchFor(FURNITURE, SOFA)),
+      swatchCenter(ADD_SOFA + 5, swatchFor(FURNITURE, SOFA)),
+      swatchCenter(ADD_TOWER - 5, swatchFor(FURNITURE, CAT_TOWER)),
+      swatchCenter(ADD_TOWER + 5, swatchFor(FURNITURE, CAT_TOWER)),
+      swatchCenter(ADD_BOX - 5, swatchFor(FURNITURE, CARDBOARD)),
+      swatchCenter(ADD_BOX + 6, swatchFor(FURNITURE, CARDBOARD)),
+      swatchCenter(SAVE - 6, EC_SAVE),
+      swatchCenter(SAVE + 6, EC_SAVE),
+      {DOZE - 8, 186, 533},
+      {DOZE + 4, 186, 533},
+      {DOZE + 24, 763, 610},
+      {WAKE - 25, 763, 610},
+      {WAKE - 6, 880, 543},
+      {WAKE + 5, 880, 543},
+      {WAKE + 18, 763, 610},
+      {HIDE - 31, 763, 610},
+      {HIDE - 9, 434, 554},
+      {HIDE + 4, 434, 554},
+      {HIDE + 21, 763, 610},
+      {BAT - 33, 763, 610},
+      {BAT - 10, 550, 382},
+      {BAT + 3, 550, 382},
+      {BAT + 20, 763, 610},
+      {END_FRAME, 763, 610}};
   for (size_t i = 1; i < sizeof keys / sizeof keys[0]; i++) {
     Key a = keys[i - 1], b = keys[i];
     if (n <= b.frame) {

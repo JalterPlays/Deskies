@@ -1,5 +1,6 @@
 #pragma once
 #include "care.h"
+#include "species.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -9,9 +10,23 @@ typedef struct {
   uintptr_t id;
 } Box;
 typedef struct {
+  uintptr_t window;
+  float x;
+} Perch;
+typedef struct {
   Box area, windows[256];
   int count, scale;
+  // Only used for voluntary route choices, never for collision or gravity.
+  Perch occupied[PET_COUNT];
+  int occupiedCount;
 } World;
+static inline int freePerch(const World *w, uintptr_t window, float x) {
+  for (int i = 0; i < w->occupiedCount; i++)
+    if (w->occupied[i].window == window &&
+        fabsf(w->occupied[i].x - x) < 38 * w->scale)
+      return 0;
+  return 1;
+}
 
 typedef enum {
   ROAM,
@@ -27,6 +42,8 @@ typedef enum {
   BAT_BALL,
   EAT,
   POUNCE,
+  TRICK,
+  RETRIEVE,
   VISIT_LAND,
   VISIT_APPROACH,
   TOWER_SPRING,
@@ -41,6 +58,7 @@ typedef enum {
   BOX_HIDE,
   BOX_POP,
   BAT_DANGLE,
+  FAVORITE_PLAY,
   VISIT_RETURN
 } Activity;
 
@@ -74,9 +92,20 @@ typedef struct {
   float elapsed, napFor, cooldown, settle;
   Pointer pointer;
   Route route;
+  Perch landing;
   Visit visit;
   double nextVisit;
   Care care;
+  Species species;
+  // The place a trick started and the target of a moving trick.
+  struct {
+    float x, y, tx, ty, duration;
+    uintptr_t support;
+    Box base;
+  } trick;
+  double nextTrick;
+  float hello;
+  int trickQueued;
 } Pet;
 #define FLOOR_ID UINTPTR_MAX
 static float clamp(float v, float a, float b) { return fmaxf(a, fminf(b, v)); }
@@ -137,6 +166,7 @@ static inline void endVisit(Pet *p) {
   change(p, ROAM);
 }
 static void detach(Pet *p) {
+  p->landing = (Perch){0};
   p->ignore = p->support;
   p->ignoreTime = .30f;
   p->support = 0;
@@ -224,7 +254,8 @@ static void pursue(World *w, Pet *p, float dt) {
     adjustCare(&p->care, 0, 1, -.5);
     return;
   }
-  float speed = p->dir * fminf(123 * s, sqrtf(2 * 620 * s * gap));
+  float speed =
+      p->dir * fminf(123 * s * pets[p->species].pace, sqrtf(2 * 620 * s * gap));
   p->vx += clamp(speed - p->vx, -dt * 760 * s, dt * 760 * s);
   float x = p->x + p->vx * dt;
   // Stop at a ledge instead of running after the pointer into space.
@@ -269,7 +300,8 @@ static Route nearestSide(World *w, Pet *p) {
     for (int side = 1; side >= -1; side -= 2) {
       Box a = w->windows[i];
       float d = fabsf(edge(a, side) - side * 15 * w->scale - p->x);
-      if (d < distance && clearSide(w, i, side)) {
+      if (d < distance && clearSide(w, i, side) &&
+          freePerch(w, a.id, edge(a, side) + side * 17 * w->scale)) {
         best.window = a;
         best.side = side;
         distance = d;
@@ -365,6 +397,7 @@ static void hop(World *w, Pet *p) {
   int s = w->scale;
   // Choose a nearby visible portion of another window.
   float best = 420 * s, tx = 0, ty = 0;
+  uintptr_t window = 0;
   for (int i = 0; i < w->count; i++) {
     Box a = w->windows[i];
     if (a.id == p->support)
@@ -373,7 +406,8 @@ static void hop(World *w, Pet *p) {
           r = fminf(a.r - 12 * s, w->area.r - 24 * s);
     for (float x = l; x <= r; x += 10 * s) {
       float score = fabsf(x - p->x) + fabsf(a.y - p->y) * .15f;
-      if (score < best && exposed(w, i, x)) {
+      if (score < best && exposed(w, i, x) && freePerch(w, a.id, x)) {
+        window = a.id;
         best = score;
         tx = x;
         ty = a.y;
@@ -393,10 +427,13 @@ static void hop(World *w, Pet *p) {
     } else
       p->vx = p->dir * 65 * s;
     detach(p);
+    if (target)
+      p->landing = (Perch){window, tx};
     p->ignoreTime = target ? .3f : 1.0f;
   } else
     p->wait = 1;
 }
+#include "tricks.h"
 static void step(World *w, Pet *p, float dt) {
   int s = w->scale;
   p->time += dt;
@@ -405,6 +442,11 @@ static void step(World *w, Pet *p, float dt) {
   if (p->held)
     return;
   passTime(&p->care, dt, p->activity == NAP, !p->support || fabsf(p->vx) > 0);
+  p->hello -= dt;
+  if (p->activity == TRICK) {
+    trickStep(w, p, dt);
+    return;
+  }
   if (p->support == FLOOR_ID)
     p->y = w->area.b;
   else if (p->support) {
@@ -437,6 +479,10 @@ static void step(World *w, Pet *p, float dt) {
   if (p->activity == APPROACH || onWall(p)) {
     climbStep(w, p, dt);
     constrain(w, p);
+    return;
+  }
+  if (p->support && !p->destination && p->trickQueued) {
+    startTrick(w, p);
     return;
   }
   if (p->support && !p->destination) {
@@ -474,7 +520,7 @@ static void step(World *w, Pet *p, float dt) {
         if (p->wait <= 0)
           hop(w, p);
         else if (p->wait > .95f) {
-          p->vx = p->dir * 58 * s;
+          p->vx = p->dir * 58 * s * pets[p->species].pace;
           p->x += p->vx * dt;
         }
       }
@@ -500,6 +546,7 @@ static void step(World *w, Pet *p, float dt) {
         land = a;
     }
     if (p->vy >= 0 && p->y >= land.y) {
+      p->landing = (Perch){0};
       p->support = land.id;
       p->base = land;
       p->y = land.y;

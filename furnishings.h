@@ -288,6 +288,7 @@ static void catTower(float t, const Pet *guest) {
   disc(33, 190, 3, 0xffe78c);
   glint(33, 190, 4);
 }
+#include "favorites.h"
 static void drawPiece(Piece a, float t, float day, const Pet *guest) {
   noise = 129;
   int x = a.x;
@@ -310,8 +311,11 @@ static void drawPiece(Piece a, float t, float day, const Pet *guest) {
   case CARDBOARD:
     carton(guest);
     break;
-  default:
+  case NIGHTSTAND:
     nightstand(x, day);
+    break;
+  default:
+    favoriteArt(a.kind, t, day, guest);
   }
   offsetX = offsetY = 0;
 }

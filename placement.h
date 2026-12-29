@@ -51,9 +51,12 @@ static inline int addPiece(Decor *d, int kind) {
   if (d->count >= MAX_PIECES || (unsigned)kind >= FURNITURE_COUNT)
     return -1;
   int id = d->count, bestCost = 1000000;
-  const int anchors[FURNITURE_COUNT] = {[NIGHTSTAND] = 290, [BOOKSHELF] = 33,
-                                        [AQUARIUM] = 36,    [CAT_TOWER] = 278,
-                                        [SOFA] = 44,        [CARDBOARD] = 190};
+  const int anchors[FURNITURE_COUNT] = {
+      [NIGHTSTAND] = 290, [BOOKSHELF] = 33, [AQUARIUM] = 36,
+      [CAT_TOWER] = 278,  [SOFA] = 44,      [CARDBOARD] = 190,
+      [SCRATCHER] = 273,  [KENNEL] = 54,    [TUNNEL] = 154,
+      [FOX_LOG] = 230,    [GROVE] = 275,    [ICE_RINK] = 148,
+      [FIRE_NEST] = 47};
   int preferred = anchors[kind];
   Decor best = *d;
   for (int x = FURN_MIN; x <= FURN_MAX; x++) {

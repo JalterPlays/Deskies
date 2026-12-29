@@ -132,25 +132,27 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
     uiBox(2, 27 + 8 * j, 192, 8, sky[j]);
   for (int i = 0; i < 30; i++) {
     int x = 5 + (i * 47) % 185, y = 30 + (i * 17) % 38;
-    if (x >= 68 && x < 167 && y >= 33)
+    if (x >= 67 && x < 187 && y >= 33)
       continue;
     double phase = sin(p->time * 2 + 3 * i);
     uiStar(x, y, phase > .55, phase > .55 ? 0xffdfa5 : 0xaea0d7);
   }
-  // Far mountains, near foothills and a crescent moon.
+  // Far mountains and near foothills.
   for (int x = 2; x < 194; x++) {
     int y = 72 + (int)(4 * cos(.12 * x) - 2 * sin(.32 * x));
     uiBox(x, y, 1, 83 - y, 0x70589a);
     y = 76 + (int)(3 * sin(.101 * x));
     uiBox(x, y, 1, 83 - y, 0x544483);
   }
-  for (int j = -7; j <= 7; j++)
-    for (int i = -7; i <= 7; i++)
-      if (i * i + j * j <= 54 && (i - 3) * (i - 3) + (j + 3) * (j + 3) > 43)
-        uiBox(177 + i, 42 + j, 1, 1, i + j < 4 ? 0xffefa6 : 0xffc975);
-  uiStar(163, 47, 1, 0xffffcf);
-  uiStar(164, 32, 1, 0xffdaab);
-  // The portrait responds to the same activity as the cat on the desktop.
+  ButtonRect b = buttons[UI_PETS];
+  int d = ui->pressed == UI_PETS;
+  uiRound(b.x, b.y + d, b.w, b.h - d, 3, INK);
+  uiRound(b.x + 1, b.y + 1 + d, b.w - 2, b.h - 2 - d, 2, 0x659eb4);
+  uiRound(b.x + 1, b.y + 1 + d, b.w - 2, b.h - 4, 2,
+          ui->hot == UI_PETS ? HILITE : 0xa2ead5);
+  uiText(b.x + (b.w - textSpan("Pets", 1, 1)) / 2, b.y + 5 + d, "Pets", 1, 1,
+         INK);
+  // The portrait responds to the same activity as the pet on the desktop.
   int asleep = sleeping(p);
   int play = t->focus == BALL || t->focus == LASER;
   int pressed = ui->pressed == UI_PET;
@@ -165,10 +167,13 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
                   ? HUNT
                   : BRIGHT;
   memset(pixels, 0, sizeof pixels);
-  body(24, 35, 12, 9);
-  scarf(24, 26 + bob);
-  face(24, 8 + bob + (asleep ? 2 : 0), mood);
-  uiSprite(10, 31, 11, 8, 27, 26, 2);
+  paintAs(p->species, p->time, p->activity);
+  int top = p->species == CLOVER ? 6 : p->species == EMBER ? 4 : 3;
+  body(24, top + 27, 12, 9);
+  scarf(24, top + 18 + bob);
+  face(24, top + bob + asleep, mood);
+  uiSprite(5, 29, 8, 0, 32, 27, 2);
+  paintAs(MOCHI, 0, ROAM);
   if (asleep) {
     int rise = (int)fmod(p->elapsed * 5, 6);
     uiText(62, 42 - rise, "z", 1, 0, HILITE);
@@ -176,16 +181,16 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
   } else if (ui->hot == UI_PET || p->love > 0) {
     uiIcon(51, 28 + (int)(2 * sin(p->time * 6)), ICON_HEART);
   }
-  uiText(75, 39, "Mochi", 2, 1, INK);
-  uiText(75, 37, "Mochi", 2, 1, 0xffedc6);
+  uiText(70, 39, pets[p->species].name, 2, 1, INK);
+  uiText(70, 37, pets[p->species].name, 2, 1, 0xffedc6);
   const char *status = ui->travelling
                            ? (ui->indoors ? "Heading out!" : "Heading home")
                        : ui->notice && p->time < ui->noticeUntil &&
                                !visiting(p) && !t->focus && p->love <= 0
                            ? ui->notice
                            : activityText(p, t);
-  uiText(75, 59, status, 1, 0, 0x402c5e);
-  uiText(75, 58, status, 1, 0, HILITE);
+  uiText(71, 59, status, 1, 0, 0x402c5e);
+  uiText(71, 58, status, 1, 0, HILITE);
   uiBox(2, 82, 192, 2, INK);
 }
 
@@ -282,17 +287,39 @@ static void arrangeButton(Control k, const Toys *t, const PanelState *ui) {
   }
   uiText(x + 14, y + 1, label, 1, 0, ok ? INK : set ? 0x476852 : 0x9e7969);
 }
-static void homeButton(Control k, const PanelState *ui) {
+static void homeButton(Control k, const PanelState *ui, Species id) {
   ButtonRect b = buttons[k];
   int plain = k == UI_HOME, hot = ui->hot == k, d = ui->pressed == k ? 2 : 0;
-  int base = plain ? 0xffdba5 : ui->indoors ? 0x90e6c8 : 0xdac1ff;
-  int shade = plain ? 0xd58567 : ui->indoors ? 0x4eaf9c : 0xa883ce;
+  int base = k == UI_TRICK ? pets[id].accent
+             : plain       ? 0xffdba5
+             : ui->indoors ? 0x90e6c8
+                           : 0xdac1ff;
+  int shade = k == UI_TRICK ? 0xbf7581
+              : plain       ? 0xd58567
+              : ui->indoors ? 0x4eaf9c
+                            : 0xa883ce;
   int y = b.y + d;
   uiRound(b.x, y, b.w, b.h - d, 3, INK);
   uiRound(b.x + 1, y + 1, b.w - 2, b.h - d - 2, 2, shade);
   uiRound(b.x + 1, y + 1, b.w - 2, b.h - 5, 2, HILITE);
   uiRound(b.x + 2, y + 3, b.w - 4, b.h - 8, 1, hot ? HILITE : base);
+  if (k == UI_TRICK) {
+    const char *name = pets[id].trick;
+    int width = textSpan(name, 1, 0);
+    int star = width < 32;
+    int left = b.x + (b.w - width - 10 * star) / 2;
+    if (star) {
+      uiStar(left + 3, y + 11, 3, INK);
+      uiStar(left + 3, y + 11, 2, HILITE);
+    }
+    uiText(left + 10 * star, y + 8, name, 1, 0, INK);
+    return;
+  }
   const char *label = plain ? "Home" : travelLabel(ui->indoors, ui->travelling);
+  if (textSpan(label, 1, 0) + 24 > b.w) {
+    uiText(b.x + (b.w - textSpan(label, 1, 0)) / 2, y + 8, label, 1, 0, INK);
+    return;
+  }
   int left = b.x + (b.w - textSpan(label, 1, 0) - 18) / 2;
   uiText(left + 18, y + 8, label, 1, 0, INK);
   if (plain) {
@@ -313,6 +340,7 @@ static void homeButton(Control k, const PanelState *ui) {
     }
   }
 }
+#include "roster.h"
 static inline void renderPanel(const Pet *p, const Toys *t,
                                const PanelState *ui) {
   memset(panelImage, 0, sizeof panelImage);
@@ -321,17 +349,27 @@ static inline void renderPanel(const Pet *p, const Toys *t,
   uiRound(2, 2, PANEL_W - 4, PANEL_H - 7, 4, 0xffd5a4);
   uiRound(4, 3, PANEL_W - 8, PANEL_H - 10, 3, PAPER);
   titleBar(ui);
-  profile(p, t, ui);
-  for (int i = 0; i < 3; i++)
-    meter(ui, i);
-  arrangeButton(UI_SET_OUT, t, ui);
-  arrangeButton(UI_CLEAR, t, ui);
-  for (Control k = UI_FEED; k <= UI_LASER; k++)
-    toyButton(k, p, t, ui);
-  homeButton(UI_HOME, ui);
-  homeButton(UI_TRAVEL, ui);
-  if (ui->focus > UI_NONE && ui->focus < UI_COUNT) {
-    ButtonRect b = buttons[ui->focus];
+  ButtonRect b = {0};
+  if (ui->picking) {
+    roster(p, ui);
+    if (ui->focusRow)
+      b = rosterRect(ui->focusRow);
+  } else {
+    profile(p, t, ui);
+    for (int i = 0; i < 3; i++)
+      meter(ui, i);
+    arrangeButton(UI_SET_OUT, t, ui);
+    arrangeButton(UI_CLEAR, t, ui);
+    for (Control k = UI_FEED; k <= UI_LASER; k++)
+      toyButton(k, p, t, ui);
+    homeButton(UI_HOME, ui, p->species);
+    homeButton(UI_TRAVEL, ui, p->species);
+    homeButton(UI_TRICK, ui, p->species);
+  }
+  if (ui->focus > UI_NONE && ui->focus < UI_COUNT &&
+      (!ui->picking || titleControl(ui->focus)))
+    b = buttons[ui->focus];
+  if (b.w) {
     int color = ui->focus == UI_PET ? HILITE : 0x3c3586;
     for (int x = 4; x < b.w - 3; x += 3) {
       uiBox(b.x + x, b.y + 2, 2, 1, color);

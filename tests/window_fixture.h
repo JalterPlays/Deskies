@@ -1,0 +1,86 @@
+#pragma once
+// Black-box tests. Run on an isolated 1280x800 virtual desktop. No global
+// input or application test hooks are needed to track the real overlay.
+#define UNICODE
+#include "save_fixture.h"
+#include <stdio.h>
+
+enum {
+  QUIT = 209,
+  SET_OUT = 210,
+  TRAVEL = 211,
+  OPEN_HOME = 212,
+  DOOR = 301,
+  PANEL = 302,
+  MINIMIZE = 303,
+  DECORATE = 304,
+  CHOICE = 401,
+  CANCEL_LAYOUT = 421,
+  SAVE_LAYOUT = 422,
+  REMOVE_PIECE = 423,
+  ADD_SOFA = 424,
+  ADD_BOX = 425
+};
+static TestHome files;
+static PROCESS_INFORMATION child;
+static HWND room, panel, cat, bowl, bed, ball;
+
+#define CHECK(test)                                                            \
+  do {                                                                         \
+    if (!(test)) {                                                             \
+      fprintf(stderr, "FAIL %d %s (error %lu)\n", __LINE__, #test,             \
+              GetLastError());                                                 \
+      goto cleanup;                                                            \
+    }                                                                          \
+  } while (0)
+
+static int label(HWND parent, int id, const WCHAR *expected) {
+  WCHAR value[32] = {0};
+  HWND h = GetDlgItem(parent, id);
+  if (!h)
+    return 0;
+  SendMessage(h, WM_GETTEXT, 32, (LPARAM)value);
+  return !wcscmp(value, expected);
+}
+static void click(HWND window, int id) {
+  SendMessage(GetDlgItem(window, id), BM_CLICK, 0, 0);
+}
+static int launch(int indoors) {
+  STARTUPINFO start = {.cb = sizeof start};
+  if (FindWindow(L"DeskiesMochi", NULL) ||
+      !CreateProcess(L"Deskies.exe", NULL, NULL, NULL, FALSE, 0, NULL, NULL,
+                     &start, &child))
+    return 0;
+  CloseHandle(child.hThread);
+  WaitForInputIdle(child.hProcess, 4000);
+  for (int i = 0; i < 350; i++) {
+    Sleep(10);
+    cat = FindWindow(L"DeskiesMochi", NULL);
+    panel = FindWindow(L"DeskiesPanel", NULL);
+    room = FindWindow(L"DeskiesHome", NULL);
+    if (!cat || !room || !panel)
+      continue;
+    DWORD id;
+    GetWindowThreadProcessId(room, &id);
+    if (id != child.dwProcessId)
+      return 0;
+    if (!IsWindowVisible(panel) || !!IsWindowVisible(cat) == indoors ||
+        !!IsWindowVisible(room) != indoors ||
+        !label(panel, TRAVEL, indoors ? L"Let Out" : L"Send Home"))
+      continue;
+    ball = FindWindow(L"DeskiesItem", L"Deskies - Ball");
+    bed = FindWindow(L"DeskiesItem", L"Deskies - Bed");
+    bowl = FindWindow(L"DeskiesItem", L"Deskies - Bowl");
+    if (ball && bed && bowl)
+      return 1;
+  }
+  return 0;
+}
+static int quit(void) {
+  if (!PostMessage(GetDlgItem(panel, QUIT), BM_CLICK, 0, 0) ||
+      WaitForSingleObject(child.hProcess, 5000) != WAIT_OBJECT_0)
+    return 0;
+  CloseHandle(child.hProcess);
+  child.hProcess = NULL;
+  return 1;
+}

@@ -220,6 +220,7 @@ static void editorMode(EditControl action) {
   if (action == EC_NONE) {
     if (e->active || !v->decorate(action) || !beginDecorating(e, v->home))
       return;
+    e->species = v->pet->species;
     // Opening the wider editor can push Home away from the right edge.
     // Restore its old position unless the user moves the editor themselves.
     v->restorePosition = GetWindowRect(v->hwnd, &v->beforeEdit);
@@ -502,7 +503,8 @@ static int homeKey(MSG *msg) {
     }
     return 1;
   }
-  int kind = vk == 'F'                ? AQUARIUM
+  int kind = vk == 'V'                ? favoriteOf(house.pet->species)
+             : vk == 'F'              ? AQUARIUM
              : vk == 'T' || vk == 'B' ? CAT_TOWER
              : vk == 'S'              ? SOFA
              : vk == 'H'              ? CARDBOARD
@@ -593,9 +595,10 @@ static int createHomeWindow(HINSTANCE instance, const Home *home,
   // Create the extra buttons in visual order so Tab follows the rows.
   for (int pos = EC_FIRST; pos < EC_COUNT; pos++) {
     const int extra = EC_FIRST + (FURNITURE + 1) * STYLE_COUNT;
-    int i = pos < extra       ? pos
-            : pos < extra + 2 ? EC_SOFA + pos - extra
-                              : pos - 2;
+    int i = pos < extra ? pos
+            : pos < extra + FURNITURE_COUNT - STYLE_COUNT
+                ? EC_SOFA + pos - extra
+                : pos - (FURNITURE_COUNT - STYLE_COUNT);
     ButtonRect b = editButton((EditControl)i);
     char name[72];
     WCHAR label[72];

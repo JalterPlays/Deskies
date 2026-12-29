@@ -26,6 +26,8 @@ typedef enum {
   UI_SET_OUT,
   UI_TRAVEL,
   UI_HOME,
+  UI_PETS,
+  UI_TRICK,
   UI_COUNT
 } Control;
 typedef struct {
@@ -37,7 +39,38 @@ static const ButtonRect buttons[UI_COUNT] = {
     [UI_CLEAR] = {101, 166, 84, 16},  [UI_PET] = {6, 27, 61, 54},
     [UI_MINIMIZE] = {149, 5, 18, 17}, [UI_CLOSE] = {171, 5, 18, 17},
     [UI_SAVE_QUIT] = {80, 5, 66, 17}, [UI_SET_OUT] = {11, 166, 84, 16},
-    [UI_HOME] = {11, 249, 70, 26},    [UI_TRAVEL] = {87, 249, 98, 26}};
+    [UI_HOME] = {11, 249, 49, 26},    [UI_TRAVEL] = {117, 249, 68, 26},
+    [UI_PETS] = {150, 32, 39, 20},    [UI_TRICK] = {63, 249, 51, 26}};
+
+// The second page shares the title bar. Its children have disjoint IDs
+// so clicks on a hidden page can never select a pet or send a command.
+enum {
+  ROW_NONE,
+  RC_CHOOSE,
+  RC_INVITE = RC_CHOOSE + PET_COUNT,
+  RC_SOLO = RC_INVITE + PET_COUNT,
+  RC_BACK,
+  RC_COUNT
+};
+static inline ButtonRect rosterRect(int k) {
+  if (k >= RC_CHOOSE && k < RC_SOLO) {
+    int invite = k >= RC_INVITE;
+    int row = k - (invite ? RC_INVITE : RC_CHOOSE);
+    return (ButtonRect){invite ? 157 : 9, 44 + 29 * row, invite ? 30 : 145, 27};
+  }
+  if (k == RC_SOLO)
+    return (ButtonRect){9, 251, 45, 24};
+  if (k == RC_BACK)
+    return (ButtonRect){142, 251, 45, 24};
+  return (ButtonRect){0};
+}
+static inline int rosterEnabled(int k, Species lead, unsigned company) {
+  return k > ROW_NONE && k < RC_COUNT && k != RC_INVITE + (int)lead &&
+         (k != RC_SOLO || company);
+}
+static inline int titleControl(Control k) {
+  return k == UI_CLOSE || k == UI_MINIMIZE || k == UI_SAVE_QUIT;
+}
 static inline Control controlAt(int x, int y) {
   for (int i = UI_FEED; i < UI_COUNT; i++) {
     ButtonRect b = buttons[i];
@@ -91,6 +124,9 @@ static inline void playCommand(World *w, Toys *t, Pet *p, Control action) {
     return;
   }
   switch (action) {
+  case UI_TRICK:
+    requestTrick(w, t, p);
+    break;
   case UI_SET_OUT:
     setOutAll(w, t, p);
     break;
@@ -128,11 +164,23 @@ static inline void playCommand(World *w, Toys *t, Pet *p, Control action) {
 static inline const char *activityText(const Pet *p, const Toys *t) {
   if (p->held)
     return "Picked up";
+  if (p->activity == TRICK)
+    return pets[p->species].doing;
+  if (p->hello > 0)
+    return "Hello, friend!";
+  if (t->carrying)
+    return p->species == BISCUIT ? "Fetch!" : "Stolen ball!";
   if (p->activity == NAP)
     return "Sweet dreams";
   if (visiting(p)) {
+    if (p->activity == FAVORITE_PLAY)
+      return p->visit.kind == SCRATCHER ? "Scratching!"
+             : p->visit.kind == GROVE   ? "Bamboo snack"
+                                        : "On the ice!";
     if (p->activity == SOFA_NAP)
-      return "Sofa snooze";
+      return p->visit.kind == KENNEL      ? "Kennel snooze"
+             : p->visit.kind == FIRE_NEST ? "Cozy nest"
+                                          : "Sofa snooze";
     if (p->activity == SOFA_WAKE)
       return "Waking up";
     if (p->activity == BOX_HIDE)
@@ -147,6 +195,8 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
       return "Up on top!";
     if (p->activity == VISIT_RETURN)
       return "Jumping down";
+    if (p->visit.kind >= SCRATCHER && p->visit.kind < FURNITURE_COUNT)
+      return favoriteAction(p->visit.kind);
     if (p->visit.dangle)
       return "Off to play";
     if (p->visit.kind == SOFA)
@@ -208,13 +258,15 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
   if (p->care.hunger >= 55)
     return "A bit hungry";
   if (p->care.happiness >= 85)
-    return "Purring away";
+    return pets[p->species].happy;
   return p->support && p->support != FLOOR_ID ? "Perched up high" : "Exploring";
 }
 
 typedef struct {
   Control hot, pressed, focus;
   int ready, indoors, travelling;
+  int picking, hotRow, pressedRow, focusRow;
+  unsigned adopted, company;
   double value[3];
   const char *notice;
   double noticeUntil;

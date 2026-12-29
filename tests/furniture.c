@@ -70,9 +70,10 @@ static void layouts(void) {
       count++;
     }
   }
-  assert(count == 1555);
-  puts("PASS all 1,555 furniture lists, independent duplicates, crowded drags, "
-       "removals and reload");
+  assert(count == 30941);
+  puts(
+      "PASS all 30,941 furniture lists, independent duplicates, crowded drags, "
+      "removals and reload");
 }
 static void edit(void) {
   fresh();

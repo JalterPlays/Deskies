@@ -3,7 +3,7 @@
 
 // The picker and the room use the same art. Keep the swatches cached and
 // independent of time of day, so a pattern remains easy to identify at night.
-enum { SW = 39, SH = 22 };
+enum { SW = 39, SH = 18 };
 static uint32_t samples[DECOR_ROWS][FURNITURE_COUNT][SH][SW];
 static uint32_t pickerImage[HOME_H][PICKER_W];
 
@@ -42,8 +42,7 @@ static void makeSamples(void) {
     memset(scene, 0, sizeof scene);
     drawPiece((Piece){i, 80}, 0, 1, NULL);
     int y = pieceTop(i) - 2;
-    sampleArt(FURNITURE, i, 49, y, 62, 240 - y, i >= SOFA ? 23 : 17,
-              i >= SOFA ? 19 : SH);
+    sampleArt(FURNITURE, i, 49, y, 62, 240 - y, i >= SOFA ? 21 : 15, SH);
   }
   ready = 1;
 }
@@ -152,16 +151,18 @@ static inline void renderPicker(const RoomEditor *e) {
   disc(17, 18, 2, 0x7581b0);
   roomText(32, 9, "DECORATE", 1, INK);
   memset(pixels, 0, sizeof pixels);
-  face(16, 1,
+  paintAs(e->species, e->elapsed, ROAM);
+  face(16, e->species == CLOVER || e->species == EMBER ? 3 : 1,
        fmodf(e->elapsed, 3.4f) < .12f ? DREAM
        : e->moving                    ? LOOK_UP
                                       : BRIGHT);
-  for (int j = 0; j < 21; j++)
+  paintAs(MOCHI, 0, ROAM);
+  for (int j = 0; j < 24; j++)
     for (int i = 0; i < 32; i++)
       if (pixels[j][i])
-        dot(169 + i, 4 + j, pixels[j][i]);
+        dot(169 + i, 2 + j, pixels[j][i]);
   for (int row = 0; row < DECOR_ROWS; row++) {
-    int y = 34 + 45 * row;
+    int y = 30 + 37 * (row + (row > FURNITURE));
     const Decor *d = &e->draft.decor;
     const char *name = finishName[row][chosenStyle(d, row)];
     char counter[24];
@@ -170,6 +171,20 @@ static inline void renderPicker(const RoomEditor *e) {
                d->count < MAX_PIECES ? "Add   " : "Full   ", d->count,
                MAX_PIECES);
       name = counter;
+      roomText(10, y + 37, "Favorites", 1, INK);
+      EditControl choice = e->hot ? e->hot : e->focus;
+      int highlighted =
+          swatchRow(choice) == FURNITURE && swatchOption(choice) >= SCRATCHER
+              ? swatchOption(choice)
+              : favoriteOf(e->species);
+      const char *pet = pets[highlighted - SCRATCHER].name;
+      const char *piece = finishName[FURNITURE][highlighted];
+      char label[42];
+      snprintf(label, sizeof label, "%s - %s", pet, piece);
+      if (textSpan(label, 1, 0) > 125)
+        snprintf(label, sizeof label, "%s", piece);
+      roomText(PICKER_W - 10 - textSpan(label, 1, 0), y + 37, label, 0,
+               0x70415d);
     }
     roomText(10, y, groupName[row], 1, INK);
     roomText(PICKER_W - 10 - textSpan(name, 1, 0), y, name, 0, 0x70415d);
@@ -187,7 +202,7 @@ static inline void renderPicker(const RoomEditor *e) {
                     : e->moving >= MOVE_UNIT ? "Slide along wall"
                     : e->moving == MOVE_RUG  ? "Slide across the floor"
                     : e->moving              ? "Drop on the sill or floor"
-                    : swatchRow(choice) == FURNITURE && !hasSelection
+                    : swatchRow(choice) == FURNITURE
                         ? finishName[FURNITURE][swatchOption(choice)]
                     : hasSelection
                         ? finishName[FURNITURE][d->pieces[e->selected].kind]

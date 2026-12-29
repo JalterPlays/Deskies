@@ -14,7 +14,8 @@ typedef enum {
   EC_REMOVE,
   EC_SOFA,
   EC_BOX,
-  EC_COUNT
+  EC_FAVORITES,
+  EC_COUNT = EC_FAVORITES + PET_COUNT
 } EditControl;
 typedef enum {
   MOVE_NONE,
@@ -32,6 +33,7 @@ typedef struct {
 } Layout;
 typedef struct {
   int active, error, readOnly;
+  Species species;
   Home draft;
   Layout history[HISTORY_SIZE];
   uint8_t origin[MAX_PIECES];
@@ -48,7 +50,8 @@ static const char *const finishName[DECOR_ROWS][FURNITURE_COUNT] = {
     {"Rose stripe", "Fern garden", "Starry night", "Honey bloom"},
     {"Maple", "Walnut", "Sea glass", "Checkerboard"},
     {"Nightstand", "Bookshelf", "Aquarium", "Cat tower", "Sofa",
-     "Cardboard box"},
+     "Cardboard box", "Scratching post", "Kennel", "Bunny tunnel", "Hollow log",
+     "Bamboo grove", "Ice rink", "Ember nest"},
     {"Lavender", "Strawberry", "Water lily", "Moon cloud"},
     {"None", "Sunflower", "Ocean braid", "Peach paws"}};
 // Keep the original Win32 control IDs stable when extending a single row.
@@ -61,14 +64,14 @@ static inline EditControl swatchFor(int row, int id) {
   return (EditControl)(EC_FIRST + row * STYLE_COUNT + id);
 }
 static inline int swatchRow(EditControl c) {
-  if (c == EC_SOFA || c == EC_BOX)
+  if (c >= EC_SOFA && c < EC_COUNT)
     return FURNITURE;
   return c >= EC_FIRST && c < EC_CANCEL ? (int)(c - EC_FIRST) / STYLE_COUNT
                                         : -1;
 }
 static inline int swatchOption(EditControl c) {
-  return c == EC_SOFA || c == EC_BOX ? SOFA + (int)c - EC_SOFA
-                                     : (int)(c - EC_FIRST) % STYLE_COUNT;
+  return c >= EC_SOFA && c < EC_COUNT ? SOFA + (int)c - EC_SOFA
+                                      : (int)(c - EC_FIRST) % STYLE_COUNT;
 }
 static inline ButtonRect editButton(EditControl c) {
   if (c == EC_REMOVE)
@@ -81,9 +84,12 @@ static inline ButtonRect editButton(EditControl c) {
   if (row < 0)
     return (ButtonRect){0};
   int id = swatchOption(c);
+  int y = 41 + (row + (row > FURNITURE)) * 37;
+  if (row == FURNITURE && id >= SCRATCHER)
+    return (ButtonRect){HOME_W + 8 + 28 * (id - SCRATCHER), y + 37, 26, 25};
   if (row == FURNITURE)
-    return (ButtonRect){HOME_W + 8 + 33 * id, 47 + 45 * row, 30, 28};
-  return (ButtonRect){HOME_W + 9 + 49 * id, 47 + 45 * row, 45, 28};
+    return (ButtonRect){HOME_W + 8 + 33 * id, y, 30, 25};
+  return (ButtonRect){HOME_W + 9 + 49 * id, y, 45, 25};
 }
 static inline EditControl editAt(int x, int y) {
   for (int i = EC_FIRST; i < EC_COUNT; i++) {
@@ -115,7 +121,7 @@ static inline int beginDecorating(RoomEditor *e, const Home *h) {
   e->selected = -1;
   e->active = 1;
   e->draft = *h;
-  // Mochi watches from the palette while the user arranges the room.
+  // The current pet watches from the palette while the user arranges the room.
   e->draft.indoors = 0;
   for (int i = 0; i < h->decor.count; i++)
     e->origin[i] = i + 1;

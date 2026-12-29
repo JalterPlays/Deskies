@@ -32,7 +32,7 @@ static void combinations(void) {
   // Start with an empty wall so the original nightstand is not an extra copy.
   h.decor.count = 0;
   int count = 0;
-  for (int code = 0; code < 1536; code++) {
+  for (int code = 0; code < 3328; code++) {
     int n = code;
     e.active = 0;
     assert(beginDecorating(&e, &h));
@@ -68,8 +68,8 @@ static void combinations(void) {
         assert(homeImage[y][x] >> 24 == 255);
     count++;
   }
-  assert(count == 1536);
-  puts("PASS all 1,536 designs rendered and survived a save round trip, with "
+  assert(count == 3328);
+  puts("PASS all 3,328 designs rendered and survived a save round trip, with "
        "care and both spaces intact");
 }
 static void controls(void) {
@@ -122,7 +122,7 @@ static void controls(void) {
   renderPicker(&e);
   assert(furnishingAt(&e, -1, 100) == MOVE_NONE &&
          furnishingAt(&e, 350, ROOM_H) == MOVE_NONE);
-  puts("PASS 25 picker buttons, distinct thumbnails, undo cap, branching redo, "
+  puts("PASS 32 picker buttons, distinct thumbnails, undo cap, branching redo, "
        "reset and no free meals");
 }
 static void moves(void) {
@@ -241,7 +241,7 @@ static void migration(void) {
   v3[94] = 4;
   put32(v3 + 108, checksumBytes(v3, 108));
   assert(decodeSession(v3, sizeof v3, &h, &p) == RECORD_INVALID);
-  // 0.9 used the same record length, but only knew the first four IDs.
+  // 0.9 and 0.10 kept the room and toys in 128 bytes.
   SessionRecord v4 = record;
   uint8_t *oldBytes = v4.bytes;
   oldBytes[7] = 4;
@@ -250,13 +250,19 @@ static void migration(void) {
     oldBytes[100 + i] = i;
     put32(oldBytes + 108 + 4 * i, 40 + i * 72);
   }
-  put32(oldBytes + SESSION_CHECK, checksumBytes(oldBytes, SESSION_CHECK));
-  assert(decodeSession(oldBytes, SESSION_SIZE, &h, &p) == RECORD_OK);
+  put32(oldBytes + 124, checksumBytes(oldBytes, 124));
+  assert(decodeSession(oldBytes, HOME_V5_SIZE, &h, &p) == RECORD_OK);
   assert(h.decor.count == 4 && h.decor.pieces[3].kind == CAT_TOWER &&
          h.decor.pieces[3].x == 256);
   oldBytes[103] = SOFA;
-  put32(oldBytes + SESSION_CHECK, checksumBytes(oldBytes, SESSION_CHECK));
-  assert(decodeSession(oldBytes, SESSION_SIZE, &h, &p) == RECORD_INVALID);
+  put32(oldBytes + 124, checksumBytes(oldBytes, 124));
+  assert(decodeSession(oldBytes, HOME_V5_SIZE, &h, &p) == RECORD_INVALID);
+  oldBytes[7] = 5;
+  put32(oldBytes + 124, checksumBytes(oldBytes, 124));
+  assert(decodeSession(oldBytes, HOME_V5_SIZE, &h, &p) == RECORD_OK);
+  assert(h.decor.count == 4 && h.decor.pieces[3].kind == SOFA &&
+         p.species == MOCHI);
+  assert(h.family.adopted == 1 && h.family.company == 0);
   Home unchanged = h;
   for (int i = 0; i < 17; i++) {
     SessionRecord bad = record;
@@ -292,10 +298,10 @@ static void migration(void) {
   assert(decodeSession(v2, sizeof v2, &h, &p) == RECORD_INVALID);
   h.decor.rug = 255;
   assert(!encodeSession(&record, &h, &p));
-  puts(
-      "PASS 0.7 through 0.9 upgrade and rejection of invalid choices, reserved "
-      "fields, "
-      "coordinates and corrupt records");
+  puts("PASS 0.7 through 0.10 upgrade and rejection of invalid choices, "
+       "reserved "
+       "fields, "
+       "coordinates and corrupt records");
 }
 int main(void) {
   combinations();

@@ -140,7 +140,7 @@ int main(void) {
         r.bottom - r.top == 144);
   puts("PASS layered topmost window and no focus theft");
   start = GetTickCount64();
-  ULONGLONG last = 0;
+  ULONGLONG last = 0, perchedSince = 0;
   while (GetTickCount64() - start < 24000) {
     pump();
     CHECK(GetWindowRect(cat, &r));
@@ -166,9 +166,17 @@ int main(void) {
     } else if (fell) {
       if ((x == 535 || x == 1095) && y > 320 && y < 730)
         up++;
+      // The pull-up arc crosses y=210 before it clears the rim. Wait for
+      // stable feet so Stay here cannot interrupt the last part of the climb.
       if (up >= 12 && y == 210 && x > 580 && x < 1050) {
-        climbed = 1;
-        break;
+        if (!perchedSince)
+          perchedSince = now;
+        if (now - perchedSince >= 120) {
+          climbed = 1;
+          break;
+        }
+      } else {
+        perchedSince = 0;
       }
     }
   }
@@ -226,7 +234,13 @@ int main(void) {
   sendKey(feed, VK_TAB);
   CHECK(hasFocus(ball));
   sendKey(ball, VK_RETURN);
-  CHECK(visible(items[0], TRUE) && IsWindowEnabled(clear));
+  // The overlay becomes visible before the panel finishes enabling Clear.
+  // Keyboard input was posted asynchronously, so wait for both updates.
+  CHECK(visible(items[0], TRUE));
+  start = GetTickCount64();
+  while (!IsWindowEnabled(clear) && GetTickCount64() - start < 2500)
+    pump();
+  CHECK(IsWindowEnabled(clear));
   int hungry = level(panel, L"Hunger ");
   sendKey(ball, VK_LEFT);
   CHECK(hasFocus(feed));

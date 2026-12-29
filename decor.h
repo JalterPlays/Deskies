@@ -1,4 +1,5 @@
 #pragma once
+#include "species.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,8 +14,45 @@ typedef enum {
   CAT_TOWER,
   SOFA,
   CARDBOARD,
+  // Keep these seven pieces in the same order as the Pets page.
+  SCRATCHER,
+  KENNEL,
+  TUNNEL,
+  FOX_LOG,
+  GROVE,
+  ICE_RINK,
+  FIRE_NEST,
   FURNITURE_COUNT
 } Furniture;
+_Static_assert(FURNITURE_COUNT - SCRATCHER == PET_COUNT,
+               "One favorite per Deskie");
+static inline int favoriteOf(Species id) { return SCRATCHER + (int)id; }
+static inline int napSpot(int kind) {
+  return kind == SOFA || kind == KENNEL || kind == FIRE_NEST;
+}
+static inline int hideSpot(int kind) {
+  return kind == CARDBOARD || kind == TUNNEL || kind == FOX_LOG;
+}
+static inline const char *favoriteAction(int kind) {
+  switch (kind) {
+  case SCRATCHER:
+    return "Scratch post";
+  case KENNEL:
+    return "Nap in kennel";
+  case TUNNEL:
+    return "Burrow inside";
+  case FOX_LOG:
+    return "Hide in log";
+  case GROVE:
+    return "Snack on bamboo";
+  case ICE_RINK:
+    return "Slide on ice";
+  case FIRE_NEST:
+    return "Nap in nest";
+  default:
+    return NULL;
+  }
+}
 enum {
   STYLE_COUNT = 4,
   MAX_PIECES = 4,
@@ -65,7 +103,8 @@ static inline int sameDecor(const Decor *a, const Decor *b) {
          samePieces(a, b);
 }
 static inline int pieceTop(int kind) {
-  return ((int[]){107, 91, 116, 92, 177, 181})[kind];
+  return ((int[]){107, 91, 116, 92, 177, 181, 133, 137, 164, 166, 113, 194,
+                  166})[kind];
 }
 static inline int pieceAt(const Decor *d, int x, int y) {
   for (int i = 0; i < d->count; i++) {

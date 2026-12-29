@@ -6,17 +6,19 @@
 // A normal, non-topmost window, separate from the transparent pet surfaces.
 // Real child buttons give keyboard users and accessibility tools named
 // controls.
-enum { BUTTON_ID = 200 };
+enum { BUTTON_ID = 200, ROSTER_ID = 500 };
 typedef struct {
-  HWND hwnd, button[UI_COUNT];
+  HWND hwnd, button[UI_COUNT], row[RC_COUNT];
   HICON icon;
   const Pet *pet;
   const Toys *toys;
   void (*activate)(Control);
+  void (*rosterAction)(int);
   PanelState ui;
   PanelImage previous;
   int scale, keyboard, sleeping, laser, clearing, settingOut, route;
-  int lastValue[3];
+  int lastValue[3], lastSpecies, showingRoster;
+  unsigned adopted, company;
   const char *lastActivity;
   ULONGLONG lastPaint;
 } PanelWindow;
@@ -61,7 +63,56 @@ static Control controlFromWindow(HWND h) {
   int k = GetDlgCtrlID(h) - BUTTON_ID;
   return k > UI_NONE && k < UI_COUNT ? (Control)k : UI_NONE;
 }
-// Don't lure the cat across the buttons or light up a dot over them.
+static int rowFromWindow(HWND h) {
+  if (!h || !controls.hwnd || GetParent(h) != controls.hwnd)
+    return ROW_NONE;
+  int k = GetDlgCtrlID(h) - ROSTER_ID;
+  return k > ROW_NONE && k < RC_COUNT ? k : ROW_NONE;
+}
+static void toWide(WCHAR *out, int size, const char *text) {
+  MultiByteToWideChar(CP_UTF8, 0, text, -1, out, size);
+}
+static void syncRows(PanelWindow *v, int changed) {
+  int switching = v->showingRoster != v->ui.picking;
+  if (!switching && !changed && v->adopted == v->ui.adopted &&
+      v->company == v->ui.company)
+    return;
+  v->adopted = v->ui.adopted;
+  v->company = v->ui.company;
+  v->showingRoster = v->ui.picking;
+  Species id = v->pet->species;
+  if (switching) {
+    v->ui.hot = v->ui.pressed = UI_NONE;
+    v->ui.hotRow = v->ui.pressedRow = ROW_NONE;
+    for (Control k = UI_FEED; k < UI_COUNT; k++)
+      if (!titleControl(k))
+        ShowWindow(v->button[k], v->showingRoster ? SW_HIDE : SW_SHOWNA);
+  }
+  for (int k = RC_CHOOSE; k < RC_COUNT; k++) {
+    WCHAR label[64];
+    if (k < RC_SOLO) {
+      int invite = k >= RC_INVITE;
+      Species i = (Species)(k - (invite ? RC_INVITE : RC_CHOOSE));
+      WCHAR name[16];
+      toWide(name, 16, pets[i].name);
+      const WCHAR *verb = invite ? (i == id                    ? L"Controlling"
+                                    : (v->company & petBit(i)) ? L"Dismiss"
+                                                               : L"Invite")
+                                 : (i == id                    ? L"Playing with"
+                                    : (v->adopted & petBit(i)) ? L"Switch to"
+                                                               : L"Adopt");
+      swprintf(label, 64, L"%ls %ls", verb, name);
+    } else
+      wcscpy(label, k == RC_SOLO ? L"Play solo" : L"Done");
+    SetWindowText(v->row[k], label);
+    EnableWindow(v->row[k], rosterEnabled(k, id, v->company));
+    if (switching)
+      ShowWindow(v->row[k], v->showingRoster ? SW_SHOWNA : SW_HIDE);
+  }
+  if (switching && v->keyboard)
+    SetFocus(v->showingRoster ? v->row[RC_CHOOSE + id] : v->button[UI_PETS]);
+}
+// Don't lure the pet across the buttons or light up a dot over them.
 static int pointerOnPanel(POINT pt) {
   RECT rect;
   HWND hit = NULL;
@@ -71,6 +122,13 @@ static int pointerOnPanel(POINT pt) {
   Control k = controlFromWindow(hit);
   if (k && !IsWindowEnabled(hit))
     k = UI_NONE;
+  int row = rowFromWindow(hit);
+  if (row && !IsWindowEnabled(hit))
+    row = ROW_NONE;
+  if (controls.ui.hotRow != row) {
+    controls.ui.hotRow = row;
+    controls.lastPaint = 0;
+  }
   if (controls.ui.hot != k) {
     controls.ui.hot = k;
     controls.lastPaint = 0;
@@ -130,7 +188,19 @@ static void refreshPanel(double dt, int force) {
                   : settingOut == STOCK_BOWL ? L"Stock bowl"
                                              : L"All set");
   }
-  int changed = 0;
+  Species id = v->pet->species;
+  int changed = v->lastSpecies != (int)id;
+  if (changed) {
+    v->lastSpecies = id;
+    WCHAR label[64], name[16], trick[20];
+    toWide(name, 16, pets[id].name);
+    toWide(trick, 20, pets[id].trick);
+    swprintf(label, 64, L"Pet %ls", name);
+    SetWindowText(v->button[UI_PET], label);
+    swprintf(label, 64, L"Trick - %ls", trick);
+    SetWindowText(v->button[UI_TRICK], label);
+  }
+  syncRows(v, changed);
   for (int i = 0; i < 3; i++) {
     int value = meterNumber(&v->ui, i);
     if (v->lastValue[i] != value) {
@@ -142,15 +212,17 @@ static void refreshPanel(double dt, int force) {
       v->ui.travelling ? "Jumping..." : activityText(v->pet, v->toys);
   if (changed || activity != v->lastActivity) {
     v->lastActivity = activity;
-    WCHAR title[128];
+    WCHAR title[128], name[16];
+    toWide(name, 16, pets[id].name);
     swprintf(title, 128,
-             L"Deskies - Mochi | Hunger %d%%, Happiness %d%%, Energy %d%%",
+             L"Deskies - %ls | Hunger %d%%, Happiness %d%%, Energy %d%%", name,
              v->lastValue[0], v->lastValue[1], v->lastValue[2]);
     wcscat(title, L" | ");
     size_t used = wcslen(title);
     MultiByteToWideChar(CP_UTF8, 0, activity, -1, title + used, 128 - used);
     SetWindowText(v->hwnd, title);
   }
+  v->ui.focusRow = v->keyboard ? rowFromWindow(GetFocus()) : ROW_NONE;
   v->ui.focus = v->keyboard ? controlFromWindow(GetFocus()) : UI_NONE;
   renderPanel(v->pet, v->toys, &v->ui);
   if (!force && !memcmp(panelImage, v->previous, sizeof panelImage))
@@ -217,6 +289,11 @@ static void fitPanel(void) {
       SetWindowPos(v->button[k], NULL, b.x * s, b.y * s, b.w * s, b.h * s,
                    SWP_NOZORDER | SWP_NOACTIVATE);
     }
+    for (int k = RC_CHOOSE; k < RC_COUNT; k++) {
+      ButtonRect b = rosterRect(k);
+      SetWindowPos(v->row[k], NULL, b.x * s, b.y * s, b.w * s, b.h * s,
+                   SWP_NOZORDER | SWP_NOACTIVATE);
+    }
     refreshPanel(0, 1);
   }
 }
@@ -263,13 +340,27 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
     return HTCLIENT;
   }
   case WM_SETCURSOR:
-    if (controlFromWindow((HWND)key) && IsWindowEnabled((HWND)key)) {
+    if ((controlFromWindow((HWND)key) || rowFromWindow((HWND)key)) &&
+        IsWindowEnabled((HWND)key)) {
       SetCursor(LoadCursor(NULL, IDC_HAND));
       return TRUE;
     }
     break;
   case WM_DRAWITEM: {
     DRAWITEMSTRUCT *dis = (DRAWITEMSTRUCT *)data;
+    int row = rowFromWindow(dis->hwndItem);
+    if (row) {
+      int old = v->ui.pressedRow;
+      if (dis->itemState & ODS_SELECTED)
+        v->ui.pressedRow = row;
+      else if (old == row)
+        v->ui.pressedRow = ROW_NONE;
+      if (old != v->ui.pressedRow)
+        renderPanel(v->pet, v->toys, &v->ui);
+      ButtonRect b = rosterRect(row);
+      paintPanelRegion(dis->hDC, b.x, b.y);
+      return TRUE;
+    }
     Control k = controlFromWindow(dis->hwndItem);
     if (!k)
       break;
@@ -285,7 +376,13 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
   }
   case WM_COMMAND: {
     Control k = controlFromWindow((HWND)data);
-    if (k && HIWORD(key) == BN_CLICKED) {
+    int row = rowFromWindow((HWND)data);
+    if (row && v->ui.picking && v->rosterAction && HIWORD(key) == BN_CLICKED &&
+        rosterEnabled(row, v->pet->species, v->ui.company)) {
+      v->rosterAction(row);
+      return 0;
+    }
+    if (k && (!v->ui.picking || titleControl(k)) && HIWORD(key) == BN_CLICKED) {
       if (k == UI_CLOSE)
         SendMessage(h, WM_CLOSE, 0, 0);
       else if (k == UI_MINIMIZE)
@@ -299,7 +396,8 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
     break;
   }
   case WM_CLOSE:
-    // Closing the controller leaves Mochi in the current space.
+    // Closing the controller leaves the pets in the current space.
+    v->ui.picking = 0;
     v->activate(UI_CLOSE);
     ShowWindow(h, SW_HIDE);
     v->ui.pressed = v->ui.hot = UI_NONE;
@@ -318,11 +416,20 @@ static int panelKey(MSG *message) {
   if (message->message != WM_KEYDOWN)
     return 0;
   UINT vk = (UINT)message->wParam;
-  if (vk == VK_ESCAPE) {
-    SendMessage(h, WM_CLOSE, 0, 0);
+  if (controls.ui.picking && controls.rosterAction && vk >= '1' &&
+      vk < '1' + PET_COUNT) {
+    if (!(message->lParam & (1u << 30)))
+      controls.rosterAction(RC_CHOOSE + (int)vk - '1');
     return 1;
   }
-  Control k = controlFromWindow(message->hwnd);
+  if (vk == VK_ESCAPE) {
+    if (controls.ui.picking && controls.rosterAction)
+      controls.rosterAction(RC_BACK);
+    else
+      SendMessage(h, WM_CLOSE, 0, 0);
+    return 1;
+  }
+  int k = controlFromWindow(message->hwnd) || rowFromWindow(message->hwnd);
   if (vk == VK_TAB || vk == VK_LEFT || vk == VK_RIGHT || vk == VK_DOWN ||
       vk == VK_UP) {
     int back = vk == VK_LEFT || vk == VK_UP ||
@@ -350,6 +457,7 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
   v->pet = pet;
   v->toys = toys;
   v->activate = activate;
+  v->lastSpecies = -1;
   v->route = v->clearing = v->settingOut = -1;
   Box a = world->area;
   int s = measuredScale((int)(a.r - a.x), (int)(a.b - a.y));
@@ -383,7 +491,9 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                                                 L"Save and quit Deskies",
                                                 L"Set out all",
                                                 L"Send Home",
-                                                L"Open Deskies Home"};
+                                                L"Open Deskies Home",
+                                                L"Choose pets",
+                                                L"Trick"};
   for (Control k = UI_FEED; k < UI_COUNT; k++) {
     ButtonRect b = buttons[k];
     v->button[k] =
@@ -392,6 +502,18 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                        b.x * s, b.y * s, b.w * s, b.h * s, v->hwnd,
                        (HMENU)(UINT_PTR)(BUTTON_ID + k), instance, NULL);
     if (!v->button[k])
+      return 0;
+  }
+  // Place Invite next to its own animal in keyboard navigation order.
+  for (int pos = 0; pos < RC_COUNT - 1; pos++) {
+    int k = pos < 2 * PET_COUNT ? (pos % 2 ? RC_INVITE : RC_CHOOSE) + pos / 2
+                                : pos + 1;
+    ButtonRect b = rosterRect(k);
+    v->row[k] =
+        CreateWindowEx(0, L"BUTTON", L"", WS_CHILD | BS_OWNERDRAW | WS_TABSTOP,
+                       b.x * s, b.y * s, b.w * s, b.h * s, v->hwnd,
+                       (HMENU)(UINT_PTR)(ROSTER_ID + k), instance, NULL);
+    if (!v->row[k])
       return 0;
   }
   updateMeters(&v->ui, pet, 0);

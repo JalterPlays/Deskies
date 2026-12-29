@@ -1,8 +1,15 @@
 #pragma once
+#include "decor.h"
 #include "motion.h"
 #include <string.h>
 static uint32_t pixels[48][48];
 static uint32_t palette[128] = {
+    ['A'] = 0xfff2a448, ['N'] = 0xffc97239, ['W'] = 0xfffffcf4,
+    ['P'] = 0xffe0b5c4, ['G'] = 0xffa4da57, ['L'] = 0xff529648,
+    ['R'] = 0xffea6333, ['S'] = 0xffae4034, ['K'] = 0xff4b344f,
+    ['Q'] = 0xff74536b, ['B'] = 0xff362640, ['T'] = 0xff4bcac4,
+    ['D'] = 0xff514c98, ['J'] = 0xff343369, ['I'] = 0xff8783cd,
+    ['E'] = 0xffff9327, ['V'] = 0xffd88ae7, ['U'] = 0xff9954b1,
     ['c'] = 0xffffdeba, ['a'] = 0xff843947, ['r'] = 0xffa6efc9,
     ['#'] = 0xff482236, ['o'] = 0xffffa449, ['s'] = 0xffdc632c,
     ['l'] = 0xffffcb76, ['w'] = 0xfffff4db, ['p'] = 0xffff9291,
@@ -32,9 +39,16 @@ static void oval(int x, int y, int rx, int ry, char c) {
         ink(x + i, y + j, c);
 }
 
+typedef enum { BRIGHT, DREAM, SMILE, YAWN, HUNT, LOOK_UP } Face;
+#include "coats.h"
+
 // Three points define a curved, striped tail. Render the outline first so
 // the joints disappear, even when the tip folds back against the body.
 static void tail(int x0, int y0, int x1, int y1, int x2, int y2) {
+  if (brush.id != MOCHI) {
+    petTail(x0, y0, x1, y1, x2, y2);
+    return;
+  }
   for (int pass = 0; pass < 2; pass++) {
     for (int i = 0; i <= 24; i++) {
       int u = 24 - i,
@@ -51,6 +65,10 @@ static void tail(int x0, int y0, int x1, int y1, int x2, int y2) {
   }
 }
 static void body(int x, int y, int rx, int ry) {
+  if (brush.id != MOCHI) {
+    petTorso(x, y, rx, ry);
+    return;
+  }
   oval(x, y, rx, ry, '#');
   oval(x, y, rx - 1, ry - 1, 's');
   oval(x, y - 1, rx - 1, ry - 2, 'o');
@@ -65,6 +83,10 @@ static void body(int x, int y, int rx, int ry) {
   }
 }
 static void scarf(int x, int y) {
+  if (brush.id != MOCHI) {
+    petScarf(x, y);
+    return;
+  }
   draw(x - 10, y, "###............####", "#rm#############mm#",
        ".#ggrrrrrrrrmmmmm#", "..##ggmmmmmmmmmgg#", "....###gggmmmgg##",
        ".......###ggg##", "..........###");
@@ -73,6 +95,10 @@ static void scarf(int x, int y) {
 }
 // Overlap the outline of a limb with the torso, then blend the shoulder.
 static void limb(int x, int y, int tx, int ty, char c) {
+  if (brush.id != MOCHI) {
+    const Coat *a = &coats[brush.id];
+    c = brush.id == BAMBOO ? 'K' : c == 's' ? a->shade : a->fur;
+  }
   for (int j = 0; j < 2; j++)
     for (int i = 0; i <= 12; i++)
       oval(x + (tx - x) * i / 12, y + (ty - y) * i / 12, 3 - j, 3 - j,
@@ -80,10 +106,18 @@ static void limb(int x, int y, int tx, int ty, char c) {
   oval(x, y, 3, 3, c);
 }
 static void paw(int x, int y) {
+  if (brush.id != MOCHI) {
+    petFeet(x, y);
+    return;
+  }
   draw(x - 3, y - 4, ".#####.", "#wwwww#", "#wwwww#", "#wcwcw#", ".#####.");
 }
-typedef enum { BRIGHT, DREAM, SMILE, YAWN, HUNT, LOOK_UP } Face;
+
 static void aimFace(int x, int y, Face mood, int glanceX, int glanceY) {
+  if (brush.id != MOCHI) {
+    petHead(x, y, mood, glanceX, glanceY);
+    return;
+  }
   draw(x - 13, y, "...###...............###...", "..#llo##...........##oll#..",
        "..#lwplo##..###..##olpwl#..", ".#llpbpool##lol##loopbpll#.",
        ".#lopppooolososooolopppol#.", ".#loppoooslososolsoooppol#.",
@@ -128,16 +162,23 @@ static void sleepPose(Pet p) {
   paw(32 + lower / 2, 46);
   scarf(23, 28 + lower / 2);
   face(26 + lower / 3, 10 + lower - breath, DREAM);
-  tail(8, 36, 3 + lower / 3, 37 + lower / 2, 6 + lower * 4 / 3 + breath,
-       22 + lower * 3 / 2);
+  if (p.species == EMBER)
+    tail(14, 39, 6, 45, 5, 27);
+  else
+    tail(8, 36, 3 + lower / 3, 37 + lower / 2, 6 + lower * 4 / 3 + breath,
+         22 + lower * 3 / 2);
 }
 static void bowPose(Pet p) {
   float f =
       clamp(fminf((p.elapsed - .35f) * 2.7f, (1.85f - p.elapsed) * 2.7f), 0, 1);
   int n = (int)(f * 7 + .5f);
   tail(14, 34 - n, 1, 25 - n * 2, 9, 21 - 2 * n);
-  draw(10, 32, ".#####.", "#soooo#", "#ssooo#", "#ssooo#", "#ssooo#", "#ssooo#",
-       "#ooooo#", "#ooooo#", "#ssooo#", "#ssooo#", "#ssooo#", "#ssooo#");
+  if (p.species != MOCHI)
+    limb(13, 32, 13, 43, 's');
+  else
+    draw(10, 32, ".#####.", "#soooo#", "#ssooo#", "#ssooo#", "#ssooo#",
+         "#ssooo#", "#ooooo#", "#ooooo#", "#ssooo#", "#ssooo#", "#ssooo#",
+         "#ssooo#");
   paw(13, 46);
   body(18, 36 - n, 10, 8);
   limb(17, 35 - n, 26, 35 + n / 2, 'o');
@@ -246,7 +287,11 @@ static void seated(Pet p) {
 // behind the cardboard, while the paws can still hook over the edge.
 static void hidePose(Pet p) {
   float depth = p.visit.depth;
-  int rise = roundf(33 * depth), t = roundf(3 * sinf(p.elapsed * 3.6f));
+  if (depth >= .995f)
+    return;
+  int rise = roundf((p.species == CLOVER ? 41 : 36) * depth -
+                    (p.species == MOCHI ? 3 * depth : 0)),
+      t = roundf(3 * sinf(p.elapsed * 3.6f));
   int x = 24 + t, y = 16 + rise;
   if (depth < .33f) {
     body(24, 42 + rise, 12, 9);
@@ -292,10 +337,14 @@ static void standing(Pet p) {
   int hunt = p.activity == CHASE || p.activity == SWAT ||
              p.activity == BAT_BALL || p.activity == POUNCE ||
              (p.activity == TRACK && fabsf(p.vx) > 280);
-  int f = (int)fmod(p.time * (hunt ? 20 : 13), 8);
+  int f = (int)fmod(p.time * pets[p.species].stride * (hunt ? 20 : 13), 8);
   const int stride[] = {0, 3, 4, 3, 0, -3, -4, -3};
   int a = run ? stride[f] : air ? 3 : 0;
   int bob = run ? (f % 4 == 2) : sinf(p.time * 3.8f) > 0;
+  if (p.species == CLOVER && run)
+    bob += (int)roundf(4 * fabsf(sinf(p.time * 7)));
+  if (p.hello > 0)
+    bob += roundf(2 * sinf(p.hello * 6));
   int y = 35 - bob - (air ? 2 : 0) + (hunt ? 1 : 0);
   int swish = (int)roundf(sinf(p.time * 5) * 2);
   tail(16, y, 2, y + 3, 6 + swish, y - (hunt ? 7 : looking ? 9 : 14) - swish);
@@ -374,13 +423,27 @@ static void faceDirection(int dir) {
         pixels[i][47 - j] = tmp;
       }
 }
+#include "poses.h"
 static inline void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
-  if (p.held)
-    standing(p);
+  paintAs(p.species, p.time, p.activity);
+  if (p.held) {
+    if (p.species == PICKLES)
+      waddle(p);
+    else
+      standing(p);
+  } else if (p.activity == TRICK)
+    trickPose(p);
   else if (p.activity == BOX_HIDE || p.activity == BOX_POP)
     hidePose(p);
-  else if (p.activity == BAT_DANGLE)
+  else if (p.activity == FAVORITE_PLAY) {
+    if (p.visit.kind == SCRATCHER)
+      scratchPose(p);
+    else if (p.visit.kind == GROVE)
+      chewingPose(p);
+    else
+      slidePose(p);
+  } else if (p.activity == BAT_DANGLE)
     danglePose(p);
   else if (p.activity == WATCH_FISH || p.activity == TOWER_PERCH)
     seated(p);
@@ -401,8 +464,11 @@ static inline void render(Pet p) {
   else if (p.activity == CLIMB ||
            (p.activity == MANTLE && p.elapsed < PULL_TIME * .42f))
     climbPose(p);
+  else if (p.species == PICKLES)
+    waddle(p);
   else
     standing(p);
+  paintAs(MOCHI, 0, ROAM);
   faceDirection(p.dir);
   if (p.love > 0)
     draw(p.dir < 0 ? 33 : 6, 1 + (int)(p.love * 4), ".##.##.", "#hh#hh#",
