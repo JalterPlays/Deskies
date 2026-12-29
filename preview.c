@@ -1,4 +1,4 @@
-// Scripted cloud desktop. Drive Mochi through the real panel controls.
+// A hands-free preview of Mochi's decisions on a simulated desktop.
 #include "panel.h"
 #include "props.h"
 #include "save.h"
@@ -237,19 +237,19 @@ static void background(float day) {
   }
   int moon = 60 + (int)(day * 124);
   if (moon < 134) {
-    lampGlow(254, moon, 36, .30f);
-    disc(254, moon, 20, 0xffcd91);
-    disc(254, moon - 1, 19, 0xffedb2);
-    disc(248, moon + 8, 4, 0xffde9f);
-    disc(241, moon + 1, 2, 0xffde9f);
-    disc(262, moon - 10, 3, 0xffde9f);
+    lampGlow(202, moon, 36, .30f);
+    disc(202, moon, 20, 0xffcd91);
+    disc(202, moon - 1, 19, 0xffedb2);
+    disc(196, moon + 8, 4, 0xffde9f);
+    disc(189, moon + 1, 2, 0xffde9f);
+    disc(210, moon - 10, 3, 0xffde9f);
   }
   int sun = 170 - (int)(day * 108);
   if (sun < 132) {
-    lampGlow(202, sun, 57, .6f);
-    disc(202, sun, 19, 0xffc367);
-    disc(202, sun - 1, 18, 0xffe290);
-    disc(202, sun - 2, 16, 0xfff3bc);
+    lampGlow(254, sun, 57, .6f);
+    disc(254, sun, 19, 0xffc367);
+    disc(254, sun - 1, 18, 0xffe290);
+    disc(254, sun - 2, 16, 0xfff3bc);
   }
   cloud(145 - 22 * day, 68, 66, blend(0x9871ac, 0xfff2d5, day));
   cloud(258 + 18 * day, 79, 63, blend(0xba85bb, 0xffefdd, day));
@@ -269,7 +269,7 @@ static void background(float day) {
     rect(98, y, 252, 1,
          blend(blend(0xab74a2, 0x98dae0, day), blend(0x484784, 0x5698be, day),
                (y - 131) / 21.f));
-    rect((day > .58f ? 187 : 239) + dice(10), y, 17 + dice(9), 1,
+    rect((day > .58f ? 239 : 187) + dice(10), y, 17 + dice(9), 1,
          blend(y % 2 ? 0xffd69d : 0xe59d9d, 0xfff8cc, day));
     for (int i = 0; i < 5; i++)
       rect(103 + dice(233), y, 3 + dice(9), 1, blend(0x80659f, 0xace1e6, day));
@@ -382,13 +382,13 @@ static void sparkle(float t, float day) {
     if (f > .42f && day < .5f)
       glint(x, 34 + (i * 17) % 55, 1 + (f > .93f));
     if (f > .35f)
-      rect((day > .58f ? 189 : 241) + i * 2, 133 + i, 3 + 4 * f, 1, 0xffedb0);
+      rect((day > .58f ? 241 : 189) + i * 2, 133 + i, 3 + 4 * f, 1, 0xffedb0);
   }
   if (day > .86f) {
     for (int i = 0; i < 3; i++) {
       int x = 132 + (int)(fmod(t * 18 + 22 * i, 178));
       int y = 41 + i * 6 + (int)(3 * sin(t * 1.9 + i));
-      if (x < 168 || x >= 281 || (x >= 189 && x < 220))
+      if (x < 168 || x >= 281 || (x >= 233 && x < 275))
         continue;
       int wing = (int)roundf(1.8f * sinf(t * 7 + i));
       dot(x, y, 0x584570);
@@ -418,35 +418,28 @@ static void pawIcon(int x, int y, int c) {
   panel(x + 3, y, 3, 4, 1, c);
   panel(x + 7, y, 3, 4, 1, c);
 }
-static void taskbar(int part) {
+// Status follows decisions in the simulation. No input is replayed.
+static void taskbar(int chapter, const char *caption) {
   rect(0, FLOOR, W, H - FLOOR, 0x261f40);
   rect(0, FLOOR, W, 1, 0x5f4166);
   pawIcon(12, FLOOR + 5, 0xffa67c);
   label(31, FLOOR + 7, "DESKIES", 0xffefd7);
   rect(88, FLOOR + 5, 1, 11, 0x765575);
-  label(98, FLOOR + 7, "V0.5", 0xe3bed0);
-  const char *title[] = {"FEED MOCHI",     "MOVE THE BED",
-                         "PLAY BALL",      "SAVE AND QUIT",
-                         "PROGRESS SAVED", "THE NEXT MORNING",
-                         "WELCOME BACK",   "HIS FAVORITE SPOT"};
-  int start = (W - 7 * strlen(title[part])) / 2;
-  label(start, FLOOR + 7, title[part], 0xffebcc);
-  for (int i = 0; i < 8; i++)
-    panel(W - 109 + 12 * i, FLOOR + 8, i == part ? 9 : 5, 5, 1,
-          i == part  ? 0xffab82
-          : i < part ? 0xffdcaa
-                     : 0x68577f);
-}
-static void arrow(int x, int y) {
-  const char *rows[] = {"#",         "##",         "#w#",         "#ww#",
-                        "#www#",     "#wwww#",     "#wwwww#",     "#wwwwww#",
-                        "#wwwwwww#", "#wwwwwwww#", "#wwwwwwwww#", "#wwww######",
-                        "#ww#w#",    "#w##ww#",    "##.#ww#",     "....#ww#",
-                        "....#ww#",  ".....##",    NULL};
-  for (int j = 0; rows[j]; j++)
-    for (int i = 0; rows[j][i]; i++)
-      if (rows[j][i] != '.')
-        dot(x + i, y + j, rows[j][i] == '#' ? 0x301e3d : 0xffffff);
+  label(98, FLOOR + 7, "V0.6", 0xe3bed0);
+  label((W - 7 * (int)strlen(caption)) / 2, FLOOR + 7, caption, 0xffebcc);
+  Symbol icons[] = {ICON_BOWL, ICON_BALL, ICON_BED};
+  for (int i = 0; i < 3; i++) {
+    int left = W - 82 + i * 26;
+    if (i == chapter)
+      panel(left - 3, FLOOR + 2, 24, 17, 3, 0xffefcc);
+    makeSymbol(icons[i]);
+    for (int y = 0; y < 18; y++)
+      for (int x = 0; x < 18; x++)
+        if (pixels[y][x])
+          dot(left + x, FLOOR + 2 + y,
+              blend(pixels[y][x] & 0xffffff, 0x392d56,
+                    i == chapter ? 0 : .54f));
+  }
 }
 static uint32_t over(uint32_t bg, uint32_t fg) {
   unsigned alpha = fg >> 24;
@@ -460,75 +453,51 @@ static uint32_t over(uint32_t bg, uint32_t fg) {
   }
   return c;
 }
-enum {
-  PICKUP = 103,
-  DROP = 132,
-  QUIT_FRAME = 248,
-  RETURN_FRAME = 335,
-  END_FRAME = 525
-};
-static void shortcut(int i, int x, int y) {
-  int hover = x >= 16 && x < 78 && y >= 41 && y <= 114;
-  int down =
-      i >= RETURN_FRAME - 3 || (i >= RETURN_FRAME - 10 && i < RETURN_FRAME - 7);
-  int top = 51 + 2 * down;
-  if (hover) {
-    panel(15, 42, 64, 73, 3, 0xffedcc);
-    panel(16, 43, 62, 71, 2, down ? 0x605383 : 0x8371a1);
-  }
-  memset(pixels, 0, sizeof pixels);
-  scarf(24, 25);
-  face(24, 7, down ? SMILE : BRIGHT);
-  for (int j = 0; j < 27; j++)
-    for (int k = 0; k < 27; k++) {
-      uint32_t c = pixels[j + 7][k + 11];
-      if (c)
-        rect(20 + 2 * k, top + 2 * j, 2, 2, c);
-    }
-  panel(19, top + 34, 12, 12, 1, 0x493457);
-  rect(20, top + 35, 10, 10, 0xfff8e9);
-  for (int u = 0; u < 6; u++)
-    rect(22 + u, top + 42 - u, 2, 2, 0x5474ad);
-  rect(24, top + 37, 5, 2, 0x5474ad);
-  rect(27, top + 37, 2, 5, 0x5474ad);
-  panel(18, 102, 58, 11, 2, 0x493457);
-  label(24, 104, "DESKIES", 0xfff9ed);
-}
-static void compose(World *w, Pet p, Toys *t, PanelState *ui, int part,
-                    int frameNo, int cx, int cy) {
-  int closed = frameNo >= QUIT_FRAME && frameNo < RETURN_FRAME;
-  float phase = clamp((frameNo - QUIT_FRAME - 12) / 52.f, 0, 1);
-  float day = phase * phase * (3 - 2 * phase);
+enum { END_FRAME = 20 * FPS };
+static void compose(World *w, Pet p, Toys *t, PanelState *ui, int chapter,
+                    const char *caption, int frameNo) {
+  float time = frameNo / (float)FPS;
+  float phase = clamp((time - 7.8f) / 5.9f, 0, 1);
+  float day = 1 - phase * phase * (3 - 2 * phase);
   static float lastDay = -1;
   if (lastDay != day) {
     background(day);
     lastDay = day;
   }
   memcpy(scene, wallpaper, sizeof scene);
-  sparkle(frameNo / (float)FPS, day);
-  taskbar(part);
-  if (closed)
-    shortcut(frameNo, cx, cy);
-  else {
-    // A small shadow separates the window from the preview wallpaper.
-    for (int y = 0; y < PANEL_H; y++)
-      for (int x = 0; x < PANEL_W; x++) {
-        int i = x + LEFT + 4, j = y + TOP + 5;
-        dot(i, j, blend(scene[j][i], 0x2f1a40, .55));
-      }
-    renderPanel(&p, t, ui);
-    for (int y = 0; y < PANEL_H; y++)
-      for (int x = 0; x < PANEL_W; x++)
-        if (panelImage[y][x])
-          scene[TOP + y][LEFT + x] = panelImage[y][x];
-    if (p.support)
-      panel((int)p.x / 2 - 32, (int)p.y / 2 - 2, 64, 3, 1, 0x874852);
+  sparkle(time, day);
+  // A single shooting star while Mochi sleeps.
+  float star = (time - 15.4f) / 1.2f;
+  if (star > 0 && star < 1) {
+    for (int i = 24; i >= 0; i--) {
+      float t = star - i * .012f;
+      if (t <= 0 || t >= .72f)
+        continue;
+      int x = 357 + (int)(68 * t), y = 66 + (int)(41 * t);
+      float f = (1 - i / 25.f) * clamp((.72f - t) * 10, 0, 1);
+      dot(x, y, blend(scene[y][x], 0xffedb0, f));
+      if (!i && t < .68f)
+        glint(x, y, 2);
+    }
   }
+  taskbar(chapter, caption);
+  for (int y = 0; y < PANEL_H; y++)
+    for (int x = 0; x < PANEL_W; x++) {
+      int i = x + LEFT + 4, j = y + TOP + 5;
+      dot(i, j, blend(scene[j][i], 0x2f1a40, .55));
+    }
+  renderPanel(&p, t, ui);
+  for (int y = 0; y < PANEL_H; y++)
+    for (int x = 0; x < PANEL_W; x++)
+      if (panelImage[y][x])
+        scene[TOP + y][LEFT + x] = panelImage[y][x];
+  if (p.support)
+    panel((int)p.x / 2 - 32, (int)p.y / 2 - 2, 64, 3, 1, 0x874852);
   for (int y = 0; y < H * 2; y++)
     for (int x = 0; x < W * 2; x++)
       frame[y][x] = scene[y / 2][x / 2];
   int s = w->scale;
-  for (int k = 0; !closed && k < LAYER_COUNT; k++) {
+  for (int k = 0; k < LAYER_COUNT; k++) {
     Layer layer = order[k];
     if (!visibleLayer(t, layer))
       continue;
@@ -543,199 +512,93 @@ static void compose(World *w, Pet p, Toys *t, PanelState *ui, int part,
           frame[y][x] = over(frame[y][x], c);
       }
   }
-  memset(scene, 0, sizeof scene);
-  arrow(cx, cy);
-  for (int j = cy; j < cy + 19; j++)
-    for (int i = cx; i < cx + 12; i++) {
-      if ((unsigned)i >= W || (unsigned)j >= H || !scene[j][i])
-        continue;
-      for (int a = 0; a < 2; a++)
-        for (int b = 0; b < 2; b++)
-          frame[j * 2 + a][i * 2 + b] = scene[j][i];
-    }
   if (fwrite(frame, 1, sizeof frame, stdout) != sizeof frame)
     exit(1);
 }
 
-// Replay the input. Only the mouse path and initial desktop are staged.
-// During the night the simulation is discarded and the record lives in a
-// temporary file. A newly scanned ledge has a different process-local ID.
-typedef struct {
-  int at, x, y;
-  Control click;
-} Key;
-static const Key path[] = {{0, 227, 155, 0},
-                           {6, 227, 155, 0},
-                           {20, 87, 216, 0},
-                           {26, 87, 216, UI_FEED},
-                           {40, 217, 195, 0},
-                           {80, 217, 195, 0},
-                           {98, 490, 268, 0},
-                           {PICKUP, 490, 268, 0},
-                           {118, 447, 156, 0},
-                           {DROP, 347, 147, 0},
-                           {140, 347, 147, 0},
-                           {154, 172, 216, 0},
-                           {160, 172, 216, UI_BALL},
-                           {174, 218, 157, 0},
-                           {220, 218, 157, 0},
-                           {240, 144, 28, 0},
-                           {QUIT_FRAME, 144, 28, UI_SAVE_QUIT},
-                           {267, 165, 128, 0},
-                           {304, 165, 128, 0},
-                           {321, 57, 80, 0},
-                           {RETURN_FRAME, 57, 80, 0},
-                           {355, 208, 89, 0},
-                           {392, 208, 89, 0},
-                           {405, 88, 248, 0},
-                           {411, 88, 248, UI_BED},
-                           {431, 219, 220, 0},
-                           {END_FRAME, 219, 220, 0}};
-static void scriptPointer(int frameNo, PanelState *ui, int *cx, int *cy,
-                          Control *click) {
-  int i = 1;
-  while (frameNo > path[i].at)
-    i++;
-  Key a = path[i - 1], b = path[i];
-  float f = (frameNo - a.at) / (float)(b.at - a.at);
-  f = f * f * (3 - 2 * f);
-  *cx = (int)roundf(a.x + f * (b.x - a.x));
-  *cy = (int)roundf(a.y + f * (b.y - a.y));
-  ui->hot = controlAt(*cx - LEFT, *cy - TOP);
-  ui->pressed = (frameNo >= b.at - 5 && frameNo < b.at) ? b.click : UI_NONE;
-  *click = frameNo == b.at ? b.click : UI_NONE;
-  if (ui->pressed || *click)
-    assert(ui->hot == b.click);
-}
-static Pet arrival(void) {
-  return (Pet){.x = 650,
-               .y = FLOOR * 2,
-               .support = FLOOR_ID,
-               .dir = 1,
-               .wait = 2,
-               .settle = 3,
-               .nextClimb = 15,
-               .time = .4,
-               .cooldown = 1,
-               .care = INITIAL_CARE};
-}
-static FILE *savePreview(const World *w, const Pet *p, const Toys *t) {
+// Start from a saved desktop. Hunger and boredom are already high. The two
+// swipes will use the last of his energy. From here on only advance() drives
+// decisions, animation, physics and care. Neither player nor script intervenes.
+static void setup(World *w, Pet *p, Toys *t) {
+  Pet saved = {.care = {79, 31, 26}};
+  Toys room = {.food = 3};
+  room.items[BED] = (Item){.x = 694, .y = 376, .visible = 1, .support = 27};
+  room.items[BOWL] =
+      (Item){.x = 994, .y = FLOOR * 2, .visible = 1, .support = FLOOR_ID};
+  room.items[BALL] =
+      (Item){.x = 640, .y = FLOOR * 2, .visible = 1, .support = FLOOR_ID};
   SaveRecord record;
-  FILE *file = tmpfile();
-  if (!file || !saveRecord(&record, w, p, t) ||
-      fwrite(record.bytes, 1, SAVE_SIZE, file) != SAVE_SIZE || fflush(file)) {
-    fputs("Could not save the preview\n", stderr);
+  if (!saveRecord(&record, w, &saved, &room) ||
+      restoreRecord(record.bytes, SAVE_SIZE, w, p, t) != RECORD_OK)
     exit(1);
-  }
-  return file;
+  assert(t->items[BED].support == w->windows[0].id);
 }
-static void reopenPreview(FILE *file, World *w, Pet *p, Toys *t,
-                          PanelState *ui) {
-  uint8_t bytes[SAVE_SIZE + 1];
-  rewind(file);
-  size_t count = fread(bytes, 1, sizeof bytes, file);
-  if (fclose(file) || restoreRecord(bytes, count, w, p, t) != RECORD_OK) {
-    fputs("Could not load the preview\n", stderr);
-    exit(1);
-  }
-  ui->notice = "Welcome back!";
-  ui->noticeUntil = p->time + 3;
-  updateMeters(ui, p, 0);
-}
+
 int main(int argc, char **argv) {
   int trace = argc > 1 && !strcmp(argv[1], "--trace");
+  srand(17);
   World w = {.area = {430, 0, W * 2, FLOOR * 2},
              .scale = 4,
              .count = 1,
              .windows = {{550, 376, 840, 430, 18}}};
-  Pet p = arrival();
+  Pet p = {.x = 774,
+           .y = FLOOR * 2,
+           .support = FLOOR_ID,
+           .dir = 1,
+           .wait = 2.5,
+           .settle = 1.15};
   Toys t = {0};
   PanelState ui = {0};
+  setup(&w, &p, &t);
   updateMeters(&ui, &p, 0);
-  int initial[] = {0, 980, 806, 500};
-  for (int k = BED; k <= BALL; k++)
-    t.items[k] = (Item){
-        .x = initial[k], .y = w.area.b, .support = FLOOR_ID, .visible = 1};
-  FILE *file = NULL;
-  int xBefore[4] = {0}, yBefore[4] = {0}, numbers[3] = {0};
-  int part = 0, bites = 0, phases = 0;
+  int choices = 0, chapter = -1, bites = 0, hits = 0;
+  const Layer orderOfPlay[] = {BOWL, BALL, BED};
+  const char *captions[] = {"HUNGRY",     "BREAKFAST", "BORED",
+                            "BALL CHASE", "SLEEPY",    "OFF TO BED"};
+  const char *caption = "MOCHI'S DAY";
   for (int i = 0; i < END_FRAME; i++) {
-    int x, y;
-    Control click;
-    scriptPointer(i, &ui, &x, &y, &click);
-    if (i == 84 || i == 142 || i == 220 || i == QUIT_FRAME || i == 296 ||
-        i == RETURN_FRAME || i == 395)
-      part++;
-    if (i == PICKUP) {
-      assert(fabsf(x * 2 - t.items[BED].x) < 8);
-      grabItem(&t, &p, BED);
-    }
-    if (t.dragging == BED) {
-      Item *a = &t.items[BED];
-      a->x = x * 2;
-      a->y = y * 2 + 36;
-      fitItem(&w, BED, a);
-      if (i == DROP)
-        releaseItem(&w, &t, &p, NULL, 0);
-    }
-    if (click == UI_SAVE_QUIT) {
-      assert(t.hits == 2 && t.items[BED].support == 18 && !t.food);
-      for (int k = BED; k <= BALL; k++) {
-        xBefore[k] = (int)roundf(t.items[k].x);
-        yBefore[k] = (int)roundf(t.items[k].y);
-      }
-      for (int j = 0; j < 3; j++)
-        numbers[j] = meterNumber(&ui, j);
-      file = savePreview(&w, &p, &t);
+    int food = t.food;
+    for (int j = 0; j < 8; j++)
+      advance(&w, &t, &p, .005f);
+    updateMeters(&ui, &p, 1. / FPS);
+    if (t.focus && (chapter < 0 || orderOfPlay[chapter] != t.focus)) {
+      assert(t.independent && thinking(&t) && !t.asking);
+      assert(choices < 3 && t.focus == orderOfPlay[choices]);
+      chapter = choices++;
       if (trace)
-        fprintf(stderr, "SAVE %d/%d/%d at bed %d,%d bowl %d,%d ball %d,%d\n",
-                numbers[0], numbers[1], numbers[2], xBefore[1], yBefore[1],
-                xBefore[2], yBefore[2], xBefore[3], yBefore[3]);
-      p = (Pet){0};
-      t = (Toys){0};
-      ui = (PanelState){0};
-    } else if (click)
-      playCommand(&w, &t, &p, click);
-    if (i == RETURN_FRAME) {
-      w.windows[0].id = 72;
-      p = arrival();
-      reopenPreview(file, &w, &p, &t, &ui);
-      file = NULL;
-      for (int k = BED; k <= BALL; k++)
-        assert(t.items[k].visible && t.items[k].x == xBefore[k] &&
-               t.items[k].y == yBefore[k]);
-      for (int j = 0; j < 3; j++)
-        assert(meterNumber(&ui, j) == numbers[j]);
-      assert(t.items[BED].support == 72);
-      if (trace)
-        fprintf(stderr,
-                "RESTORE %d/%d/%d and all three item positions verified\n",
-                meterNumber(&ui, 0), meterNumber(&ui, 1), meterNumber(&ui, 2));
+        fprintf(
+            stderr,
+            "CHOICE %d at %.2fs: %s | hunger %.2f happiness %.2f energy %.2f\n",
+            choices, p.time, activityText(&p, &t), p.care.hunger,
+            p.care.happiness, p.care.energy);
     }
-    if (!file) {
-      int outside =
-          x < LEFT || x >= LEFT + PANEL_W || y < TOP || y >= TOP + PANEL_H;
-      pointAt(&w, &t, &p, outside && !t.dragging, x * 2, y * 2);
-      for (int j = 0; j < 8; j++)
-        advance(&w, &t, &p, .005f);
-      updateMeters(&ui, &p, 1. / FPS);
-      phases |= 1 << p.activity;
-      if (p.activity == EAT)
-        bites |= 1 << t.food;
-      if (trace && (click || i % 5 == 0))
-        fprintf(stderr,
-                "%3d %4.1f x%4.0f y%3.0f act=%2d focus=%d hits=%d food=%d "
-                "bed=%3.0f,%3.0f ball=%3.0f,%3.0f | %d %d %d %s\n",
-                i, i / (float)FPS, p.x, p.y, p.activity, t.focus, t.hits,
-                t.food, t.items[BED].x, t.items[BED].y, t.items[BALL].x,
-                t.items[BALL].y, meterNumber(&ui, 0), meterNumber(&ui, 1),
-                meterNumber(&ui, 2), activityText(&p, &t));
+    if (t.focus)
+      caption = captions[chapter * 2 + !thinking(&t)];
+    if (t.inBed)
+      caption = "A NAP ON THE SILL";
+    if (food != t.food) {
+      assert(p.support == t.items[BOWL].support && food == t.food + 1);
+      bites++;
     }
+    if (t.focus == BALL && t.hits > hits) {
+      assert(p.activity == BAT_BALL);
+      hits = t.hits;
+    }
+    if (trace && i % 10 == 0)
+      fprintf(stderr, "%03d %.2f x%.0f y%.0f food%d hits%d | %d %d %d %s\n", i,
+              p.time, p.x, p.y, t.food, hits, meterNumber(&ui, 0),
+              meterNumber(&ui, 1), meterNumber(&ui, 2), activityText(&p, &t));
     if (!trace)
-      compose(&w, p, &t, &ui, part, i, x, y);
+      compose(&w, p, &t, &ui, chapter, caption, i);
   }
-  assert(!file && bites == 14 && part == 7 && (phases & (1 << BAT_BALL)));
-  assert(t.inBed && p.activity == NAP && p.support == 72 &&
-         p.care.energy > numbers[2] + 7);
+  assert(choices == 3 && bites == 3 && hits == 2 && t.inBed &&
+         p.activity == NAP);
+  assert(p.x == 694 && p.support == w.windows[0].id && p.y == 376);
+  assert(p.care.hunger < 37 && p.care.happiness > 48 && p.care.energy > 35);
+  if (trace)
+    fprintf(stderr,
+            "PASS no input: three decisions, three bites, two swipes, asleep "
+            "on the ledge | %d %d %d\n",
+            meterNumber(&ui, 0), meterNumber(&ui, 1), meterNumber(&ui, 2));
   return 0;
 }

@@ -176,6 +176,7 @@ static void climbPose(Pet p) {
 }
 static void standing(Pet p) {
   int air = !p.support, run = !air && p.vx != 0 && !p.held;
+  int looking = p.activity == TRACK && !run && !air && !p.held;
   int hunt = p.activity == CHASE || p.activity == SWAT ||
              p.activity == BAT_BALL || p.activity == POUNCE ||
              (p.activity == TRACK && fabsf(p.vx) > 280);
@@ -185,7 +186,7 @@ static void standing(Pet p) {
   int bob = run ? (f % 4 == 2) : sinf(p.time * 3.8f) > 0;
   int y = 35 - bob - (air ? 2 : 0) + (hunt ? 1 : 0);
   int swish = (int)roundf(sinf(p.time * 5) * 2);
-  tail(16, y, 2, y + 3, 6 + swish, y - (hunt ? 7 : 14) - swish);
+  tail(16, y, 2, y + 3, 6 + swish, y - (hunt ? 7 : looking ? 9 : 14) - swish);
   int rear = 46 - (air ? 3 : run && a > 0 ? 2 : 0);
   int front = 46 - (air ? 3 : run && a < 0 ? 2 : 0);
   limb(16, y + 2, 17 + a, rear - 3, 's');
@@ -214,13 +215,20 @@ static void standing(Pet p) {
       paw(x, foot);
     }
   }
-  int x = p.activity == POUNCE ? 26 : run || air || hunt ? 30 : 25;
+  int x = p.activity == POUNCE ? 26
+          : run || air || hunt ? 30
+          : looking            ? 29
+                               : 25;
   scarf(x, y - 7);
-  Face mood = p.love > 0                   ? SMILE
-              : hunt                       ? HUNT
-              : air                        ? LOOK_UP
-              : fmodf(p.time, 3.7f) < .12f ? DREAM
-                                           : BRIGHT;
+  Face mood = p.love > 0 ? SMILE
+              : hunt     ? HUNT
+              : looking && p.care.energy <= TIRED_AT && p.elapsed > .38f &&
+                      p.elapsed < 1.15f
+                  ? YAWN
+              : looking && p.elapsed < .95f ? LOOK_UP
+              : air                         ? LOOK_UP
+              : fmodf(p.time, 3.7f) < .12f  ? DREAM
+                                            : BRIGHT;
   face(x, y - 25, mood);
 }
 // Three small bites, timed to the changing kibble in the bowl.

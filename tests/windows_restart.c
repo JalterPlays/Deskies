@@ -1,6 +1,7 @@
 // Black-box persistence test. Each launch is a new Deskies process inside
 // the disposable Wine display and a unique test-only Local AppData folder.
 #define UNICODE
+#include "../save.h"
 #include "save_fixture.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,7 +14,8 @@ enum {
   LASER_BUTTON = 204,
   CLEAR = 205,
   PORTRAIT = 206,
-  QUIT = 209
+  QUIT = 209,
+  SET_OUT = 210
 };
 static TestHome home;
 static PROCESS_INFORMATION child;
@@ -122,6 +124,56 @@ static int answerWarning(int answer) {
     Sleep(10);
   return !IsWindow(warning);
 }
+
+// Seed the same type of save a player could leave behind. No commands are
+// sent after launching until the meal, two swipes and nap are complete.
+static int independentSession(void) {
+  World w = {.area = {0, 0, 1280, 800, 0}, .scale = 3};
+  Pet p = {.care = {79, 31, 26}};
+  Toys room = {.food = 3};
+  room.items[BED] =
+      (Item){.visible = 1, .x = 730, .y = 800, .support = FLOOR_ID};
+  room.items[BOWL] =
+      (Item){.visible = 1, .x = 1040, .y = 800, .support = FLOOR_ID};
+  room.items[BALL] =
+      (Item){.visible = 1, .x = 500, .y = 800, .support = FLOOR_ID};
+  SaveRecord record;
+  if (!saveRecord(&record, &w, &p, &room))
+    return 0;
+  HANDLE file =
+      CreateFileW(home.primary, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+  if (file == INVALID_HANDLE_VALUE)
+    return 0;
+  DWORD n = 0;
+  BOOL ok = WriteFile(file, record.bytes, SAVE_SIZE, &n, NULL);
+  CloseHandle(file);
+  if (!ok || n != SAVE_SIZE || !launch())
+    return 0;
+  int meal = 0, game = 0, sleeping = 0;
+  ULONGLONG until = GetTickCount64() + 30000;
+  do {
+    Sleep(25);
+    RECT catAt, ballAt, bedAt;
+    if (!GetWindowRect(cat, &catAt) || !GetWindowRect(ball, &ballAt) ||
+        !GetWindowRect(bed, &bedAt))
+      return 0;
+    int hunger = level(0), happiness = level(1), energy = level(2);
+    if (hunger == 34 && catAt.left + 72 == 980)
+      meal = 1;
+    if (meal && happiness >= 48 && energy <= 20 && ballAt.left + 72 != 500)
+      game = 1;
+    WCHAR title[32];
+    SendMessageW(GetDlgItem(panel, BED_BUTTON), WM_GETTEXT, 32, (LPARAM)title);
+    if (game && EqualRect(&catAt, &bedAt) && !wcscmp(title, L"Wake up")) {
+      sleeping = 1;
+      if (energy >= 23)
+        return 1;
+    }
+  } while (GetTickCount64() < until);
+  fprintf(stderr, "Self-care timeout meal=%d game=%d nap=%d meters=%d/%d/%d\n",
+          meal, game, sleeping, level(0), level(1), level(2));
+  return 0;
+}
 int main(void) {
   SetProcessDPIAware();
   setvbuf(stdout, NULL, _IONBF, 0);
@@ -212,7 +264,29 @@ int main(void) {
         !IsWindowVisible(ball) && !IsWindowVisible(laser));
   CHECK(level(0) < 30);
   puts("PASS menu quit and empty desktop persist without resetting care");
+  CHECK(IsWindowEnabled(GetDlgItem(panel, SET_OUT)));
+  click(SET_OUT);
+  CHECK(IsWindowVisible(bed) && IsWindowVisible(bowl) && IsWindowVisible(ball));
+  CHECK(!IsWindowEnabled(GetDlgItem(panel, SET_OUT)) &&
+        !IsWindowVisible(laser));
+  click(CLEAR);
+  CHECK(IsWindowEnabled(GetDlgItem(panel, SET_OUT)) && !IsWindowVisible(ball));
+  puts("PASS Set out all and Put away work as a pair");
   CHECK(PostMessageW(cat, WM_CLOSE, 0, 0) && waitForExit());
+  CHECK(independentSession());
+  puts("PASS fresh process ate, chased and batted a resting ball, slept in bed "
+       "and recovered energy without input");
+  WCHAR setupText[32] = {0};
+  SendMessageW(GetDlgItem(panel, SET_OUT), WM_GETTEXT, 32, (LPARAM)setupText);
+  CHECK(!wcscmp(setupText, L"Stock bowl"));
+  click(SET_OUT);
+  CHECK(!IsWindowEnabled(GetDlgItem(panel, SET_OUT)));
+  SendMessageW(GetDlgItem(panel, BED_BUTTON), WM_GETTEXT, 32,
+               (LPARAM)setupText);
+  CHECK(!wcscmp(setupText, L"Wake up"));
+  CHECK(PostMessageW(cat, WM_CLOSE, 0, 0) && waitForExit());
+  CHECK(readSave(home.primary, saved) && saved[57] == 3);
+  puts("PASS Stock bowl refills food without waking a sleeping pet");
 
   // A newer build could use a different checksum or layout after the header.
   // A valid older backup must not cause this version to overwrite that file.

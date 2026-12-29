@@ -109,8 +109,9 @@ static void stretch(Pet *p) {
   change(p, STRETCH);
   p->love = p->vx = 0;
   p->nextStretch = p->time + 22 + rand() % 18;
-  if (!p->nextNap)
-    p->nextNap = p->time + 45 + rand() % 36;
+  // Respect an early wake-up even if he is still sleepy.
+  if (p->waking)
+    p->nextNap = p->care.energy <= TIRED_AT ? p->time + 30 : 0;
 }
 static void nap(Pet *p, float seconds) {
   if (!p->support)
@@ -118,8 +119,8 @@ static void nap(Pet *p, float seconds) {
   change(p, NAP);
   p->love = p->vx = 0;
   p->napFor = seconds;
-  p->nextNap = p->time + seconds + 45 + rand() % 36;
-  p->nextStretch = p->nextNap;
+  p->nextNap = 0;
+  p->nextStretch = p->time + seconds;
 }
 static inline void petMochi(Pet *p) {
   if (p->activity == NAP)
@@ -373,8 +374,6 @@ static void step(World *w, Pet *p, float dt) {
   p->pointer.recent -= dt;
   p->cooldown -= dt;
   p->settle -= dt;
-  if (!p->nextNap)
-    p->nextNap = p->time + 35 + rand() % 20;
   if (!p->nextStretch)
     p->nextStretch = p->time + 16 + rand() % 10;
   if (!p->nextClimb)
@@ -407,7 +406,7 @@ static void step(World *w, Pet *p, float dt) {
         change(p, CHASE);
       if (p->activity == CHASE)
         pursue(w, p, dt);
-      else if (p->time >= p->nextNap)
+      else if (p->nextNap && p->time >= p->nextNap)
         nap(p, 8 + rand() % 10);
       else if (p->time >= p->nextStretch)
         stretch(p);

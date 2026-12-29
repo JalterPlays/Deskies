@@ -17,7 +17,22 @@ typedef struct {
   int food, inBed, hits, hasPounced;
   float age, rest, idle, lastX, lastY, glow;
   float napLength;
+  // Only live decisions belong here. A restart re-evaluates the saved needs.
+  int independent, asking, mealSize;
+  Layer reward;
+  double quiet, chooseAfter, gameAfter, askAfter;
 } Toys;
+
+#define THINK_SECONDS 1.35f
+enum { BORED_SECONDS = 90, GAME_BREAK = 60, ASK_BREAK = 300 };
+static inline int thinking(const Toys *t) {
+  return t->independent && (t->age < THINK_SECONDS || t->asking);
+}
+
+static inline void entertained(Toys *t, const Pet *p) {
+  t->quiet = 0;
+  t->gameAfter = p->time + GAME_BREAK;
+}
 
 static float halfWidth(Layer k) { return k == BED ? 24 : k == BOWL ? 15 : 7; }
 static void fitItem(World *w, Layer k, Item *a) {
@@ -107,13 +122,21 @@ static void updateItem(World *w, Layer k, Item *a, float dt) {
   fitItem(w, k, a);
 }
 static void stopPlay(Toys *t, Pet *p) {
+  if ((t->focus == BED || (p->activity == NAP && p->elapsed > 0)) &&
+      p->care.energy <= TIRED_AT)
+    p->nextNap = p->time + 30;
   if (t->focus) {
+    if (t->focus == BALL || t->focus == LASER)
+      entertained(t, p);
+    t->chooseAfter = p->time + 2;
     if (p->support)
       relax(p);
     else
       change(p, ROAM);
   }
   t->focus = CAT;
+  t->reward = CAT;
+  t->independent = t->asking = 0;
   p->destination = 0;
   t->glow = 0;
   t->items[LASER].visible = 0;
@@ -167,6 +190,21 @@ static void placeItem(World *w, Toys *t, Pet *p, Layer k) {
   }
   *a = (Item){.visible = 1, .x = center, .y = y, .support = FLOOR_ID};
 }
+// Set the table without making Mochi stop what he is doing. Only a human
+// can put things out or refill an empty bowl. Leave an active meal alone.
+static inline void setOutAll(World *w, Toys *t, Pet *p) {
+  placeItem(w, t, p, BED);
+  placeItem(w, t, p, BOWL);
+  placeItem(w, t, p, BALL);
+  if (!t->food) {
+    t->food = 3;
+    t->askAfter = 0;
+    if (t->asking) {
+      t->asking = 0;
+      t->rest = 0;
+    }
+  }
+}
 static void throwBall(World *w, Toys *t, Pet *p, float vx, float vy) {
   beginPlay(t, p, BALL);
   Item *a = &t->items[BALL];
@@ -175,7 +213,7 @@ static void throwBall(World *w, Toys *t, Pet *p, float vx, float vy) {
   a->vy = clamp(vy, -385 * w->scale, 385 * w->scale);
   a->squash = 0;
 }
-static void useItem(World *w, Toys *t, Pet *p, Layer k) {
+static inline void useItem(World *w, Toys *t, Pet *p, Layer k) {
   if (k == LASER) {
     if (t->focus == LASER)
       stopPlay(t, p);
@@ -197,7 +235,8 @@ static void useItem(World *w, Toys *t, Pet *p, Layer k) {
   }
 }
 static inline void grabItem(Toys *t, Pet *p, Layer k) {
-  if (t->focus == LASER || t->focus == k || (t->inBed && k == BED))
+  if (t->independent || t->focus == LASER || t->focus == k ||
+      (t->inBed && k == BED))
     stopPlay(t, p);
   t->dragging = k;
   Item *a = &t->items[k];
@@ -227,6 +266,7 @@ static inline void releaseItem(World *w, Toys *t, Pet *p, const Flick *f,
   if (!k)
     return;
   t->dragging = CAT;
+  t->chooseAfter = p->time + 2;
   if (k == BALL) {
     float decay = f ? clamp(1 - ((time - f->time) - .030) / .090, 0, 1) : 0;
     throwBall(w, t, p, f ? decay * f->vx : 0, f ? decay * f->vy : 0);
@@ -236,7 +276,8 @@ static inline void releaseItem(World *w, Toys *t, Pet *p, const Flick *f,
 
 // Laser play is an explicit mode and works even when casual chasing is off.
 // Off-screen and hidden pointers leave no dot and don't reveal their location.
-static void pointAt(World *w, Toys *t, Pet *p, int visible, float x, float y) {
+static inline void pointAt(World *w, Toys *t, Pet *p, int visible, float x,
+                           float y) {
   int active = visible && !t->dragging && !p->held && x >= w->area.x &&
                x < w->area.r && y >= w->area.y && y < w->area.b;
   samplePointer(p, active && !t->focus && !p->paused, x, y);
@@ -326,11 +367,50 @@ static float approachX(World *w, Pet *p, Item *a, Layer k) {
   return clamp(x, l, r);
 }
 static void finish(Toys *t, Pet *p) {
+  Layer reward = t->independent ? t->focus : CAT;
   stopPlay(t, p);
+  t->reward = reward;
   p->love = 1.1f;
-  p->settle = 1.55f;
+  // Leave room to turn towards the next choice before wandering off.
+  p->settle = 2.1f;
   p->nextStretch = fmax(p->nextStretch, p->time + 4);
   p->nextClimb = fmax(p->nextClimb, p->time + 4);
+}
+
+// Choose an existing object. Unlike a command, this never throws the ball,
+// serves food or moves furniture. The first swipe has to come from his paw.
+static void chooseItem(Toys *t, Pet *p, Layer k) {
+  beginPlay(t, p, k);
+  t->independent = 1;
+  p->dir = t->items[k].x < p->x ? -1 : 1;
+}
+static void considerNeeds(Toys *t, Pet *p, float dt) {
+  if (p->paused || t->dragging || t->focus || p->activity == NAP)
+    return;
+  if (p->activity == CHASE || p->activity == SWAT)
+    entertained(t, p);
+  else
+    t->quiet += dt;
+  if (!p->support || p->activity != ROAM || p->love > 0 || p->settle > 0 ||
+      p->time < 1 || p->time < t->chooseAfter)
+    return;
+  Item *bowl = &t->items[BOWL], *ball = &t->items[BALL];
+  int hungry = p->care.hunger >= HUNGRY_AT && bowl->visible && bowl->support;
+  // Take a real meal before a nap, unless he is utterly exhausted.
+  // An empty bowl can always wait until after the nap.
+  if (hungry && t->food && p->care.energy > EXHAUSTED_AT) {
+    chooseItem(t, p, BOWL);
+    return;
+  }
+  if (p->care.energy <= TIRED_AT || (p->nextNap && p->time >= p->nextNap))
+    return;
+  if (hungry && !t->food && p->time >= t->askAfter) {
+    chooseItem(t, p, BOWL);
+    return;
+  }
+  if (ball->visible && ball->support && !ball->vx && p->time >= t->gameAfter &&
+      (p->care.happiness <= BORED_AT || t->quiet >= BORED_SECONDS))
+    chooseItem(t, p, BALL);
 }
 static void toyStep(World *w, Toys *t, Pet *p, float dt) {
   Layer k = t->focus;
@@ -342,8 +422,16 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
   t->glow -= dt;
   if ((k == LASER && t->idle > 10) || (k != LASER && t->age > 25)) {
     stopPlay(t, p);
+    t->chooseAfter = p->time + 10;
     return;
   }
+  if (t->asking) {
+    if (t->rest <= 0 || !p->support || a->support != p->support)
+      stopPlay(t, p);
+    return;
+  }
+  if (thinking(t))
+    return;
   if (!p->support)
     return;
   if (k == LASER && !a->visible) {
@@ -366,14 +454,17 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
   }
   if (p->activity == EAT) {
     if (a->support == p->support && fabsf(a->x - p->x) < 23 * s) {
-      int remaining = 3 - (int)clamp(p->elapsed / .61f, 0, 3);
+      int remaining =
+          t->mealSize - (int)clamp(p->elapsed / .61f, 0, t->mealSize);
       if (remaining < t->food) {
         int bites = t->food - remaining;
         adjustCare(&p->care, -15 * bites, 2 * bites, 0);
         t->food = remaining;
       }
-      if (!t->food)
+      if (!t->food) {
+        t->askAfter = p->time + ASK_BREAK;
         finish(t, p);
+      }
       return;
     }
     change(p, TRACK);
@@ -448,6 +539,14 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
     t->inBed = 1;
   } else {
     p->dir = dx > 0 ? 1 : -1;
+    if (!t->food) {
+      // Wait by the dish for a refill, then leave without a phantom bite.
+      t->asking = 1;
+      t->askAfter = p->time + ASK_BREAK;
+      t->rest = 3;
+      return;
+    }
+    t->mealSize = t->food;
     change(p, EAT);
   }
 }
@@ -485,7 +584,7 @@ static void bumpFurniture(World *w, Toys *t, float oldX, float oldY) {
     }
   }
 }
-static void advance(World *w, Toys *t, Pet *p, float dt) {
+static inline void advance(World *w, Toys *t, Pet *p, float dt) {
   Item before = t->items[BALL];
   for (int k = BED; k <= BALL; k++)
     if ((Layer)k != t->dragging)
@@ -493,11 +592,20 @@ static void advance(World *w, Toys *t, Pet *p, float dt) {
   bumpFurniture(w, t, before.x, before.y);
   if (p->held)
     return;
+  if (p->paused && t->independent)
+    stopPlay(t, p);
+  // Keep a pending nap through a pause or an explicit game. Do not set a
+  // random nap timer while he is rested, or he never gets a chance to tire.
+  if (p->care.energy <= TIRED_AT && !p->nextNap && p->activity != NAP &&
+      t->focus != BED)
+    p->nextNap = p->time + 2;
+  if (p->nextNap)
+    p->nextNap = fmax(p->nextNap, t->dragging ? p->time + 2 : t->chooseAfter);
+  considerNeeds(t, p, dt);
   if (t->focus) {
     Item *a = &t->items[t->focus];
     p->destination = a->support ? a->support : FLOOR_ID;
   }
-  double energy = p->care.energy;
   step(w, p, dt);
   if (t->focus) {
     toyStep(w, t, p, dt);
@@ -510,10 +618,6 @@ static void advance(World *w, Toys *t, Pet *p, float dt) {
              t->items[BED].visible && t->items[BED].support) {
     // Automatic naps also make use of a placed bed.
     t->napLength = p->napFor;
-    beginPlay(t, p, BED);
+    chooseItem(t, p, BED);
   }
-  // Crossing the tired threshold brings the next autonomous nap forward.
-  // A pause, a toy or grabbing Mochi still takes precedence over this nap.
-  if (energy > 15 && p->care.energy <= 15)
-    p->nextNap = fmin(p->nextNap, p->time + 5);
 }

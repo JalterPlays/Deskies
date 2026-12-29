@@ -153,9 +153,8 @@ static inline RecordStatus restoreRecord(const uint8_t *d, size_t length,
     restoreSupport(w, (Layer)k, item);
   }
   p->care = c;
-  // A tired pet starts below the threshold and won't cross it again until
-  // after a nap. Use the same grace period as during play.
-  if (c.energy <= 15)
+  // Allow time for the desktop and saved furniture to settle on launch.
+  if (c.energy <= TIRED_AT)
     p->nextNap = p->time + 5;
   *t = restored;
   return RECORD_OK;

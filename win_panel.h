@@ -15,7 +15,7 @@ typedef struct {
   void (*activate)(Control);
   PanelState ui;
   PanelImage previous;
-  int scale, keyboard, sleeping, laser, clearing;
+  int scale, keyboard, sleeping, laser, clearing, settingOut;
   int lastValue[3];
   ULONGLONG lastPaint;
 } PanelWindow;
@@ -90,6 +90,7 @@ static void refreshPanel(double dt, int force) {
   v->lastPaint = now;
   int sleeping = v->pet->activity == NAP, laser = v->toys->focus == LASER;
   int clearing = hasObjects(v->toys);
+  int settingOut = setupAction(v->toys);
   if (v->sleeping != sleeping) {
     v->sleeping = sleeping;
     SetWindowText(v->button[UI_BED], sleeping ? L"Wake up" : L"Send to bed");
@@ -104,6 +105,16 @@ static void refreshPanel(double dt, int force) {
     if (!clearing && GetFocus() == v->button[UI_CLEAR])
       SetFocus(v->button[UI_FEED]);
     EnableWindow(v->button[UI_CLEAR], clearing);
+  }
+  if (v->settingOut != settingOut) {
+    v->settingOut = settingOut;
+    if (!settingOut && GetFocus() == v->button[UI_SET_OUT])
+      SetFocus(v->button[UI_FEED]);
+    EnableWindow(v->button[UI_SET_OUT], settingOut != ALL_READY);
+    SetWindowText(v->button[UI_SET_OUT],
+                  settingOut == SET_OUT_ALL  ? L"Set out all"
+                  : settingOut == STOCK_BOWL ? L"Stock bowl"
+                                             : L"All set");
   }
   int changed = 0;
   for (int i = 0; i < 3; i++) {
@@ -319,7 +330,7 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
   v->pet = pet;
   v->toys = toys;
   v->activate = activate;
-  v->clearing = -1;
+  v->clearing = v->settingOut = -1;
   Box a = world->area;
   int s = measuredScale((int)(a.r - a.x), (int)(a.b - a.y));
   v->scale = s;
@@ -349,7 +360,8 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                                                 L"Pet Mochi",
                                                 L"Minimize panel",
                                                 L"Hide panel",
-                                                L"Save and quit Deskies"};
+                                                L"Save and quit Deskies",
+                                                L"Set out all"};
   for (Control k = UI_FEED; k < UI_COUNT; k++) {
     ButtonRect b = buttons[k];
     v->button[k] =

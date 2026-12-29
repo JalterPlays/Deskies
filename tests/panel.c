@@ -155,10 +155,10 @@ static void rest(void) {
   assert(!t.inBed && p.activity == STRETCH);
   forward(50);
   assert(p.care.energy < energy + 9 && p.paused);
-  p.care.energy = 15.01;
-  p.nextNap = p.time + 100;
+  p.care.energy = TIRED_AT + .01;
+  p.nextNap = 0;
   forward(7);
-  assert(p.nextNap <= p.time + 5);
+  assert(p.nextNap > p.time && p.nextNap <= p.time + 5);
   forward(150);
   assert(p.activity == ROAM);
   p.paused = 0;

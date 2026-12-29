@@ -108,9 +108,42 @@ static void laserArt(double time, float flash) {
 static int visibleLayer(const Toys *t, Layer k) {
   return k == CAT || t->items[k].visible;
 }
+// A little thought cloud in the space behind his ears. It lives entirely
+// in the cat sprite, so it follows a moving ledge and needs no extra window.
+static void thoughtCloud(const Toys *t, const Pet *p) {
+  int x = p->dir < 0 ? 32 : 0;
+  int y = (int)(sinf(t->age * 6) > 0);
+  int tail = p->dir < 0 ? 4 : 11;
+  draw(x + tail - 1, 16, ".#.", "#w#", ".#.");
+  if (t->age < .08f)
+    return;
+  draw(x + tail - 2, 12 + y, ".##.", "#ww#", ".##.");
+  if (t->age < .16f)
+    return;
+  draw(x, y, "....########....", "..##wwwwwwww##..", ".#wwwwwwwwwwww#.",
+       "#wwwwwwwwwwwwww#", "#wwwwwwwwwwwwww#", "#wwwwwwwwwwwwww#",
+       "#wwwwwwwwwwwwww#", "#wwwwwwwwwwwwww#", "#wwwwwwwwwwwwww#",
+       ".#wwwwwwwwwwww#.", ".#cwwwwwwwwwwc#.", "..##cccccccc##..",
+       "....########....");
+  if (t->focus == BALL)
+    draw(x + 4, y + 2, "..####..", ".#pphh#.", "#pwhhww#", "#phhwwh#",
+         "#hhwwhh#", "#hwwhhj#", ".#hhjj#.", "..####..");
+  else if (t->focus == BED)
+    draw(x + 3, y + 2, "...vvv....", "..vyyv..u.", ".vyyv..uyu", ".vyyv...u.",
+         ".vyyyvv...", ".voyyyyvv.", "..voooyv..", "...vvvv...");
+  else if (t->asking)
+    draw(x + 5, y + 2, ".####.", "##pp##", "..ph##", "..h##.", "..##..",
+         "......", "..##..", "..##..");
+  else
+    draw(x + 2, y + 2, ".....kk.....", "...kknnkk...", "..knfnknnk..",
+         ".#nnknnknn#.", "#rrrrrrrrrr#", "#gmmmwwmmmg#", "#ggmmmmmmgg#",
+         ".##########.");
+}
 static void drawLayer(const Toys *t, Pet p, Layer k) {
   if (k == CAT) {
     render(p);
+    if (thinking(t) && !p.held && p.support)
+      thoughtCloud(t, &p);
     if (t->inBed && p.activity == NAP && !p.held) {
       memmove(pixels, pixels[5], 43 * sizeof pixels[0]);
       memset(pixels[43], 0, 5 * sizeof pixels[0]);

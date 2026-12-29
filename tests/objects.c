@@ -10,7 +10,12 @@ static void setup(void) {
               .scale = 3,
               .count = 1,
               .windows = {{300, 250, 890, 720, 4}}};
-  p = (Pet){.support = FLOOR_ID, .dir = 1, .x = 140, .y = w.area.b, .wait = 2};
+  p = (Pet){.support = FLOOR_ID,
+            .dir = 1,
+            .x = 140,
+            .y = w.area.b,
+            .wait = 2,
+            .care = INITIAL_CARE};
   toys = (Toys){0};
 }
 static void run(int n) {

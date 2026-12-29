@@ -18,11 +18,12 @@ windows: build/Deskies.exe
 build/Deskies.exe: desktop.c win_panel.h win_save.h save.h $(HEADERS) $(PANEL_HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< -luser32 -lgdi32 -ldwmapi -o $@
 
-test: build/test build/objects build/test-panel build/test-save build/preview
+test: build/test build/objects build/test-panel build/test-save build/test-needs build/preview
 	build/test
 	build/objects
 	build/test-panel
 	build/test-save
+	build/test-needs
 	build/preview --trace 2> build/trajectory.txt
 
 build/test: test.c $(HEADERS) | build
@@ -37,6 +38,9 @@ build/test-panel: tests/panel.c $(HEADERS) $(PANEL_HEADERS) | build
 build/test-save: tests/save.c save.h $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
+build/test-needs: tests/needs.c controls.h save.h $(HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
 sanitize: | build
 	$(CC) $(WARN) -O1 -g $(SANITIZE) test.c -lm -o build/sanitize
 	build/sanitize
@@ -46,6 +50,8 @@ sanitize: | build
 	build/sanitize-panel
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/save.c -lm -o build/sanitize-save
 	build/sanitize-save
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/needs.c -lm -o build/sanitize-needs
+	build/sanitize-needs
 	$(CC) $(WARN) -O1 -g $(SANITIZE) preview.c -lm -o build/sanitize-preview
 	build/sanitize-preview > /dev/null
 
@@ -69,7 +75,7 @@ build/Mochi.mp4: build/scene.mkv
 build/smoke.exe: tests/windows_smoke.c tests/save_fixture.h | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
 
-build/restart.exe: tests/windows_restart.c tests/save_fixture.h | build
+build/restart.exe: tests/windows_restart.c tests/save_fixture.h save.h $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
 
 # Run only on a disposable virtual display, never on the current desktop.

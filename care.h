@@ -8,6 +8,7 @@ typedef struct {
 } Care;
 
 #define INITIAL_CARE {.hunger = 63, .happiness = 58, .energy = 76}
+enum { HUNGRY_AT = 60, BORED_AT = 40, TIRED_AT = 20, EXHAUSTED_AT = 8 };
 
 static inline double points(double v) { return fmin(100., fmax(0., v)); }
 

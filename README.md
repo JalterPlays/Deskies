@@ -1,6 +1,20 @@
-# Deskies · Mochi 0.5
+# Deskies · Mochi 0.6
 
 Mochi is a pixel-art orange tabby who explores the Windows desktop. He naps with his tail tucked around him, stretches when he wakes, chases a nearby moving pointer and climbs the exposed sides of windows. He can ride a moving window or tumble off when it disappears.
+
+## Let Mochi choose
+
+Click **Set out all** to put down a bed, a stocked food bowl and a ball. It leaves existing items where you put them and preserves partially eaten meals. You can hide the panel and keep playing your game. Little thought bubbles show what Mochi has in mind.
+
+| When | What Mochi does |
+| --- | --- |
+| **Hunger reaches 60%** | He walks or jumps to his bowl and eats whatever is left. At an empty bowl he waits and asks for food. He can ask again after five minutes. |
+| **Energy falls to 20%** | He yawns, heads for his bed and curls up. If the bed is put away, he naps where he's resting. Waking him early gives him 30 seconds before he tries again. |
+| **Happiness falls to 40% or he goes 90 seconds without play** | He approaches a resting ball, gives it a swipe, chases it and bats it again. He takes at least a minute between games he starts himself. Time spent sleeping, paused or using a toy doesn't count towards boredom. |
+
+When needs coincide, a stocked bowl comes first unless energy is at 8% or lower. Rest takes priority over an empty bowl and play. Your commands, dragging and **Stay here** take priority over new decisions. He never brings back items you put away or starts the laser on his own.
+
+When everything is out and the bowl is empty, **Set out all** becomes **Stock bowl**. Stocking leaves food for later without interrupting a nap or game. Use **Feed** to call him over for a meal right away.
 
 ## Control panel
 
@@ -10,7 +24,7 @@ The panel opens alongside Mochi. Drag the peach title bar to move it. His portra
 | --- | --- |
 | **Hunger** | 0% means full. Appetite grows slowly during a session. Each bite removes 15 points, so a full meal takes off 45. If he leaves the bowl, only completed bites count. |
 | **Happiness** | Petting him, eating and catching toys raise his spirits. His mood drifts down slowly while he's awake, a little faster when he's very hungry. |
-| **Energy** | Running, batting the ball and pouncing use energy. A nap restores three points per second. Dropping to 15% brings his next nap forward, while play and **Stay here** still take priority. |
+| **Energy** | Running, batting the ball and pouncing use energy. A nap restores three points per second. |
 
 Choose **Feed**, **Toss ball**, **Bed** or **Laser**. While he's sleeping, **Bed** becomes **Wake up**. Move the pointer off the panel to show the laser dot and use **Stop** to switch it off. **Put away** clears all toys and furniture. The right-click commands below also update the meters.
 
@@ -22,7 +36,7 @@ Use **Save & quit** in the title bar or right-click Mochi and choose **Quit Desk
 
 Mochi starts at 63% hunger, 58% happiness and 76% energy on the first launch. After that, he remembers all three levels, including fractional points. They stay frozen while Deskies is closed. If he's already tired when you return, he'll look for a nap soon.
 
-The bed, bowl and ball return to their saved positions with any leftover food in the bowl. Items you put away stay put away. Positions scale with the usable desktop. If a window has an exposed edge in the same place, the item can ride it again. If the ledge is gone, gravity takes over. A moving ball starts at rest. The laser starts off and play doesn't resume until you interact with Mochi or he starts exploring.
+The bed, bowl and ball return to their saved positions with any leftover food in the bowl. Positions scale with the usable desktop. If a window has an exposed edge in the same place, the item can ride it again. If the ledge is gone, gravity takes over. A moving ball starts at rest and the laser starts off. Mochi reassesses his needs when you reopen Deskies. Existing 0.5 saves work without conversion.
 
 Deskies saves about once a minute during play, when you hide the panel, when you quit and when Windows ends your session. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. The file stays on the computer running Deskies. There is no account or online sync.
 
@@ -66,12 +80,12 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | Target | Output or checks |
 | --- | --- |
 | `make windows` | Unsigned, standalone `build/Deskies.exe` |
-| `make test` | Motion, interaction, sprite, meter, button layout, save and preview checks, plus a trajectory log |
+| `make test` | Motion, interaction, sprites, meters, layout, save and independent behavior tests, plus a preview trajectory log |
 | `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation, save format and preview |
 | `make preview` | `build/Mochi.gif` and `build/Mochi.mp4` |
 | `make smoke` | Wine 10 / Xvfb integration and restart tests on a disposable 1280×800 display. Requires wine64, xvfb-run and xauth. |
 
-The 21-second preview renders 525 frames at 25 fps. Scripted pointer movements and clicks drive the same panel, simulation, meters and sprites as the app. The preview writes a temporary save, clears the simulation, reloads the file through the shared decoder, and checks all three meters and three item positions. The bedroom, sunrise, shortcut and activity bar are preview scenery. The Windows app places the movable panel, Mochi and his objects directly over your desktop.
+The 20-second preview renders 500 frames at 25 fps. It starts from a staged save at 79% hunger, 31% happiness and 26% energy so all three behaviors fit in one clip. There are no clicks, pointer movements or further stat edits. The simulation checks that Mochi eats three bites, swipes twice and falls asleep on the sill. The bedroom, sunset and activity bar are preview scenery. The Windows app places the panel, pet, bubbles and objects directly over your desktop.
 
 ## Project layout
 
@@ -79,13 +93,14 @@ The 21-second preview renders 525 frames at 25 fps. Scripted pointer movements a
 - `care.h` tracks the three levels. `controls.h` connects panel actions, activity labels and meter animation to the pet.
 - `save.h` encodes and validates care levels and object placement. `win_save.h` manages the files and recovery copy.
 - `panel.h`, `letters.h` and `icons.h` draw the panel. `win_panel.h` hosts it in a separate Win32 window with named buttons and keyboard support.
-- `toys.h` handles object physics, pointer play, eating, bed use and interruptions. `props.h` draws the object layers.
+- `toys.h` handles decisions, object physics, pointer play, eating, bed use and interruptions. `props.h` draws the objects and thought bubbles.
 - `pixel.h` draws the 48×48 poses, expressions and effects. The desktop displays them at 3× scale.
 - `desktop.c` connects the simulation to the transparent Windows overlay, menu and input.
 - `preview.c` draws the demonstration scene. `test.c`, `tests/objects.c` and `tests/panel.c` exercise the portable code.
+- `tests/needs.c` checks priorities, interruptions, partial meals, boredom, naps, 1,500 layouts and two simulated hours of independent play.
 - `tests/save.c` checks the save format, damaged records, food, different desktop sizes and changing window ledges.
 - `tests/windows_smoke.c` checks the compiled app on a virtual display. It exercises a movable Win32 ledge, popup commands, transparent layers, panel controls, keyboard navigation and reopening a running session.
-- `tests/windows_restart.c` starts fresh processes to verify saving, restoring, removing toys and recovering from errors. `tests/save_fixture.h` isolates the Windows tests in temporary profile folders.
+- `tests/windows_restart.c` starts fresh processes to verify saving, restoring, removing toys, recovering from errors and acting independently after launch. `tests/save_fixture.h` isolates the Windows tests in temporary profile folders.
 
 ## Scope
 

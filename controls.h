@@ -22,6 +22,7 @@ typedef enum {
   UI_MINIMIZE,
   UI_CLOSE,
   UI_SAVE_QUIT,
+  UI_SET_OUT,
   UI_COUNT
 } Control;
 typedef struct {
@@ -30,9 +31,9 @@ typedef struct {
 static const ButtonRect buttons[UI_COUNT] = {
     [UI_FEED] = {11, 186, 84, 27},    [UI_BALL] = {101, 186, 84, 27},
     [UI_BED] = {11, 218, 84, 27},     [UI_LASER] = {101, 218, 84, 27},
-    [UI_CLEAR] = {119, 166, 66, 16},  [UI_PET] = {6, 27, 61, 54},
+    [UI_CLEAR] = {101, 166, 84, 16},  [UI_PET] = {6, 27, 61, 54},
     [UI_MINIMIZE] = {149, 5, 18, 17}, [UI_CLOSE] = {171, 5, 18, 17},
-    [UI_SAVE_QUIT] = {80, 5, 66, 17}};
+    [UI_SAVE_QUIT] = {80, 5, 66, 17}, [UI_SET_OUT] = {11, 166, 84, 16}};
 static inline Control controlAt(int x, int y) {
   for (int i = UI_FEED; i < UI_COUNT; i++) {
     ButtonRect b = buttons[i];
@@ -45,7 +46,16 @@ static inline int hasObjects(const Toys *t) {
   return t->items[BALL].visible || t->items[BOWL].visible ||
          t->items[BED].visible || t->focus == LASER;
 }
+typedef enum { ALL_READY, STOCK_BOWL, SET_OUT_ALL } SetupAction;
+static inline SetupAction setupAction(const Toys *t) {
+  if (!t->items[BED].visible || !t->items[BALL].visible ||
+      !t->items[BOWL].visible)
+    return SET_OUT_ALL;
+  return t->food ? ALL_READY : STOCK_BOWL;
+}
 static inline int controlEnabled(Control action, const Toys *t) {
+  if (action == UI_SET_OUT)
+    return setupAction(t) != ALL_READY;
   return action > UI_NONE && action < UI_COUNT &&
          (action != UI_CLEAR || hasObjects(t));
 }
@@ -68,6 +78,9 @@ static inline void playCommand(World *w, Toys *t, Pet *p, Control action) {
     return;
   samplePointer(p, 0, 0, 0);
   switch (action) {
+  case UI_SET_OUT:
+    setOutAll(w, t, p);
+    break;
   case UI_FEED:
     useItem(w, t, p, BOWL);
     break;
@@ -90,6 +103,8 @@ static inline void playCommand(World *w, Toys *t, Pet *p, Control action) {
     break;
   case UI_PET:
     stopPlay(t, p);
+    entertained(t, p);
+    t->chooseAfter = p->time + 4;
     petMochi(p);
     break;
   default:
@@ -102,8 +117,22 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
     return "Picked up";
   if (p->activity == NAP)
     return "Sweet dreams";
-  if (p->love > 0)
+  if (p->love > 0) {
+    if (t->reward == BOWL)
+      return "That was tasty!";
+    if (t->reward == BALL)
+      return "Got it!";
     return "Feeling loved";
+  }
+  if (thinking(t)) {
+    if (t->asking)
+      return "More food?";
+    if (t->focus == BOWL)
+      return "I'm hungry!";
+    if (t->focus == BED)
+      return "Feeling sleepy";
+    return "Time to play!";
+  }
   switch (t->focus) {
   case BALL:
     return "Playing ball";
@@ -124,11 +153,15 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
     return "On the hunt";
   if (p->paused)
     return "Staying put";
-  if (p->care.energy <= 20)
+  if (p->care.energy <= TIRED_AT)
     return "Feeling sleepy";
+  if (p->care.hunger >= HUNGRY_AT && t->items[BOWL].visible && !t->food)
+    return "Bowl is empty";
   if (p->care.hunger >= 80)
     return "Very hungry";
-  if (p->care.happiness < 40)
+  if (p->care.hunger >= HUNGRY_AT && t->food)
+    return "Getting hungry";
+  if (p->care.happiness <= BORED_AT)
     return "Let's play!";
   if (p->care.hunger >= 55)
     return "A bit hungry";

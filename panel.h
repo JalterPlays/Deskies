@@ -53,6 +53,7 @@ static int letterWidth(int ch) {
   switch (ch) {
   case 'i':
   case '!':
+  case '\'':
     return 1;
   case ',':
   case 'l':
@@ -241,6 +242,41 @@ static void toyButton(Control k, const Pet *p, const Toys *t,
   uiIcon(left, y + 3, (Symbol)(ICON_BOWL + k - UI_FEED));
   uiText(left + 22, y + 8, text, 1, 0, INK);
 }
+static void arrangeButton(Control k, const Toys *t, const PanelState *ui) {
+  ButtonRect b = buttons[k];
+  int set = k == UI_SET_OUT, ok = controlEnabled(k, t),
+      d = ok && ui->pressed == k;
+  int hot = ok && ui->hot == k;
+  int shade = !ok ? 0xe5c8b1 : set ? 0x74b49d : 0xe9bb99;
+  int fill = !ok   ? 0xf4e3c7
+             : set ? (hot ? 0x97e2c2 : 0xc4f0cf)
+                   : (hot ? 0xffc794 : 0xffe1b7);
+  uiRound(b.x, b.y + d, b.w, b.h - d, 2, shade);
+  uiRound(b.x, b.y + d, b.w, b.h - 2, 2, fill);
+  const char *label = !set                           ? "Put away"
+                      : !ok                          ? "All set"
+                      : setupAction(t) == STOCK_BOWL ? "Stock bowl"
+                                                     : "Set out all";
+  int x = b.x + (b.w - 14 - textSpan(label, 1, 0)) / 2, y = b.y + 3 + d;
+  if (set && ok) {
+    uiBox(x + 4, y, 3, 9, 0x367466);
+    uiBox(x + 1, y + 3, 9, 3, 0x367466);
+    uiBox(x + 5, y + 1, 1, 7, 0x8ddfb8);
+    uiBox(x + 2, y + 4, 7, 1, 0x8ddfb8);
+  } else if (set) {
+    for (int i = 0; i < 4; i++)
+      uiBox(x + i, y + 4 + i, 2, 2, 0x49826d);
+    for (int i = 0; i < 7; i++)
+      uiBox(x + 3 + i, y + 7 - i, 2, 2, 0x49826d);
+  } else if (ok)
+    uiIcon(x, y - 1, ICON_BOX);
+  else {
+    uiRound(x, y + 1, 9, 7, 1, 0xb39580);
+    uiBox(x, y + 3, 9, 1, fill);
+    uiBox(x + 4, y + 4, 1, 2, fill);
+  }
+  uiText(x + 14, y + 1, label, 1, 0, ok ? INK : set ? 0x476852 : 0x9e7969);
+}
 static void renderPanel(const Pet *p, const Toys *t, const PanelState *ui) {
   memset(panelImage, 0, sizeof panelImage);
   uiRound(0, 0, PANEL_W, PANEL_H, 6, INK);
@@ -251,26 +287,12 @@ static void renderPanel(const Pet *p, const Toys *t, const PanelState *ui) {
   profile(p, t, ui);
   for (int i = 0; i < 3; i++)
     meter(ui, i);
-  uiText(12, 170, "CARE & PLAY", 1, 0, OUTLINE);
-  uiBox(83, 173, 31, 1, 0xddb79f);
-  ButtonRect b = buttons[UI_CLEAR];
-  int ok = hasObjects(t), d = ui->pressed == UI_CLEAR;
-  if (ok) {
-    uiRound(b.x, b.y + 1 + d, b.w, b.h - 1 - d, 2, 0xe9bb99);
-    uiRound(b.x, b.y + 1 + d, b.w, b.h - 2, 2,
-            ui->hot == UI_CLEAR ? 0xffc794 : 0xffe1b7);
-    uiIcon(b.x + 4, b.y + 3 + d, ICON_BOX);
-  } else {
-    uiRound(b.x, b.y + 1, b.w, b.h - 2, 2, 0xf4e3c7);
-    uiRound(b.x + 4, b.y + 4, 9, 7, 1, 0xb39580);
-    uiBox(b.x + 4, b.y + 6, 9, 1, 0xf4e3c7);
-    uiBox(b.x + 8, b.y + 6, 1, 2, 0xb39580);
-  }
-  uiText(b.x + 16, b.y + 4 + d, "Put away", 1, 0, ok ? INK : 0x9e7969);
+  arrangeButton(UI_SET_OUT, t, ui);
+  arrangeButton(UI_CLEAR, t, ui);
   for (Control k = UI_FEED; k <= UI_LASER; k++)
     toyButton(k, p, t, ui);
   if (ui->focus > UI_NONE && ui->focus < UI_COUNT) {
-    b = buttons[ui->focus];
+    ButtonRect b = buttons[ui->focus];
     int color = ui->focus == UI_PET ? HILITE : 0x3c3586;
     for (int x = 4; x < b.w - 3; x += 3) {
       uiBox(b.x + x, b.y + 2, 2, 1, color);
