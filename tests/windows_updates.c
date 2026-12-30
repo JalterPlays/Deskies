@@ -1,8 +1,9 @@
 // Real Deskies windows and real file replacement in a disposable directory.
 // The "old" program receives its test release via windows_update_app.c.
 #include "window_fixture.h"
-#include "../win_release.h"
+
 #include "../win_install.h"
+#include "../win_release.h"
 #include <shellapi.h>
 
 enum { UPDATES = 215, PRIMARY = 517, NOTES = 518, BACK = 519 };
@@ -127,7 +128,8 @@ int main(void) {
   CHECK(deskiesVersion(asset, &expected));
   CHECK(!deskiesVersion(asset, &wrong));
   puts("PASS Windows SHA-256, build metadata and trusted HTTPS redirect rules");
-  CHECK(isolatedHome(&files) && SetCurrentDirectoryW(files.root));
+  CHECK(isolatedHome(&files) && seedFamily(&files, 1) &&
+        SetCurrentDirectoryW(files.root));
   inside = 1;
   CHECK(GetFullPathNameW(L"Deskies.exe", MAX_PATH, installed, NULL));
   CHECK(CopyFileW(source, installed, TRUE));
@@ -146,7 +148,7 @@ int main(void) {
   click(panel, UPDATES);
   CHECK(events("C"));
   PostMessageW(panel, WM_KEYDOWN, VK_ESCAPE, 1);
-  CHECK(waitForTitle(L"Hunger"));
+  CHECK(waitForTitle(L"Fullness"));
   ULONGLONG start = GetTickCount64();
   CHECK(quit() && GetTickCount64() - start < 3000);
   puts("PASS one launch request, responsive panel, Esc and fast exit during a "

@@ -65,6 +65,7 @@ static void adoptAndSave(void) {
        "meters, invitation masks and exact reloads");
   SessionRecord record;
   setup(1, MOCHI);
+  home.family.adopted = petBit(MOCHI) | petBit(BISCUIT);
   assert(toggleFriend(&home, &p, BISCUIT));
   assert(encodeSession(&record, &home, &p));
   for (int k = 0; k < 11; k++) {

@@ -2,7 +2,7 @@
 
 Seven pixel-art companions for quiet moments on a Windows desktop. Keep a pet in **Deskies Home** or choose **Let Out** to let it run across the desktop, climb other windows and meet its friends.
 
-[**Download Deskies for Windows x64**](https://github.com/JalterPlays/Deskies/releases/latest) · [Build history](https://github.com/JalterPlays/Deskies/actions/workflows/release.yml)
+[**Download Deskies for Windows x64**](https://github.com/JalterPlays/Deskies/releases/latest/download/Deskies.exe) · [Release notes and checksum](https://github.com/JalterPlays/Deskies/releases/latest) · [Build history](https://github.com/JalterPlays/Deskies/actions/workflows/release.yml)
 
 ![Mochi, Biscuit, Clover, Maple, Bamboo, Pickles and Ember show their tricks, run, nap and stretch](docs/lineup.gif)
 
@@ -22,13 +22,49 @@ An uninstalled download stays in memory until you quit. Only **Save & restart** 
 
 ![The Deskies panel showing an available update and a verified download in a simulated upgrade](docs/updates.png)
 
-## Adopt, switch and invite
+## Choose a starter
 
-![The Pets panel alongside Deskies Home, with Mochi selected and six adoption choices](docs/pets.png)
+On your first launch, meet **Mochi** the tabby, **Biscuit** the corgi or **Clover** the bunny. Select a card to see the trick, then choose that pet for free. **Back** returns to the other two. Closing before you choose leaves all three available next time.
 
-Open **Pets** next to the portrait. Mochi is already yours. Select **Adopt** to make another pet yours, then **Switch** to return to one you already have. Each pet keeps its own hunger, happiness and energy. The three meters on the main panel always describe the selected pet.
+Already have a save? You keep every pet you adopted, your invitations, room, toys and care levels. Growth starts at Baby for pets from older versions. You can earn and spend coins with the same collection.
 
-- Click **+** to invite a friend. This also adopts them. Friends appear outside immediately or join you on the next **Let Out**. You can invite all six.
+![Starter cards, a pet preview, the care panel and the activity list](docs/progression.png)
+
+### Earn coins and adopt more pets
+
+Click the **Goals** bar under your pet’s portrait. Complete **any three different activities** for a level. Each earns 5 coins and a star. The third adds a 5-coin bonus and starts a fresh card. One full card earns 20 coins, enough to bring home another starter. Stars and coins are shared across pets. They never expire.
+
+- Pet your Deskie, finish a trick, serve a meal or send your pet to bed.
+- Get your pet to bat the ball, catch the laser dot, travel between Home and the desktop or interact with furniture at Home.
+- You earn the star when the interaction succeeds. Repeating an activity on the same card or leaving a pet to play on its own earns no extra coins.
+
+Open **Pets** to preview any locked friend. The card shows the level and price. Confirm **Adopt** to spend the coins, or choose **Back** to keep them. You can save up for any available pet. The level stops at 99 and the wallet holds 9,999 coins.
+
+| Pet | Required level | Coins |
+| --- | ---: | ---: |
+| Any starter you didn’t pick | 2 | 20 |
+| Maple | 4 | 50 |
+| Bamboo | 6 | 80 |
+| Pickles | 8 | 120 |
+| Ember | 12 | 180 |
+
+### Growing up
+
+Every pet has its own growth and bond. Check the stage below the pet's name and the progress bar in **Goals**. One real hour adds one hour of growth, including while Deskies is closed. An hour playing as the selected pet or an invited desktop friend adds three more. Each star adds one bond point and 15 minutes of growth for the pet that earned it.
+
+| Baby | Teen | Young Adult | Adult | Old | Elder |
+| --- | --- | --- | --- | --- | --- |
+| Adoption | 1 day | 3 days | 7 days | 30 days | 60 days |
+
+These are cumulative growth milestones. Elders stay with you permanently and keep all their tricks.
+
+![All seven pets at each life stage, from the Baby sprout to Elder spectacles](docs/growth.png)
+
+### Switch and invite
+
+Choose **Switch** on an adopted pet to make it your lead. Fullness, happiness and energy follow the selected pet.
+
+- Click **+** to invite a pet you own. Friends appear outside immediately or join you on the next **Let Out**. You can invite all six.
 - Click a friend on the desktop to take control of that pet. The previous pet keeps its place in the group. The star on the Pets page marks the pet you control.
 - Use **−** to dismiss one friend, **Solo** to dismiss everyone or **Done** to return to the controls. On the Pets page, keys **1–7** select the corresponding row and Esc goes back.
 - Friends explore on their own, greet each other with hearts, and take turns with idle toys. A hungry friend takes one portion from a stocked bowl. A tired one can borrow the bed. A bored one can play with the loose ball. Your selected pet gets first use of the toys.
@@ -129,7 +165,7 @@ You can hide the panel and keep playing your game. Thought bubbles show what you
 
 | When | What the selected pet does |
 | --- | --- |
-| **Hunger reaches 60%** | Walks or jumps to the bowl and eats what’s left. At an empty bowl, waits and asks for food. A reminder can appear after five minutes. |
+| **Fullness falls to 40%** | Walks or jumps to the bowl and eats what’s left. At an empty bowl, waits and asks for food. A reminder can appear after five minutes. |
 | **Energy falls to 20%** | Looks for the nearest available bed, sofa, kennel or nest at Home, or a bed on the desktop. Without a resting spot, naps in place. Waking the pet early gives it 30 seconds before it tries again. |
 | **Happiness falls to 40% or 90 seconds pass without play** | Chases and bats a resting ball. At least a minute passes between games the pet starts. Sleeping, pausing and playing with toys stop the boredom clock. |
 
@@ -141,9 +177,9 @@ Drag the peach title bar to move the panel. The portrait and the line under the 
 
 | Meter | How to read it |
 | --- | --- |
-| **Hunger** | 0% means full. Each completed bite removes 15 points, up to 45 for a full meal. |
+| **Fullness** | 100% is full and 0% is empty. Each bite adds 15 points, up to 45 for a full meal. |
 | **Happiness** | Petting, eating, playing, doing tricks and greeting friends raise spirits. Mood drifts down slowly while awake, a little faster when very hungry. |
-| **Energy** | Running, batting the ball and pouncing use energy. A nap restores three points per second. |
+| **Energy** | 100% is fully rested and 0% is exhausted. Running and playing use energy. A nap restores three points per second. |
 
 Choose **Feed**, **Toss ball**, **Bed** or **Laser**. **Bed** becomes **Wake up** during a nap, even on furniture. Move the pointer into the room or onto the desktop where the pet is playing to see the laser dot. **Stop** switches it off. **Put away** clears the bed, bowl, ball and laser in the current space. The room design stays in place.
 
@@ -153,13 +189,13 @@ Tab and Shift+Tab cycle through the controls. Arrow keys move through them in or
 
 ## Picking up where you left off
 
-Each new pet starts at 63% hunger, 58% happiness and 76% energy. All three levels, including fractional points, stay frozen while Deskies is closed. The next session restores who you adopted, who you selected and who you invited. Pets start fresh activities in the last space you chose. Quitting mid-jump saves the destination.
+Each new pet starts at 37% fullness, 58% happiness and 76% energy. All three levels, including fractional points, stay frozen while Deskies is closed. The next session restores who you adopted, who you selected and who you invited. Pets start fresh activities in the last space you chose. Quitting mid-jump saves the destination.
 
 Both spaces keep the positions of their beds, bowls and balls and any remaining food. Positions scale with the usable desktop. If a ledge is gone, gravity takes over. The ball starts at rest and the laser starts off. Home reopens at its default window position with your saved wallpaper, flooring, rug, bed style and furniture layout.
 
-Deskies saves when you adopt, switch, change invitations, choose **Save layout**, finish a trip, hide the panel, quit or end your Windows session. It also saves about once a minute during play. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. That original filename now covers every pet. The file stays on the computer running Deskies. There is no account or online sync.
+Deskies saves when you adopt, switch, earn a star, change the window setting or invitations, choose **Save layout**, finish a trip, hide the panel, quit or end your Windows session. It also saves about once a minute during play. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. That original filename now covers every pet. The file stays on the computer running Deskies. There is no account or online sync.
 
-The current save is a 300-byte version 6 record with a checksum. Profiles from 0.5 through 0.10 open with Mochi selected, preserving the stats, spaces and furniture supported by the original version. Older profiles without Home get a furnished room. The 0.10 app opens a newer save read-only and leaves it untouched.
+The current save is a 428-byte version 7 record with a checksum. It keeps your shared level, coins, activity card and window setting alongside each pet’s growth and bond. Profiles from 0.5 through 0.10 open with Mochi selected, preserving the stats, spaces and furniture supported by the original version. Older profiles without Home get a furnished room. The 0.10 app opens a newer save read-only and leaves it untouched.
 
 Deskies writes and flushes a temporary file before replacing the main save and refreshing `Mochi.bak`. If the main file is missing or damaged, Deskies tries the backup and shows **Save recovered** on success. If both copies are missing or damaged, it starts with defaults. An inaccessible or newer file opens read-only. **Save unavailable** warns if saving fails. When quitting, you can cancel and keep playing or exit without saving.
 
@@ -180,11 +216,15 @@ Right-click the ball, bed or bowl and choose **Put this away** to remove it. Rig
 
 ## Playing on the desktop
 
+Use the **sliders** at the top left of the care panel or right-click a pet and choose **Desktop settings**. **In front** keeps pets and toys above ordinary windows. **Behind** lets the active window cover the pets and toys wherever they overlap. Switch apps and the group follows the new foreground window without taking focus. The setting survives restarts. Home and the panel stay ordinary windows.
+
+![A separate Notes window covers sleeping Mochi and the toys in Behind mode. In front keeps them visible over the same window.](docs/layering.gif)
+
 ![Ember flies to a moving window while the other six Deskies roam](docs/friends.gif)
 
 ![Mochi climbs the right edge of a separate window, perches, moves with it and lands after it is hidden](docs/desktop-climb.gif)
 
-Both desktop clips show Windows builds on a disposable cloud desktop under Wine. The checklists are separate test windows. Climbing, perching and landing respond to the actual position and visibility of each window.
+These clips show the Windows app on a disposable cloud desktop under Wine. Notes and the checklists are separate test windows. Climbing, perching and landing respond to the actual position and visibility of each window.
 
 | Gesture or right-click command | What happens |
 | --- | --- |
@@ -208,8 +248,9 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | --- | --- |
 | `make windows` | Unsigned, standalone `build/Deskies.exe` |
 | `make release` | Builds the Windows executable, writes `build/Deskies.exe.sha256` and checks the result with GNU sha256sum |
+| `make smoke-progress` | Tests starter choice, progression, saved purchases, failed writes and foreground window changes on a disposable desktop |
 | `make smoke-updates` | Tests launch checks, notifications, retries, failed verification, saving, rollback and a real restart in an isolated test folder under Wine |
-| `make test` | Version parsing, checksum files, update controls, all seven pets, motion, care, toys, sharing, portraits, travel, 3,328 single-piece designs, 30,941 furniture lists, 252 visits across the seven pets, save migration, all 2,400 single-bit changes to a current save, plus the preview replays |
+| `make test` | Growth, starter and adoption rules, version parsing, checksum files, update controls, all seven pets, motion, care, toys, sharing, portraits, travel, 3,328 single-piece designs, 30,941 furniture lists, 252 visits across the seven pets, save migration, all 3,424 single-bit changes to a current save, plus the preview replays |
 | `make soak` | Simulates a day with seven pets, moving windows, shared toys, repeated switches, travel, saves and reloads. Checks each pet’s progress after every save. |
 | `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation, save format, tests and animation renderers |
 | `make lineup` | `build/Lineup.mp4`, `build/Lineup.gif`, `build/Favorites.gif`, `build/Home-tour.mp4` and `build/Desktop-tour.mp4` |
@@ -227,8 +268,8 @@ The **35-second Mochi walkthrough** uses the app’s editor, artwork, simulation
 Every push to `main` starts [Release Deskies](https://github.com/JalterPlays/Deskies/actions/workflows/release.yml). Use a feature branch for unfinished work. A push with several commits builds one release at the last commit. Tags and pull requests do not publish builds.
 
 1. The runner adds the workflow run number to the base patch in `version.h`. Run 1 on base 0.12.0 produces `v0.12.1`. The panel, Windows file properties and release tag get the same version. Only the build checkout changes. There is no version commit to push back to `main`.
-2. Linux runs the release tests, simulation and day-long replay, builds with Zig 0.13.0 and creates the checksum. A Windows runner checks the version and exercises a simulated update, including rollback and a real restart of this build.
-3. Only the publishing job has write access. It uploads `Deskies.exe` and `Deskies.exe.sha256` to a draft, checks GitHub’s size and SHA-256 for both, then publishes. Older runs finishing late cannot replace a newer version as latest. Existing installations check at launch or from **Updates**.
+2. Linux runs the release tests, simulation and day-long replay, builds with Zig 0.13.0 and creates the checksum. A Windows runner checks the version and exercises a simulated update, including rollback and a real restart of this build. It then tests starter choice, adoption, saving and both display modes across two active windows.
+3. Only the publishing job has write access. It includes the push’s last commit title in the release notes, uploads `Deskies.exe` and `Deskies.exe.sha256` to a draft, checks GitHub’s size and SHA-256 for both, then publishes. Older runs finishing late cannot replace a newer version as latest. Existing installations check at launch or from **Updates**.
 
 For a failed build, open its run in Actions and choose **Re-run all jobs**. A retry keeps the same version, can resume an interrupted draft and leaves a published release untouched. Failed pushes can leave gaps in patch numbers. Keep the workflow filename stable so its counter continues. To reproduce a release version in a fresh checkout, run `python3 scripts/release.py stamp NUMBER` once using its Actions run number before `make release`.
 
@@ -239,13 +280,14 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 ## Project layout
 
 - `species.h` describes each pet. `coats.h` and `poses.h` draw the individual features and actions. `tricks.h` animates tricks and tracks their landing surfaces.
+- `progress.h` defines adoption costs, stars, the shared wallet and each pet’s growth clock. `progress_page.h` draws the starter, adoption, Goals and Settings pages.
 - `family.h` handles adoption, control changes, desktop friends, greetings, toy sharing and spacing. `roster.h` draws the pet picker.
 - `motion.h` handles the activity state, steering, collisions and window tracking independently of the artwork.
 - `care.h` tracks the three levels. `controls.h` connects panel actions, activity labels and meter animation to the pet.
 - `home.h` maps between room and desktop coordinates, chooses a clear landing spot and animates travel in either direction. `room_art.h` draws the room, furniture, controls and jump poses. `win_home.h` hosts the interactive Home window.
 - `decor.h` defines the five categories, the furniture list and position limits. `placement.h` adds, moves and removes individual pieces. `room_editor.h` manages the draft, snapping and history. `finishes.h`, `furnishings.h`, `favorites.h` and `picker.h` draw the options, room details and swatches.
 - `home_play.h` chooses furniture visits, plans approaches, handles sofa naps and box hiding, animates climbing, and shares ball and fish coordinates with the artwork and input code.
-- `save.h` encodes and validates care and toy layouts. `home_save.h` reads all six save versions and stores the adopted pets, levels, invitations, selected pet, both layouts, selected space and decorations. `win_save.h` manages files and the recovery copy.
+- `save.h` encodes and validates care and toy layouts. `home_save.h` reads all seven save versions and stores the adopted pets, levels, invitations, selected pet, both layouts, selected space and decorations. `win_save.h` manages files and the recovery copy.
 - `panel.h`, `letters.h` and `icons.h` draw the panel. `win_panel.h` hosts it in a separate Win32 window with named buttons and keyboard support.
 - `toys.h` handles decisions, object physics, pointer play, eating, bed use and interruptions. `props.h` draws the objects and thought bubbles.
 - `pixel.h` draws the 48×48 poses, expressions and effects. The desktop displays them at 3× scale.
@@ -261,6 +303,7 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `tests/decor.c` checks all single-piece designs, 4,000 placements, moving a sleeping Mochi, undo and redo, older saves and invalid choices.
 - `tests/furniture.c` checks the furniture combinations, crowded layouts, duplicate selection, precise landings, fish tracking, sofa choice, box concealment, paw contact with the swinging ball, edits during visits, care priorities and travel.
 - `tests/day.c` checks 24 simulated hours of play and compares all 21 meters through repeated save cycles. It shares the helpers in `tests/family_fixture.h` with the family tests.
+- `tests/progress.c` covers growth, purchases and migration. `tests/windows_progress.c` drives the picker, failed writes, shared goals, two regular windows and the live layer preference.
 - `tests/windows_family.c` drives adoption, keyboard selection, tricks, favorites, six guest windows, handoff, fetch, theft, Solo and saved invitations. `tests/window_fixture.h` contains shared window helpers.
 - `tests/windows_home.c` follows the actual overlay in both directions, moves and minimizes Home, changes the decor, checks Cancel, tests a failed save and retry, and verifies saved layouts and all five furniture activities across restarts.
 - `tests/windows_smoke.c` checks the compiled app on a virtual display. It exercises a movable Win32 ledge, a nap and jump on the ledge, popup commands, transparent layers, panel controls, keyboard navigation and reopening a running session.
@@ -272,4 +315,4 @@ This prototype uses the primary monitor's work area. Cursor location, window geo
 
 The launch check runs when Deskies starts. It does not monitor FiveM or other game processes. GitHub receives a normal HTTPS request, including your IP address and a Deskies user agent. No Deskies account, token, save data, cursor positions, window titles or pet information are sent. Checking needs GitHub access. Playing and saving work offline.
 
-The integration test covers Wine on Linux. Native Windows 10/11, FiveM, exclusive fullscreen games and protected desktops remain unverified.
+GitHub Actions checks the Windows build on Windows Server. The wider desktop suite uses Wine on Linux. Windows 10/11, FiveM, exclusive fullscreen games and protected desktops remain unverified.

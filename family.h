@@ -25,6 +25,7 @@ static inline void joinDesktop(Home *h, const Pet *lead, Species id) {
   World *w = &h->desk.world;
   Pet *guest = &f->members[id];
   *guest = freshPet(id, guest->care, lead->time);
+  guest->stage = lifeStage(&h->progress.pets[id]);
   // Place newcomers in the largest free stretch of floor.
   float margin = w->scale * 24;
   float best = -1;
@@ -159,10 +160,10 @@ static inline int canChangePet(const Home *h, const Pet *lead) {
          !h->desk.toys.dragging;
 }
 static inline int toggleFriend(Home *h, Pet *lead, Species id) {
-  if (!isPet(id) || lead->species == id || !canChangePet(h, lead))
+  if (!isPet(id) || !(h->family.adopted & petBit(id)) || lead->species == id ||
+      !canChangePet(h, lead))
     return 0;
   Family *f = &h->family;
-  adopt(f, id, lead->time);
   if (f->borrower == (int)id + 1)
     endFriendTurn(h, lead->time);
   f->company ^= petBit(id);
@@ -174,14 +175,13 @@ static inline int toggleFriend(Home *h, Pet *lead, Species id) {
   return 1;
 }
 static inline int choosePet(Home *h, Pet *lead, Species id) {
-  if (!isPet(id) || !canChangePet(h, lead))
+  if (!isPet(id) || !(h->family.adopted & petBit(id)) || !canChangePet(h, lead))
     return 0;
   if (id == lead->species)
     return 1;
   Family *f = &h->family;
   Species old = lead->species;
   endFriendTurn(h, lead->time);
-  adopt(f, id, lead->time);
   int invited = (f->company & petBit(id)) != 0;
   int present = guestVisible(h, id);
   int paused = lead->paused, disabled = lead->pointer.disabled;
@@ -209,6 +209,7 @@ static inline int choosePet(Home *h, Pet *lead, Species id) {
     lead->base = prev.base;
     constrain(&s->world, lead);
   }
+  lead->stage = lifeStage(&h->progress.pets[id]);
   lead->paused = paused;
   lead->pointer.disabled = disabled;
   lead->love = .9f;
@@ -225,6 +226,32 @@ static inline int choosePet(Home *h, Pet *lead, Species id) {
   s->toys.chooseAfter = lead->time + 1;
   s->toys.askAfter = s->toys.quiet = s->toys.gameAfter = 0;
   return 1;
+}
+// Only this explicit confirmation may spend coins or grant the free starter.
+static inline int unlockPet(Home *h, Pet *lead, Species id) {
+  Family *f = &h->family;
+  if (!canChangePet(h, lead) || !canAdopt(&h->progress, f->adopted, id))
+    return 0;
+  if (!f->adopted) {
+    adopt(f, id, lead->time);
+    *lead = f->members[id];
+    enterSpace(h, lead);
+    lead->love = 1.2f;
+    return 1;
+  }
+  h->progress.coins -= adoption[id].coins;
+  adopt(f, id, lead->time);
+  return choosePet(h, lead, id);
+}
+static inline void growPets(Home *h, Pet *lead, uint64_t now, double dt) {
+  unsigned active = petBit(lead->species);
+  if (!h->indoors && !h->trip.active)
+    active |= h->family.company;
+  advanceGrowth(&h->progress, h->family.adopted, active, now, dt);
+  lead->stage = lifeStage(&h->progress.pets[lead->species]);
+  for (int i = 0; i < PET_COUNT; i++)
+    if (h->family.adopted & (1u << i))
+      h->family.members[i].stage = lifeStage(&h->progress.pets[i]);
 }
 static inline void playSolo(Home *h) {
   endFriendTurn(h, 0);

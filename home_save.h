@@ -9,17 +9,67 @@
 // box. v6 keeps the lead's levels in the original header, adds a roster at
 // 124 and stores the other pets' 24-byte care records by species at 128.
 // Unadopted slots and the lead's redundant slot must be zero.
+// v7 keeps the first 296 bytes, permits any starter, then stores the
+// shared wallet, level, current activities and clock, plus per-pet growth.
 enum {
   HOME_V2_SIZE = 96,
   HOME_V3_SIZE = 112,
   HOME_V5_SIZE = 128,
-  SESSION_SIZE = 128 + 24 * PET_COUNT + 4,
-  SESSION_VERSION = 6,
+  HOME_V6_SIZE = 128 + 24 * PET_COUNT + 4,
+  PROGRESS_AT = HOME_V6_SIZE - 4,
+  SESSION_SIZE = PROGRESS_AT + 16 + 16 * PET_COUNT + 4,
+  SESSION_VERSION = 7,
   SESSION_CHECK = SESSION_SIZE - 4
 };
 typedef struct {
   uint8_t bytes[SESSION_SIZE];
 } SessionRecord;
+static inline int validProgress(const Progress *r, unsigned owned) {
+  if (r->coins > MAX_COINS || r->levels >= MAX_LEVEL ||
+      r->stars >= (1u << GOAL_COUNT) ||
+      starCount(r->stars) >= STARS_PER_LEVEL ||
+      r->lastClock > UINT64_C(253402300799))
+    return 0;
+  for (int i = 0; i < PET_COUNT; i++) {
+    const Growth *g = &r->pets[i];
+    if (g->calendar > ELDER_SECONDS || g->bond > MAX_BOND ||
+        !isfinite(g->active) || g->active < 0 || g->active > ELDER_SECONDS ||
+        (!(owned & (1u << i)) && (g->calendar || g->bond || g->active)))
+      return 0;
+  }
+  return 1;
+}
+static inline int encodeProgress(uint8_t *d, const Progress *r,
+                                 unsigned owned) {
+  if (!validProgress(r, owned))
+    return 0;
+  put32(d, r->coins);
+  d[4] = r->levels;
+  d[5] = r->stars;
+  put32(d + 8, (uint32_t)r->lastClock);
+  put32(d + 12, (uint32_t)(r->lastClock >> 32));
+  for (int i = 0; i < PET_COUNT; i++) {
+    uint8_t *a = d + 16 + 16 * i;
+    put32(a, r->pets[i].calendar);
+    put32(a + 4, r->pets[i].bond);
+    putLevel(a + 8, r->pets[i].active);
+  }
+  return 1;
+}
+static inline int decodeProgress(const uint8_t *d, Progress *r,
+                                 unsigned owned) {
+  if (d[6] > 1 || d[7])
+    return 0;
+  r->coins = take32(d);
+  r->levels = d[4];
+  r->stars = d[5];
+  r->lastClock = take32(d + 8) | ((uint64_t)take32(d + 12) << 32);
+  for (int i = 0; i < PET_COUNT; i++) {
+    const uint8_t *a = d + 16 + 16 * i;
+    r->pets[i] = (Growth){take32(a), take32(a + 4), takeLevel(a + 8)};
+  }
+  return validProgress(r, owned);
+}
 static inline int encodeSession(SessionRecord *out, const Home *h,
                                 const Pet *p) {
   uint8_t *d = out->bytes;
@@ -43,9 +93,9 @@ static inline int encodeSession(SessionRecord *out, const Home *h,
   if (!isPet(p->species))
     return 0;
   const Family *f = &h->family;
-  unsigned adopted = f->adopted | 1u | petBit(p->species);
-  if ((adopted & ~EVERY_PET) || (f->company & ~adopted) ||
-      (f->company & petBit(p->species)))
+  unsigned adopted = f->adopted;
+  if (!(adopted & petBit(p->species)) || (adopted & ~EVERY_PET) ||
+      (f->company & ~adopted) || (f->company & petBit(p->species)))
     return 0;
   d[124] = p->species;
   d[125] = adopted;
@@ -62,6 +112,9 @@ static inline int encodeSession(SessionRecord *out, const Home *h,
     putLevel(a + 8, c.happiness);
     putLevel(a + 16, c.energy);
   }
+  d[PROGRESS_AT + 6] = !!h->behind;
+  if (!encodeProgress(d + PROGRESS_AT, &h->progress, adopted))
+    return 0;
   put32(d + SESSION_CHECK, checksumBytes(d, SESSION_CHECK));
   return 1;
 }
@@ -98,9 +151,9 @@ static inline int decodeFamily(const uint8_t *d, Family *f, Species *active) {
   unsigned lead = d[7] >= 6 ? d[124] : MOCHI;
   unsigned adopted = d[7] >= 6 ? d[125] : 1;
   unsigned invited = d[7] >= 6 ? d[126] : 0;
-  if (lead >= PET_COUNT || !(adopted & 1) || !(adopted & (1u << lead)) ||
-      (adopted & ~EVERY_PET) || (invited & ~adopted) ||
-      (invited & (1u << lead)) || (d[7] >= 6 && d[127]))
+  if (lead >= PET_COUNT || (d[7] == 6 && !(adopted & 1)) ||
+      !(adopted & (1u << lead)) || (adopted & ~EVERY_PET) ||
+      (invited & ~adopted) || (invited & (1u << lead)) || (d[7] >= 6 && d[127]))
     return 0;
   *active = (Species)lead;
   *f = (Family){.adopted = adopted, .company = invited, .greetAt = 3};
@@ -135,6 +188,9 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
     if (result == RECORD_OK) {
       h->indoors = 0;
       h->decor = originalDecor();
+      h->progress = (Progress){0};
+      h->behind = 0;
+      p->stage = AGE_BABY;
       decodeFamily(d, &h->family, &p->species);
     }
     return result;
@@ -142,6 +198,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
   size_t expected = d[7] == 2                 ? HOME_V2_SIZE
                     : d[7] == 3               ? HOME_V3_SIZE
                     : d[7] == 4 || d[7] == 5  ? HOME_V5_SIZE
+                    : d[7] == 6               ? HOME_V6_SIZE
                     : d[7] == SESSION_VERSION ? SESSION_SIZE
                                               : 0;
   if (n != expected || take32(d + 88) > 1 ||
@@ -151,12 +208,18 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
   Toys desktop, room;
   Family family;
   Species active;
+  Progress progress = {0};
   if (!decodeFamily(d, &family, &active) || !decodeDecor(d, &look) ||
+      (d[7] >= 7 &&
+       !decodeProgress(d + PROGRESS_AT, &progress, family.adopted)) ||
       !decodeLayout(d + 32, &h->desk.world, &desktop) ||
       !decodeLayout(d + 60, &h->room.world, &room) || !decodePet(d, p))
     return RECORD_INVALID;
   h->family = family;
+  h->progress = progress;
+  h->behind = d[7] >= 7 && d[PROGRESS_AT + 6];
   p->species = active;
+  growPets(h, p, 0, 0);
   h->decor = look;
   h->desk.toys = desktop;
   h->room.toys = room;

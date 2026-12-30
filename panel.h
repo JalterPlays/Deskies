@@ -92,7 +92,19 @@ static void titleBar(const PanelState *ui) {
   uiRound(3, 4, PANEL_W - 6, 22, 3, 0xffac7e);
   uiBox(2, 23, PANEL_W - 4, 2, 0xe87863);
   uiBox(2, 25, PANEL_W - 4, 2, INK);
-  uiIcon(7, 4, ICON_PAW);
+  if (ui->page == CARE_PAGE) {
+    int d = (ui->pressed == UI_SETTINGS);
+    uiRound(6, 5 + d, 20, 17 - d, 2, INK);
+    uiRound(7, 6 + d, 18, 13, 2, ui->hot == UI_SETTINGS ? HILITE : 0xffe0ae);
+    // Three little sliders.
+    for (int j = 0; j < 3; j++) {
+      int y = 9 + j * 3 + d;
+      uiBox(10, y, 12, 1, INK);
+      uiBox(j == 1 ? 16 : 12, y - 1, 3, 3, INK);
+      uiBox(j == 1 ? 17 : 13, y, 1, 1, 0xb7efdf);
+    }
+  } else
+    uiIcon(7, 4, ICON_PAW);
   uiText(29, 9, "DESKIES", 1, 1, INK);
   ButtonRect quit = buttons[UI_SAVE_QUIT];
   int down = ui->pressed == UI_SAVE_QUIT;
@@ -143,7 +155,7 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
     uiBox(2, 27 + 8 * j, 192, 8, sky[j]);
   for (int i = 0; i < 30; i++) {
     int x = 5 + (i * 47) % 185, y = 30 + (i * 17) % 38;
-    if (x >= 67 && x < 187 && y >= 33)
+    if (x >= 67 && x < 187 && y >= 31)
       continue;
     double phase = sin(p->time * 2 + 3 * i);
     uiStar(x, y, phase > .55, phase > .55 ? 0xffdfa5 : 0xaea0d7);
@@ -178,6 +190,7 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
                   : BRIGHT;
   memset(pixels, 0, sizeof pixels);
   paintAs(p->species, p->time, p->activity);
+  brush.stage = p->stage;
   int top = p->species == CLOVER ? 6 : p->species == EMBER ? 4 : 3;
   body(24, top + 27, 12, 9);
   scarf(24, top + 18 + bob);
@@ -199,8 +212,10 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
     uiBox(2, 82, 192, 2, INK);
     return;
   }
-  uiText(69, 42, pets[p->species].name, 2, 1, INK);
-  uiText(69, 40, pets[p->species].name, 2, 1, 0xffedc6);
+  uiText(69, 36, pets[p->species].name, 2, 1, INK);
+  uiText(69, 34, pets[p->species].name, 2, 1, 0xffedc6);
+  uiText(70, 55, stageName[p->stage], 1, 0, INK);
+  uiText(70, 54, stageName[p->stage], 1, 0, 0xbaf6e1);
   const char *status = ui->travelling
                            ? (ui->indoors ? "Heading out!" : "Heading home")
                        : ui->notice && p->time < ui->noticeUntil &&
@@ -213,18 +228,18 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
 }
 
 static void meter(const PanelState *ui, int i) {
-  static const char *names[] = {"Hunger", "Happiness", "Energy"};
+  static const char *names[] = {"Fullness", "Happiness", "Energy"};
   static const int colors[][3] = {{0xffdb81, 0xffae54, 0xdc7650},
                                   {0xffa9b2, 0xf66c86, 0xc54b6d},
                                   {0xb1f6c8, 0x61d3ad, 0x3a9e93}};
-  int y = 90 + i * 25, x = 36;
+  int y = 105 + i * 20, x = 36;
   int n = meterNumber(ui, i);
   uiIcon(11, y + 1, (Symbol)(ICON_HUNGER + i));
   uiText(x, y, names[i], 1, 0, INK);
   char value[8];
   snprintf(value, sizeof value, "%d%%", n);
   uiText(184 - textSpan(value, 1, 0), y, value, 1, 0, OUTLINE);
-  int top = y + 10, width = 149;
+  int top = y + 9, width = 149;
   uiRound(x, top, width, 9, 2, OUTLINE);
   uiRound(x + 1, top + 1, width - 2, 7, 1, 0xe1c3ae);
   uiRound(x + 1, top + 2, width - 2, 6, 1, 0xf4dfc4);
@@ -358,6 +373,15 @@ static void homeButton(Control k, const PanelState *ui, Species id) {
     }
   }
 }
+static void pageCard(ButtonRect r, int k, int color, const PanelState *ui) {
+  int down = ui->pressedRow == k;
+  uiRound(r.x, r.y + down, r.w, r.h - down, 3, INK);
+  uiRound(r.x + 1, r.y + 1 + down, r.w - 2, r.h - 2 - down, 2, 0xd29077);
+  uiRound(r.x + 1, r.y + 1 + down, r.w - 2, r.h - 4, 2,
+          ui->hotRow == k ? HILITE : color);
+  uiBox(r.x + 3, r.y + 1 + down, r.w - 6, 1, HILITE);
+}
+#include "progress_page.h"
 #include "roster.h"
 #include "update_page.h"
 static inline void renderPanel(const Pet *p, const Toys *t,
@@ -369,17 +393,29 @@ static inline void renderPanel(const Pet *p, const Toys *t,
   uiRound(4, 3, PANEL_W - 8, PANEL_H - 10, 3, PAPER);
   titleBar(ui);
   ButtonRect b = {0};
-  if (ui->page == PETS_PAGE) {
+  if (ui->page >= START_PAGE) {
+    if (ui->page == START_PAGE)
+      starterPage(p, ui);
+    else if (ui->page == OFFER_PAGE)
+      offerPage(p, ui);
+    else if (ui->page == SETTINGS_PAGE)
+      settingsPage(p, ui);
+    else
+      goalsPage(p, ui);
+    if (progressButton(ui, ui->focusRow))
+      b = pageRect(ui->focusRow);
+  } else if (ui->page == PETS_PAGE) {
     roster(p, ui);
     if (ui->focusRow)
       b = rosterRect(ui->focusRow);
   } else if (ui->page == UPDATES_PAGE) {
     profile(p, t, ui);
     updatePage(ui, p->time);
-    if (ui->focusRow >= UC_PRIMARY)
+    if (ui->focusRow >= UC_PRIMARY && ui->focusRow <= UC_BACK)
       b = pageRect(ui->focusRow);
   } else {
     profile(p, t, ui);
+    progressStrip(ui, p->time);
     for (int i = 0; i < 3; i++)
       meter(ui, i);
     arrangeButton(UI_SET_OUT, t, ui);

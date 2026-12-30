@@ -37,6 +37,38 @@ static void releaseHome(TestHome *home) {
   RemoveDirectoryW(home->root);
 }
 
+// Start either with an old two-pet save for migration tests or a funded
+// profile for the all-species tests. Use the real on-disk encoder.
+static inline int seedFamily(const TestHome *files, int legacy) {
+  Home h = {.indoors = 1,
+            .desk.world = {.area = {0, 0, 1280, 800, 0}, .scale = 3}};
+  furnishRoom(&h);
+  Pet p = freshPet(MOCHI, (Care)INITIAL_CARE, 0);
+  if (legacy)
+    adopt(&h.family, BISCUIT, 0);
+  else {
+    h.progress.coins = 500;
+    h.progress.levels = 12;
+  }
+  SessionRecord data;
+  if (!encodeSession(&data, &h, &p) ||
+      !CreateDirectoryW(files->directory, NULL))
+    return 0;
+  int size = legacy ? HOME_V6_SIZE : SESSION_SIZE;
+  if (legacy) {
+    data.bytes[7] = 6;
+    put32(data.bytes + size - 4, checksumBytes(data.bytes, size - 4));
+  }
+  HANDLE file =
+      CreateFileW(files->primary, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
+  if (file == INVALID_HANDLE_VALUE)
+    return 0;
+  DWORD n = 0;
+  int ok = WriteFile(file, data.bytes, size, &n, NULL) && n == (DWORD)size;
+  CloseHandle(file);
+  return ok;
+}
+
 // Existing desktop tests begin with an authentic v1 profile. Fresh installs
 // now start in Home and are exercised separately by windows_home.c.
 static inline int seedDesktop(const TestHome *home) {

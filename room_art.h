@@ -574,6 +574,7 @@ static inline Layer roomHit(const Home *h, const Pet *p, int x, int y) {
 // Feet stay anchored to the same pixel used by layerOrigin throughout.
 static inline void jumpSprite(JumpFrame f, const Pet *pet) {
   paintAs(pet->species, pet->time, FURNITURE_JUMP);
+  brush.stage = pet->stage;
   memset(pixels, 0, sizeof pixels);
   jumpPose(f.flying, f.progress, f.dip);
   faceDirection(f.dir);

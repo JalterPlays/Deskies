@@ -3,6 +3,7 @@
 #include "win_save.h"
 #include "win_update.h"
 #include <dwmapi.h>
+#include <time.h>
 #include <windows.h>
 
 static Home home;
@@ -62,20 +63,24 @@ enum Command {
   CMD_PETS,
   CMD_TRICK,
   CMD_FAVORITE,
-  CMD_UPDATES
+  CMD_UPDATES,
+  CMD_SETTINGS
 };
 
+static int desktopSurface(HWND h) {
+  if (h == GetShellWindow() || h == GetDesktopWindow())
+    return 1;
+  WCHAR name[128] = {0};
+  GetClassName(h, name, 128);
+  return !lstrcmpW(name, L"WorkerW") || !lstrcmpW(name, L"Progman");
+}
 static BOOL CALLBACK collect(HWND h, LPARAM unused) {
   if (h == controls.hwnd || h == house.hwnd)
     return TRUE;
   for (int k = 0; k < VIEW_COUNT; k++)
     if (views[k].hwnd == h)
       return TRUE;
-  if (!IsWindowVisible(h) || IsIconic(h) || h == GetShellWindow())
-    return TRUE;
-  WCHAR name[128] = {0};
-  GetClassName(h, name, 128);
-  if (!lstrcmpW(name, L"WorkerW") || !lstrcmpW(name, L"Progman"))
+  if (!IsWindowVisible(h) || IsIconic(h) || desktopSurface(h))
     return TRUE;
   DWORD hidden = 0;
   DwmGetWindowAttribute(h, DWMWA_CLOAKED, &hidden, sizeof hidden);
@@ -144,6 +149,67 @@ static void paintLayer(int k) {
   } else
     memset(v->previous, 0, sizeof v->previous);
 }
+// Only reorder the Deskies surfaces. Never activate or move another app.
+// Demote out of the topmost band before inserting behind a normal window.
+static void stackDeskies(int changed) {
+  static HWND previous, previousActive;
+  static int wasBehind = -1;
+  if (home.indoors && !home.trip.active)
+    return;
+  int behind = home.behind;
+  HWND active = GetForegroundWindow();
+  HWND anchor = HWND_TOPMOST;
+  // A newly activated always-on-top app can move above our own topmost
+  // surfaces. Raise them once on a switch, without fighting other overlays.
+  if (!behind && active && active != previousActive &&
+      (GetWindowLong(active, GWL_EXSTYLE) & WS_EX_TOPMOST))
+    changed = 1;
+  previousActive = active;
+  if (behind) {
+    DWORD owner = 0;
+    GetWindowThreadProcessId(active, &owner);
+    if (active && IsWindowVisible(active) && !IsIconic(active) &&
+        !desktopSurface(active) &&
+        !(GetWindowLong(active, GWL_EXSTYLE) & WS_EX_TOPMOST) &&
+        (owner != GetCurrentProcessId() || active == controls.hwnd ||
+         active == house.hwnd))
+      anchor = active;
+    else
+      anchor = HWND_TOP;
+  }
+  if (!changed && previous == anchor && wasBehind == behind) {
+    if (!behind || anchor == HWND_TOP)
+      return;
+    // Layered-window redraws and window managers can change the order
+    // without changing the foreground handle. Repair only when needed.
+    HWND above = anchor;
+    for (int i = VIEW_COUNT - 1; i >= 0; i--) {
+      Surface *v = &views[viewAt(i)];
+      if (!v->shown)
+        continue;
+      if (GetWindow(above, GW_HWNDNEXT) != v->hwnd) {
+        changed = 1;
+        break;
+      }
+      above = v->hwnd;
+    }
+    if (!changed)
+      return;
+  }
+  const UINT flags =
+      SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOMOVE | SWP_NOSIZE;
+  int ok = 1;
+  for (int i = 0; i < VIEW_COUNT; i++) {
+    Surface *v = &views[viewAt(i)];
+    if (!v->shown)
+      continue;
+    if (behind && (GetWindowLong(v->hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST))
+      ok &= !!SetWindowPos(v->hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+    ok &= !!SetWindowPos(v->hwnd, anchor, 0, 0, 0, 0, flags);
+  }
+  previous = anchor;
+  wasBehind = ok ? behind : -1;
+}
 static void paintAll(void) {
   refreshHome(0);
   int restack = 0;
@@ -164,16 +230,16 @@ static void paintAll(void) {
       restack = 1;
     }
   }
-  if (restack)
-    for (int i = 0; i < VIEW_COUNT; i++) {
-      Surface *v = &views[viewAt(i)];
-      if (v->shown)
-        SetWindowPos(v->hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-                     SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
-    }
+  stackDeskies(restack);
 }
 
+static uint64_t wallClock(void) {
+  time_t now = time(NULL);
+  return now > 0 ? (uint64_t)now : 0;
+}
 static int checkpoint(void) {
+  if (!home.family.adopted)
+    return 1;
   nextSave = p.time + 60;
   int ok = saveSession(&saves, &home, &p);
   if (!ok) {
@@ -182,6 +248,19 @@ static int checkpoint(void) {
   } else if (controls.ui.noticeUntil == INFINITY)
     controls.ui.notice = NULL;
   return ok;
+}
+static void completedGoal(Goal goal) {
+  if (goal == NO_GOAL || !home.family.adopted || saves.readOnly)
+    return;
+  unsigned coins = home.progress.coins, levels = home.progress.levels;
+  if (!earnStar(&home.progress, p.species, goal))
+    return;
+  growPets(&home, &p, wallClock(), 0);
+  controls.ui.progress = home.progress;
+  controls.ui.reward = home.progress.coins - coins;
+  controls.ui.levelUp = levels != home.progress.levels;
+  controls.ui.rewardUntil = p.time + 2.1;
+  checkpoint();
 }
 static void requestQuit(void) {
   if (quitting)
@@ -215,7 +294,10 @@ static void syncSpace(void) {
   controls.ui.travelling = home.trip.active;
   controls.ui.company = home.family.company;
   controls.ui.adopted = home.family.adopted;
-  if (home.trip.active && controls.ui.page == PETS_PAGE)
+  controls.ui.progress = home.progress;
+  controls.ui.behind = home.behind;
+  if (home.trip.active &&
+      (controls.ui.page == PETS_PAGE || controls.ui.page == OFFER_PAGE))
     controls.ui.page = CARE_PAGE;
   if (views[CAT].hwnd) {
     WCHAR name[16], title[48];
@@ -226,7 +308,8 @@ static void syncSpace(void) {
 }
 static int decorate(EditControl action) {
   if (action == EC_NONE)
-    return !menu && !drag.hwnd && !quitting && !home.trip.active;
+    return home.family.adopted && !menu && !drag.hwnd && !quitting &&
+           !home.trip.active;
   if (action != EC_SAVE || saves.readOnly)
     return 0;
   Home candidate = home;
@@ -255,7 +338,8 @@ static void invite(int index, int dangle) {
   }
 }
 static void travel(void) {
-  if (drag.hwnd || menu || quitting || home.trip.active || house.editor.active)
+  if (!home.family.adopted || drag.hwnd || menu || quitting ||
+      home.trip.active || house.editor.active)
     return;
   scan();
   openHome();
@@ -270,6 +354,68 @@ static void travel(void) {
   refreshHome(1);
   paintAll();
 }
+static void fromProgress(int k) {
+  PanelState *ui = &controls.ui;
+  if (!progressButton(ui, k) || house.editor.active || quitting || menu ||
+      drag.hwnd || !canChangePet(&home, &p))
+    return;
+  ui->saveError = 0;
+  if (k >= PC_FIRST && k < PC_BUY) {
+    ui->offer = (Species)(k - PC_FIRST);
+    ui->page = OFFER_PAGE;
+  } else if (k == PC_CANCEL)
+    ui->page = home.family.adopted ? PETS_PAGE : START_PAGE;
+  else if (k == PC_GOALS)
+    ui->page = GOALS_PAGE;
+  else if (k == PC_PETS)
+    ui->page = PETS_PAGE;
+  else if (k == PC_BUY) {
+    int first = !home.family.adopted;
+    Home next = home;
+    Pet pet = p;
+    growPets(&next, &pet, wallClock(), 0);
+    if (!unlockPet(&next, &pet, ui->offer))
+      return;
+    // A failed save never spends the player's coins or changes the lead.
+    if (!saveSession(&saves, &next, &pet))
+      ui->saveError = 1;
+    else {
+      home = next;
+      p = pet;
+      nextSave = p.time + 60;
+      ui->page = CARE_PAGE;
+      ui->ready = 0;
+      ui->notice = NULL;
+      ui->rewardUntil = 0;
+      house.ui.hint = 0;
+      house.savedUntil = 0;
+      syncSpace();
+      if (first) {
+        Box a = home.desk.world.area;
+        int s = controls.scale;
+        int x = (int)fmax(a.x, a.r - (PANEL_W + 12) * s);
+        int y = (int)fmax(a.y, fmin(a.y + 12 * s, a.b - PANEL_H * s - 4));
+        SetWindowPos(controls.hwnd, NULL, x, y, 0, 0,
+                     SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER);
+        ShowWindow(house.hwnd, SW_SHOWNOACTIVATE);
+        refreshHome(1);
+      }
+      paintAll();
+    }
+  } else if (k == PC_FRONT || k == PC_BEHIND) {
+    Home next = home;
+    next.behind = k == PC_BEHIND;
+    if (!saveSession(&saves, &next, &p))
+      ui->saveError = 1;
+    else {
+      home.behind = next.behind;
+      ui->behind = home.behind;
+      stackDeskies(1);
+    }
+  } else
+    ui->page = CARE_PAGE;
+  refreshPanel(0, 1);
+}
 static void fromRoster(int k) {
   if (k == RC_BACK) {
     controls.ui.page = CARE_PAGE;
@@ -278,7 +424,7 @@ static void fromRoster(int k) {
   }
   if (house.editor.active || quitting || menu || drag.hwnd ||
       !canChangePet(&home, &p) ||
-      !rosterEnabled(k, p.species, home.family.company))
+      !rosterEnabled(k, p.species, home.family.company, home.family.adopted))
     return;
   if (k == RC_SOLO)
     playSolo(&home);
@@ -286,7 +432,15 @@ static void fromRoster(int k) {
     if (!toggleFriend(&home, &p, (Species)(k - RC_INVITE)))
       return;
   } else {
-    if (!choosePet(&home, &p, (Species)(k - RC_CHOOSE)))
+    Species id = (Species)(k - RC_CHOOSE);
+    if (!(home.family.adopted & petBit(id))) {
+      controls.ui.offer = id;
+      controls.ui.page = OFFER_PAGE;
+      controls.ui.saveError = 0;
+      refreshPanel(0, 1);
+      return;
+    }
+    if (!choosePet(&home, &p, id))
       return;
     controls.ui.page = CARE_PAGE;
     controls.ui.ready = 0;
@@ -302,6 +456,10 @@ static void fromRoster(int k) {
   refreshPanel(0, 1);
 }
 static void showUpdates(void) {
+  if (!home.family.adopted) {
+    openPanel();
+    return;
+  }
   if (quitting || drag.hwnd || menu)
     return;
   if (house.editor.active) {
@@ -359,6 +517,11 @@ static void fromUpdates(int k) {
   refreshPanel(0, 1);
 }
 static void fromPanel(Control k) {
+  if (!home.family.adopted) {
+    if (k == UI_CLOSE || k == UI_SAVE_QUIT)
+      requestQuit();
+    return;
+  }
   if (house.editor.active) {
     openHome();
     return;
@@ -387,13 +550,18 @@ static void fromPanel(Control k) {
   }
   if (home.trip.active)
     return;
-  if (k == UI_PETS) {
-    controls.ui.page = PETS_PAGE;
+  if (k == UI_PETS || k == UI_SETTINGS || k == UI_GOALS) {
+    controls.ui.saveError = 0;
+    controls.ui.page = k == UI_PETS       ? PETS_PAGE
+                       : k == UI_SETTINGS ? SETTINGS_PAGE
+                                          : GOALS_PAGE;
     return;
   }
   if (!saves.readOnly)
     controls.ui.notice = NULL;
   playCommand(&space->world, &space->toys, &p, k);
+  if (k == UI_PET)
+    completedGoal(GOAL_PET);
   paintAll();
 }
 
@@ -431,7 +599,11 @@ static void command(int action, Layer k) {
   }
   if (action == CMD_PETS)
     controls.ui.page = PETS_PAGE;
-  if (action == CMD_PANEL || action == CMD_PETS) {
+  if (action == CMD_SETTINGS) {
+    controls.ui.page = SETTINGS_PAGE;
+    controls.ui.saveError = 0;
+  }
+  if (action == CMD_PANEL || action == CMD_PETS || action == CMD_SETTINGS) {
     openPanel();
     return;
   }
@@ -552,6 +724,7 @@ static void showMenu(HWND h, Layer k, POINT q) {
       AppendMenu(m, 0, CMD_FAVORITE, label);
     }
   }
+  AppendMenu(m, 0, CMD_SETTINGS, L"Desktop settings...");
   AppendMenu(m, 0, CMD_UPDATES,
              newerThanThisBuild(controls.ui.update.release)
                  ? L"Update available..."
@@ -603,6 +776,7 @@ static void endDrag(HWND h, Layer k, int cancelled) {
       drop(&p);
     else if (!cancelled) {
       playCommand(&space->world, &space->toys, &p, UI_PET);
+      completedGoal(GOAL_PET);
     }
   } else if (drag.moved) {
     releaseItem(&space->world, &space->toys, &p, cancelled ? NULL : &drag.flick,
@@ -685,6 +859,22 @@ static void tickScene(void) {
     }
     refreshPanel(0, 1);
   }
+  if (!home.family.adopted) {
+    p.time += dt;
+    POINT pt;
+    if (GetCursorPos(&pt))
+      pointerOnPanel(pt);
+    refreshPanel(dt, 0);
+    return;
+  }
+  LifeStage previousStage = p.stage;
+  growPets(&home, &p, wallClock(), house.editor.active ? 0 : dt);
+  controls.ui.progress = home.progress;
+  if (p.stage != previousStage && !saves.readOnly) {
+    controls.ui.notice = "Growing up!";
+    controls.ui.noticeUntil = p.time + 4;
+    checkpoint();
+  }
   if (house.editor.active) {
     editorTick(dt);
     paintAll();
@@ -692,6 +882,7 @@ static void tickScene(void) {
   }
   if (home.trip.active) {
     if (updateTrip(&home, &p, homeView(), dt)) {
+      completedGoal(GOAL_TRAVEL);
       syncSpace();
       refreshHome(1);
       paintAll();
@@ -743,7 +934,7 @@ static void tickScene(void) {
   double elapsed = dt;
   while (dt > 0) {
     float d = fminf(.008f, dt);
-    advanceSpace(&home, &p, d);
+    completedGoal(advanceSpace(&home, &p, d));
     dt -= d;
   }
   paintAll();
@@ -826,8 +1017,8 @@ static int createLayer(HINSTANCE instance, int k) {
   int n = 48 * home.desk.world.scale;
   // A 4x Home window starts a jump with a 6x sprite.
   v->stride = k == CAT ? 48 * 6 : n;
-  DWORD flags =
-      WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE;
+  DWORD flags = WS_EX_LAYERED | WS_EX_TOOLWINDOW |
+                (home.behind ? 0 : WS_EX_TOPMOST) | WS_EX_NOACTIVATE;
   if (k == LASER)
     flags |= WS_EX_TRANSPARENT;
   const WCHAR *names[] = {L"Deskies - Mochi", L"Deskies - Bed",
@@ -894,8 +1085,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   scan();
   furnishRoom(&home);
   LoadResult state = loadSession(&saves, &home, &p);
-  if (state == FIRST_RUN || state == DAMAGED)
+  if (state == FIRST_RUN || state == DAMAGED) {
     home.indoors = 1;
+    home.family.adopted = 0;
+    controls.ui.page = START_PAGE;
+  }
+  growPets(&home, &p, wallClock(), 0);
   enterSpace(&home, &p);
   syncSpace();
   nextSave = 60;
@@ -925,6 +1120,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   syncSpace();
   controls.rosterAction = fromRoster;
   controls.updateAction = fromUpdates;
+  controls.progressAction = fromProgress;
   if (!SetTimer(views[CAT].hwnd, 1, 16, NULL))
     return 1;
   if (!createPanel(instance, &home.desk.world, &p, &space->toys, fromPanel) ||

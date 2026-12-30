@@ -15,11 +15,13 @@ static struct {
   Species id;
   float phase;
   Activity pose;
+  LifeStage stage;
 } brush;
 static void paintAs(Species id, double time, Activity pose) {
   brush.id = id;
   brush.phase = (float)fmod(time, 120.);
   brush.pose = pose;
+  brush.stage = AGE_ADULT;
 }
 static void tuft(int x, int y, int r, char c, char shade) {
   oval(x, y, r, r, '#');

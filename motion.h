@@ -1,6 +1,6 @@
 #pragma once
 #include "care.h"
-#include "species.h"
+#include "progress.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -105,7 +105,8 @@ typedef struct {
   } trick;
   double nextTrick;
   float hello;
-  int trickQueued;
+  int trickQueued, trickRequested;
+  LifeStage stage;
 } Pet;
 #define FLOOR_ID UINTPTR_MAX
 static float clamp(float v, float a, float b) { return fmaxf(a, fminf(b, v)); }

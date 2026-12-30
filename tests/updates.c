@@ -91,12 +91,12 @@ static void layout(void) {
       assert(updateEnabled(UC_PRIMARY, state) == !updateBusy(state));
       assert(!updateEnabled(RC_BACK, state) &&
              !updateEnabled(PAGE_ROW_COUNT, state));
-      for (int row = UC_PRIMARY; row < PAGE_ROW_COUNT; ++row) {
+      for (int row = UC_PRIMARY; row <= UC_BACK; ++row) {
         ButtonRect b = pageRect(row);
-        assert(!rosterEnabled(row, p.species, EVERY_PET));
+        assert(!rosterEnabled(row, p.species, EVERY_PET, EVERY_PET));
         assert(b.y >= 27 && b.y + b.h < PANEL_H && b.x >= 0 &&
                b.x + b.w < PANEL_W);
-        for (int k = row + 1; k < PAGE_ROW_COUNT; ++k) {
+        for (int k = row + 1; k <= UC_BACK; ++k) {
           ButtonRect a = pageRect(k);
           assert(a.x >= b.x + b.w || a.y >= b.y + b.h);
         }

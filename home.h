@@ -41,8 +41,9 @@ typedef struct {
 typedef struct {
   Space desk, room;
   Family family;
+  Progress progress;
   Decor decor;
-  int indoors, nextPiece;
+  int indoors, nextPiece, behind;
   uint8_t nextDangle[MAX_PIECES];
   Trip trip;
 } Home;
@@ -58,6 +59,7 @@ static inline Space *currentSpace(Home *h) {
 static inline void furnishRoom(Home *h) {
   h->decor = originalDecor();
   h->family = (Family){.adopted = 1};
+  h->progress = (Progress){0};
   for (int i = 0; i < PET_COUNT; i++)
     h->family.members[i] =
         (Pet){.species = (Species)i, .dir = 1, .care = INITIAL_CARE};
@@ -266,14 +268,38 @@ static inline int updateTrip(Home *h, Pet *p, RoomView view, float dt) {
 
 #include "family.h"
 #include "home_play.h"
-static inline void advanceSpace(Home *h, Pet *p, float dt) {
+// Report completed interactions once. An automatic routine, a cancelled
+// command or a second bat in one game must not earn another star.
+static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
   Space *s = currentSpace(h);
+  Activity before = p->activity;
   if (h->indoors && visiting(p)) {
     advanceObjects(&s->world, &s->toys, dt);
     visitStep(h, p, dt);
-    return;
+    if (!p->visit.automatic && p->activity != before &&
+        (p->activity == FAVORITE_PLAY || p->activity == WATCH_FISH ||
+         p->activity == BAT_DANGLE || p->activity == TOWER_PERCH ||
+         p->activity == BOX_HIDE || p->activity == SOFA_NAP))
+      return GOAL_VISIT;
+    return NO_GOAL;
   }
-  advance(&s->world, &s->toys, p, dt);
+  Toys *t = &s->toys;
+  Layer manual = t->independent ? CAT : t->focus;
+  int food = t->food, hits = t->hits, pounced = t->hasPounced;
+  advance(&s->world, t, p, dt);
+  Goal goal = NO_GOAL;
+  if (before == TRICK && p->activity == ROAM && p->trickRequested &&
+      p->love > 0) {
+    p->trickRequested = 0;
+    goal = GOAL_TRICK;
+  } else if (manual == BOWL && food && !t->food && before == EAT)
+    goal = GOAL_MEAL;
+  else if (manual == BALL && !hits && t->hits)
+    goal = GOAL_BALL;
+  else if (manual == LASER && !pounced && t->hasPounced)
+    goal = GOAL_LASER;
+  else if (manual == BED && t->inBed && p->activity == NAP)
+    goal = GOAL_BED;
   if (h->indoors) {
     considerSofa(h, p);
     considerFurniture(h, p);
@@ -283,4 +309,5 @@ static inline void advanceSpace(Home *h, Pet *p, float dt) {
     if (h->family.company)
       advanceFriends(h, p, dt);
   }
+  return goal;
 }

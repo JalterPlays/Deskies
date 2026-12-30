@@ -100,11 +100,12 @@ int main(void) {
   setvbuf(stdout, NULL, _IONBF, 0);
   CHECK(GetSystemMetrics(SM_CXSCREEN) == 1280 &&
         GetSystemMetrics(SM_CYSCREEN) == 800);
-  CHECK(isolatedHome(&files) && launch(1));
+  CHECK(isolatedHome(&files) && seedFamily(&files, 0) && launch(1));
   CHECK(panelPage(0));
   click(panel, PETS);
   CHECK(panelPage(1));
-  CHECK(label(panel, CHOOSE + BISCUIT, L"Adopt Biscuit") &&
+  CHECK(label(panel, CHOOSE + BISCUIT, L"Meet Biscuit") &&
+        !IsWindowEnabled(GetDlgItem(panel, INVITE + BISCUIT)) &&
         !IsWindowEnabled(GetDlgItem(panel, INVITE)));
   press(panel, VK_ESCAPE);
   CHECK(panelPage(0));
@@ -114,6 +115,10 @@ int main(void) {
       press(panel, '1' + i);
     else
       click(panel, CHOOSE + i);
+    if (i != MOCHI) {
+      CHECK(waitTitle("Meet ") && shown(panel, CONFIRM_ADOPTION));
+      click(panel, CONFIRM_ADOPTION);
+    }
     CHECK(waitTitle(pets[i].name) && panelPage(0));
     WCHAR name[16], action[40];
     MultiByteToWideChar(CP_UTF8, 0, pets[i].name, -1, name, 16);

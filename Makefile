@@ -4,15 +4,15 @@ SHELL := /bin/bash
 ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
-HEADERS = decor.h motion.h pixel.h toys.h props.h care.h species.h tricks.h coats.h poses.h
+HEADERS = decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h tricks.h coats.h poses.h
 HOME_HEADERS = favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
 UPDATE_HEADERS = updates.h version.h
-PANEL_HEADERS = roster.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
+PANEL_HEADERS = roster.h progress_page.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
 WIN_HEADERS = win_panel.h win_home.h win_save.h win_release.h win_install.h win_update.h
 WIN_LIBS = -luser32 -lgdi32 -ldwmapi -lwinhttp -lbcrypt -lversion -lshell32
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
-.PHONY: all test sanitize preview windows smoke lineup soak release smoke-updates
+.PHONY: all test sanitize preview windows smoke lineup soak release smoke-updates smoke-progress
 all: test windows preview
 
 build:
@@ -31,8 +31,9 @@ release: build/Deskies.exe.sha256
 build/Deskies.exe.sha256: build/Deskies.exe
 	cd build && sha256sum Deskies.exe > Deskies.exe.sha256
 
-test: build/test build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground
+test: build/test build/test-progress build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground
 	build/test
+	build/test-progress
 	build/objects
 	build/test-panel
 	build/test-updates
@@ -51,6 +52,9 @@ build/test: test.c $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/objects: tests/objects.c $(HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-progress: tests/progress.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-updates: tests/updates.c $(HEADERS) $(PANEL_HEADERS) | build
@@ -92,6 +96,8 @@ sanitize: | build
 	build/sanitize-panel
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/updates.c -lm -o build/sanitize-updates
 	build/sanitize-updates
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/progress.c -lm -o build/sanitize-progress
+	build/sanitize-progress
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/save.c -lm -o build/sanitize-save
 	build/sanitize-save
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/needs.c -lm -o build/sanitize-needs
@@ -184,6 +190,12 @@ build/updates.exe: tests/windows_updates.c tests/window_fixture.h tests/save_fix
 
 smoke-updates: release build/updates.exe build/update-fixture.exe
 	cd build && timeout 90 xvfb-run -a -s '-screen 0 1280x800x24' wine64 updates.exe
+
+build/progress.exe: tests/windows_progress.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
+
+smoke-progress: windows build/progress.exe
+	cd build && timeout 100 xvfb-run -a -s '-screen 0 1280x800x24' wine64 progress.exe
 
 build/smoke.exe: tests/windows_smoke.c tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@

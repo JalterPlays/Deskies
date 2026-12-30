@@ -113,7 +113,7 @@ static void paw(int x, int y) {
   draw(x - 3, y - 4, ".#####.", "#wwwww#", "#wwwww#", "#wcwcw#", ".#####.");
 }
 
-static void aimFace(int x, int y, Face mood, int glanceX, int glanceY) {
+static void baseFace(int x, int y, Face mood, int glanceX, int glanceY) {
   if (brush.id != MOCHI) {
     petHead(x, y, mood, glanceX, glanceY);
     return;
@@ -149,6 +149,56 @@ static void aimFace(int x, int y, Face mood, int glanceX, int glanceY) {
     draw(x - 3, h + 4, "..###..", ".#aaa#.", ".#haa#.", ".#hpp#.", "..###..");
   else if (mood == SMILE)
     draw(x - 3, h + 4, ".#####.", "..#h#..", "...#...");
+}
+// Put growth details on the moving head, including during tricks and naps.
+// All silhouettes keep the same foot and toy contact points.
+static void aimFace(int x, int y, Face mood, int glanceX, int glanceY) {
+  baseFace(x, y, mood, glanceX, glanceY);
+  switch (brush.stage) {
+  case AGE_BABY:
+    draw(x - 5, y - 2, "........###", "###...##rG#", "#rr##.#GL#.",
+         ".#mgg#g##..", "..###g#....", "....#g#....", ".....#.....");
+    for (int side = -1; side <= 1; side += 2)
+      draw(x + side * 9 - 1, y + 14, "pbp", ".p.");
+    break;
+  case AGE_TEEN:
+    draw(x - 11, y + 2, "..##..", ".#hh#.", "#bwwh#", "#pwyh#", ".#hp#.",
+         "..##..");
+    draw(x - 6, y + 6, "###.", ".#G#", "..##");
+    break;
+  case AGE_YOUNG_ADULT:
+    draw(x - 11, y + 3, "....##", "...#r#", "..#T#.", ".#T#..", ".##...");
+    draw(x - 7, y + 4, "..##", ".#i#", "#u#.", "##..");
+    break;
+  case AGE_OLD:
+  case AGE_ELDER:
+    for (int side = -1; side <= 1; side += 2) {
+      for (int j = 0; j < 4; j++) {
+        ink(x + side * (9 - j), y + 6 + j / 2, 'W');
+        ink(x + side * (9 - j), y + 7 + j / 2, 'P');
+      }
+      draw(x + side * 10 - 1, y + 9, ".W.", "WPW", ".P.");
+    }
+    if (brush.stage == AGE_ELDER) {
+      draw(x - 4, y, "....##...", "..##WW#..", ".#WWWW##.", "#WWWWWWW#",
+           ".PPWPWP..", "...P.....");
+      if (mood != DREAM && mood != YAWN) {
+        int eye =
+            x + glanceX +
+            ((mood == LOOK_UP || mood == HUNT) ? (brush.id == MOCHI ? 2 : 1)
+                                               : 0);
+        int rim = y + (mood == LOOK_UP ? 8 : 10) + glanceY - 2;
+        for (int side = -1; side <= 1; side += 2)
+          draw(eye + side * 6 - 4, rim, "..KKKKK..", ".Kl....K.", "K.......K",
+               "K.......K", "K.......K", "K.......K", "K.......K", ".K.....K.",
+               "..KKKKK..");
+        draw(eye - 1, rim + 3, "KKK");
+      }
+    }
+    break;
+  default:
+    break;
+  }
 }
 static void face(int x, int y, Face mood) { aimFace(x, y, mood, 0, 0); }
 static void sleepPose(Pet p) {
@@ -345,7 +395,8 @@ static void standing(Pet p) {
     bob += (int)roundf(4 * fabsf(sinf(p.time * 7)));
   if (p.hello > 0)
     bob += roundf(2 * sinf(p.hello * 6));
-  int y = 35 - bob - (air ? 2 : 0) + (hunt ? 1 : 0);
+  int young = p.stage == AGE_BABY ? 2 : p.stage == AGE_TEEN ? 1 : 0;
+  int y = 35 + young - bob - (air ? 2 : 0) + (hunt ? 1 : 0);
   int swish = (int)roundf(sinf(p.time * 5) * 2);
   tail(16, y, 2, y + 3, 6 + swish, y - (hunt ? 7 : looking ? 9 : 14) - swish);
   int rear = 46 - (air ? 3 : run && a > 0 ? 2 : 0);
@@ -354,7 +405,7 @@ static void standing(Pet p) {
   limb(25, y + 2, 27 - a, front - 3, 's');
   paw(17 + a, rear);
   paw(27 - a, front);
-  body(21, y, 12, 8);
+  body(21, y, 12 - young, 8 - young / 2);
   oval(27, y + 1, 5, 6, 'w');
   for (int i = -1; i <= 1; i += 2) {
     int x = (i < 0 ? 15 : 28) + a * i;
@@ -427,6 +478,7 @@ static void faceDirection(int dir) {
 static inline void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
   paintAs(p.species, p.time, p.activity);
+  brush.stage = p.stage;
   if (p.held) {
     if (p.species == PICKLES)
       waddle(p);

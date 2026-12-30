@@ -12,7 +12,8 @@ static void setup(int indoors, Species id) {
   furnishRoom(&home);
   s = currentSpace(&home);
   p = freshPet(id, (Care){28, 65, 78}, 4);
-  adopt(&home.family, id, p.time);
+  for (int i = 0; i < PET_COUNT; i++)
+    adopt(&home.family, (Species)i, p.time);
   p.x = indoors ? 309 : 520;
   p.y = s->world.area.b;
   p.base = s->world.area;

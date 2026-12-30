@@ -10,6 +10,8 @@ enum {
   SET_OUT = 210,
   TRAVEL = 211,
   OPEN_HOME = 212,
+  STARTER_FIRST = 520,
+  CONFIRM_ADOPTION = 523,
   DOOR = 301,
   PANEL = 302,
   MINIMIZE = 303,
@@ -45,6 +47,8 @@ static int label(HWND parent, int id, const WCHAR *expected) {
 static void click(HWND window, int id) {
   SendMessage(GetDlgItem(window, id), BM_CLICK, 0, 0);
 }
+// Pass -1 to exercise the chooser itself. Other Home tests pick Mochi
+// explicitly on first launch and expect ordinary care controls afterwards.
 static int launch(int indoors) {
   STARTUPINFO start = {.cb = sizeof start};
   if (FindWindow(L"DeskiesMochi", NULL) ||
@@ -64,7 +68,15 @@ static int launch(int indoors) {
     GetWindowThreadProcessId(room, &id);
     if (id != child.dwProcessId)
       return 0;
-    if (!IsWindowVisible(panel) || !!IsWindowVisible(cat) == indoors ||
+    if (IsWindowVisible(GetDlgItem(panel, STARTER_FIRST))) {
+      if (indoors < 0)
+        return !IsWindowVisible(room) && !IsWindowVisible(cat) &&
+               !IsWindowVisible(GetDlgItem(panel, TRAVEL));
+      click(panel, STARTER_FIRST);
+      click(panel, CONFIRM_ADOPTION);
+    }
+    if (indoors < 0 || !IsWindowVisible(panel) ||
+        !!IsWindowVisible(cat) == indoors ||
         !!IsWindowVisible(room) != indoors ||
         !label(panel, TRAVEL, indoors ? L"Let Out" : L"Send Home"))
       continue;

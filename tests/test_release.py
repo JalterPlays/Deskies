@@ -1,12 +1,14 @@
 """Offline GitHub release tests. Never send a network request."""
 
 import hashlib
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from scripts.release import CHECKSUM, EXE, assets, publish, stamp, version
+from scripts.release import CHECKSUM, EXE, assets, publish, push_title, stamp, version
 
 
 class ReleaseTests(unittest.TestCase):
@@ -75,6 +77,18 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(final[:2], ("releases/81", "PATCH"))
             self.assertFalse(final[2]["draft"])
             self.assertEqual(final[2]["make_latest"], expected)
+
+    def test_push_title_is_plain_text_from_this_commit_only(self):
+        path = self.folder / "push.json"
+        message = "Pick a friend @user [link](url)!\nSecond line"
+        path.write_text(json.dumps(dict(head_commit=dict(id=self.sha, message=message))))
+        with patch.dict(os.environ, GITHUB_EVENT_PATH=str(path)):
+            self.assertEqual(push_title("another"), "")
+            subject = push_title(self.sha)
+            self.assertEqual(subject, "Pick a friend user link (url)!")
+            api = self.simulate()
+            publish(self.tag, self.sha, self.files, api, subject)
+            self.assertTrue(api.call_args.args[2]["body"].startswith(f"**{subject}**\n\n"))
 
     def test_failed_upload_stays_draft(self):
         api = self.simulate(broken=True)

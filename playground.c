@@ -62,6 +62,7 @@ static void startGame(int id, int sceneId) {
   } else if (sceneId == FRIEND_SCENE) {
     int friend = buddy(id);
     p->x = 53;
+    adopt(&h->family, (Species)friend, p->time);
     if (!toggleFriend(h, p, (Species)friend))
       abort();
     Pet *q = &h->family.members[friend];

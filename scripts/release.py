@@ -77,14 +77,29 @@ def github(path, method="GET", data=None, *, missing_ok=False):
         raise
 
 
-def notes(tag, sha, latest, checksum):
+def push_title(sha):
+    # Only use a single, plain-text subject from this push. Never expand
+    # commit contents in the workflow shell, Markdown links, HTML or mentions.
+    path = os.environ.get("GITHUB_EVENT_PATH")
+    if not path:
+        return ""
+    event = json.loads(Path(path).read_text(encoding="utf-8"))
+    commit = event.get("head_commit") or {}
+    if commit.get("id") != sha:
+        return ""
+    subject = commit.get("message", "").partition("\n")[0][:160]
+    return " ".join(re.sub(r"[^\w',!?. +()–—-]", " ", subject).split())
+
+
+def notes(tag, sha, latest, checksum, subject=""):
     url = f"https://github.com/{REPO}"
     download = f"{url}/releases/download/{tag}"
     changes = f"[Source]({url}/commit/{sha})"
     if version(tag) > version(latest):
         changes += f" · [Changes since {latest}]({url}/compare/{latest}...{sha})"
+    title = f"**{subject}**\n\n" if subject else ""
     return (
-        f"[**Download Deskies for Windows x64**]({download}/{EXE}) · "
+        f"{title}[**Download Deskies for Windows x64**]({download}/{EXE}) · "
         f"[SHA-256 checksum]({download}/{CHECKSUM})\n\n"
         "Already using Deskies 0.12 or later? Open **Updates**, choose **Download update**, "
         "then **Save & restart** when you're ready. Your pets and Home carry over.\n\n"
@@ -94,7 +109,7 @@ def notes(tag, sha, latest, checksum):
     )
 
 
-def publish(tag, sha, files, api=github):
+def publish(tag, sha, files, api=github, subject=""):
     current = version(tag)
     ref = api(f"git/ref/tags/{tag}", missing_ok=True)
     if ref and ref["object"]["sha"] != sha:
@@ -115,7 +130,7 @@ def publish(tag, sha, files, api=github):
     latest = api("releases/latest")["tag_name"]
     promote = current > version(latest)
     payload = dict(tag_name=tag, name=title, target_commitish=sha,
-                   body=notes(tag, sha, latest, files[CHECKSUM]))
+                   body=notes(tag, sha, latest, files[CHECKSUM], subject))
     if release:
         if (not release["draft"] or release["prerelease"] or
                 release["target_commitish"] != sha or release["name"] != title):
@@ -149,6 +164,7 @@ if __name__ == "__main__":
     elif command == "publish":
         if os.environ["GITHUB_REPOSITORY"] != REPO or os.environ["GITHUB_REF"] != "refs/heads/main":
             sys.exit("Only main in the Deskies repository may publish")
-        publish(value, os.environ["GITHUB_SHA"], assets(Path("build")))
+        sha = os.environ["GITHUB_SHA"]
+        publish(value, sha, assets(Path("build")), subject=push_title(sha))
     else:
         sys.exit("Expected stamp NUMBER or publish TAG")

@@ -622,7 +622,7 @@ static int createHomeWindow(HINSTANCE instance, const Home *home,
   }
   homeView();
   drawHomeWindow();
-  if (home->indoors) {
+  if (home->indoors && home->family.adopted) {
     ShowWindow(v->hwnd, SW_SHOWNOACTIVATE);
     refreshHome(1);
   }

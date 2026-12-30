@@ -1,7 +1,8 @@
 #pragma once
 #include <math.h>
 
-// Session state. Hunger measures how hungry Mochi is (zero means full).
+// Saves and autonomous decisions use the original hunger scale. The panel
+// shows its complement as Fullness, so every meter fills toward 100%.
 // Keep fractional points even at the 5 ms physics timestep.
 typedef struct {
   double hunger, happiness, energy;

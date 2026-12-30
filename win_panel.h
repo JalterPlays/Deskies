@@ -15,13 +15,15 @@ typedef struct {
   void (*activate)(Control);
   void (*rosterAction)(int);
   void (*updateAction)(int);
+  void (*progressAction)(int);
   PanelState ui;
   PanelImage previous;
   int scale, keyboard, sleeping, laser, clearing, settingOut, route;
   int lastValue[3], lastSpecies;
   PanelPage shownPage;
   UpdateStatus lastStatus;
-  unsigned adopted, company;
+  unsigned adopted, company, levels, coins, stars;
+  int behind, lastStage;
   const char *lastActivity;
   ULONGLONG lastPaint;
 } PanelWindow;
@@ -84,6 +86,42 @@ static void showPageControl(HWND button, int visible) {
                SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE |
                    SWP_NOREDRAW | (visible ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
 }
+static void syncProgressControls(PanelWindow *v) {
+  PanelState *ui = &v->ui;
+  for (int k = PC_FIRST; k < PAGE_ROW_COUNT; k++) {
+    WCHAR name[16], text[64];
+    if (k < PC_BUY) {
+      toWide(name, 16, pets[k - PC_FIRST].name);
+      swprintf(text, 64, L"Meet %ls", name);
+    } else if (k == PC_BUY) {
+      toWide(name, 16, pets[ui->offer].name);
+      if (ui->adopted)
+        swprintf(text, 64, L"Adopt %ls for %u coins", name,
+                 adoption[ui->offer].coins);
+      else
+        swprintf(text, 64, L"Choose %ls", name);
+    } else if (k == PC_FRONT || k == PC_BEHIND) {
+      swprintf(text, 64, L"%ls the active window%ls",
+               k == PC_FRONT ? L"In front of" : L"Behind",
+               ui->behind == (k == PC_BEHIND) ? L" (selected)" : L"");
+    } else
+      wcscpy(text, k == PC_CANCEL  ? L"Back"
+                   : k == PC_GOALS ? L"View goals"
+                   : k == PC_PETS  ? L"Pets"
+                                   : L"Done");
+    SetWindowText(v->row[k], text);
+    showPageControl(v->row[k], progressButton(ui, k));
+  }
+  WCHAR goals[80], stage[20];
+  toWide(stage, 20, stageName[v->pet->stage]);
+  int earned = starCount(ui->progress.stars);
+  swprintf(goals, 80, L"Goals - Level %u, %d %ls, %u coins, %ls",
+           ui->progress.levels + 1, earned, earned == 1 ? L"star" : L"stars",
+           ui->progress.coins, stage);
+  SetWindowText(v->button[UI_GOALS], goals);
+  SetWindowText(v->button[UI_CLOSE],
+                ui->adopted ? L"Hide panel" : L"Quit Deskies");
+}
 static void syncRows(PanelWindow *v, int changed) {
   PanelPage old = v->shownPage, page = v->ui.page;
   int switching = old != page;
@@ -93,6 +131,7 @@ static void syncRows(PanelWindow *v, int changed) {
   v->adopted = v->ui.adopted;
   v->company = v->ui.company;
   v->shownPage = page;
+  syncProgressControls(v);
   Species id = v->pet->species;
   if (switching) {
     v->ui.hot = v->ui.pressed = UI_NONE;
@@ -113,12 +152,12 @@ static void syncRows(PanelWindow *v, int changed) {
                                                                : L"Invite")
                                  : (i == id                    ? L"Playing with"
                                     : (v->adopted & petBit(i)) ? L"Switch to"
-                                                               : L"Adopt");
+                                                               : L"Meet");
       swprintf(label, 64, L"%ls %ls", verb, name);
     } else
       wcscpy(label, k == RC_SOLO ? L"Play solo" : L"Done");
     SetWindowText(v->row[k], label);
-    EnableWindow(v->row[k], rosterEnabled(k, id, v->company));
+    EnableWindow(v->row[k], rosterEnabled(k, id, v->company, v->adopted));
     if (switching)
       showPageControl(v->row[k], page == PETS_PAGE);
   }
@@ -135,15 +174,26 @@ static void syncRows(PanelWindow *v, int changed) {
     SetFocus(v->row[UC_BACK]);
   EnableWindow(v->row[UC_PRIMARY], !updateBusy(state));
   if (switching) {
-    for (int k = UC_PRIMARY; k < PAGE_ROW_COUNT; k++)
+    for (int k = UC_PRIMARY; k <= UC_BACK; k++)
       showPageControl(v->row[k], page == UPDATES_PAGE);
     if (v->keyboard) {
       if (page == PETS_PAGE)
         SetFocus(v->row[RC_CHOOSE + id]);
       else if (page == UPDATES_PAGE)
         SetFocus(v->row[updateBusy(state) ? UC_BACK : UC_PRIMARY]);
+      else if (page == START_PAGE)
+        SetFocus(v->row[PC_FIRST]);
+      else if (page == OFFER_PAGE)
+        SetFocus(v->row[progressButton(&v->ui, PC_BUY) ? PC_BUY : PC_GOALS]);
+      else if (page == SETTINGS_PAGE)
+        SetFocus(v->row[v->ui.behind ? PC_BEHIND : PC_FRONT]);
+      else if (page == GOALS_PAGE)
+        SetFocus(v->row[PC_DONE]);
       else
-        SetFocus(v->button[old == PETS_PAGE ? UI_PETS : UI_UPDATES]);
+        SetFocus(v->button[old == UPDATES_PAGE    ? UI_UPDATES
+                           : old == GOALS_PAGE    ? UI_GOALS
+                           : old == SETTINGS_PAGE ? UI_SETTINGS
+                                                  : UI_PETS]);
     }
   }
 }
@@ -239,6 +289,16 @@ static void refreshPanel(double dt, int force) {
     v->lastStatus = v->ui.update.status;
     changed = 1;
   }
+  const Progress *r = &v->ui.progress;
+  if (r->coins != v->coins || r->levels != v->levels || r->stars != v->stars ||
+      v->behind != v->ui.behind || v->lastStage != (int)v->pet->stage) {
+    v->levels = r->levels;
+    v->coins = r->coins;
+    v->stars = r->stars;
+    v->behind = v->ui.behind;
+    v->lastStage = v->pet->stage;
+    changed = 1;
+  }
   syncRows(v, changed);
   for (int i = 0; i < 3; i++) {
     int value = meterNumber(&v->ui, i);
@@ -254,14 +314,31 @@ static void refreshPanel(double dt, int force) {
     WCHAR title[128], name[16];
     toWide(name, 16, pets[id].name);
     swprintf(title, 128,
-             L"Deskies - %ls | Hunger %d%%, Happiness %d%%, Energy %d%%", name,
-             v->lastValue[0], v->lastValue[1], v->lastValue[2]);
+             L"Deskies - %ls | Fullness %d%%, Happiness %d%%, Energy %d%%",
+             name, v->lastValue[0], v->lastValue[1], v->lastValue[2]);
     wcscat(title, L" | ");
     size_t used = wcslen(title);
     MultiByteToWideChar(CP_UTF8, 0, activity, -1, title + used, 128 - used);
     WCHAR latest[24];
     toWide(latest, 24, v->ui.update.release.tag);
-    if (v->ui.page == UPDATES_PAGE) {
+    if (v->ui.page == START_PAGE)
+      wcscpy(title, L"Deskies - Choose your first pet");
+    else if (v->ui.page == OFFER_PAGE) {
+      toWide(name, 16, pets[v->ui.offer].name);
+      swprintf(title, 128, L"Deskies - Meet %ls | Level %u | %u coins", name,
+               r->levels + 1, r->coins);
+    } else if (v->ui.page == GOALS_PAGE || v->ui.page == PETS_PAGE) {
+      WCHAR stage[20];
+      toWide(stage, 20, stageName[v->pet->stage]);
+      swprintf(title, 128,
+               L"Deskies - %ls | %ls | %ls | Level %u | %d %ls | %u coins",
+               v->ui.page == GOALS_PAGE ? L"Goals" : L"Pets", name, stage,
+               r->levels + 1, starCount(r->stars),
+               starCount(r->stars) == 1 ? L"star" : L"stars", r->coins);
+    } else if (v->ui.page == SETTINGS_PAGE)
+      swprintf(title, 128, L"Deskies - Settings | %ls the active window",
+               v->ui.behind ? L"Behind" : L"In front of");
+    else if (v->ui.page == UPDATES_PAGE) {
       WCHAR heading[48], installed[24];
       toWide(heading, 48, updateHeading(v->ui.update.status));
       toWide(installed, 24, DESKIES_TAG);
@@ -439,8 +516,13 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
     }
     if (row && v->ui.page == PETS_PAGE && v->rosterAction &&
         HIWORD(key) == BN_CLICKED &&
-        rosterEnabled(row, v->pet->species, v->ui.company)) {
+        rosterEnabled(row, v->pet->species, v->ui.company, v->ui.adopted)) {
       v->rosterAction(row);
+      return 0;
+    }
+    if (row && v->progressAction && HIWORD(key) == BN_CLICKED &&
+        panelVisible() && progressButton(&v->ui, row)) {
+      v->progressAction(row);
       return 0;
     }
     if (k && (v->ui.page == CARE_PAGE || titleControl(k)) &&
@@ -459,7 +541,8 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
   }
   case WM_CLOSE:
     // Closing the controller leaves the pets in the current space.
-    v->ui.page = CARE_PAGE;
+    if (v->ui.adopted)
+      v->ui.page = CARE_PAGE;
     v->activate(UI_CLOSE);
     ShowWindow(h, SW_HIDE);
     v->ui.pressed = v->ui.hot = UI_NONE;
@@ -478,6 +561,12 @@ static int panelKey(MSG *message) {
   if (message->message != WM_KEYDOWN)
     return 0;
   UINT vk = (UINT)message->wParam;
+  if (controls.ui.page == START_PAGE && controls.progressAction && vk >= '1' &&
+      vk < '1' + STARTERS) {
+    if (!(message->lParam & (1u << 30)))
+      controls.progressAction(PC_FIRST + (int)vk - '1');
+    return 1;
+  }
   if (controls.ui.page == PETS_PAGE && controls.rosterAction && vk >= '1' &&
       vk < '1' + PET_COUNT) {
     if (!(message->lParam & (1u << 30)))
@@ -489,7 +578,13 @@ static int panelKey(MSG *message) {
       controls.updateAction(UC_BACK);
     else if (controls.ui.page == PETS_PAGE && controls.rosterAction)
       controls.rosterAction(RC_BACK);
-    else
+    else if (controls.ui.page == OFFER_PAGE)
+      controls.progressAction(PC_CANCEL);
+    else if (controls.ui.page == GOALS_PAGE)
+      controls.progressAction(PC_DONE);
+    else if (controls.ui.page == SETTINGS_PAGE)
+      controls.progressAction(PC_RETURN);
+    else if (controls.ui.page != START_PAGE)
       SendMessage(h, WM_CLOSE, 0, 0);
     return 1;
   }
@@ -528,6 +623,10 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
   v->scale = s;
   int x = (int)fmax(a.x, a.r - PANEL_W * s - 12 * s);
   int y = (int)fmax(a.y, fmin(a.y + 12 * s, a.b - PANEL_H * s - 4));
+  if (!v->ui.adopted) {
+    x = (int)fmax(a.x, (a.x + a.r - PANEL_W * s) / 2);
+    y = (int)fmax(a.y, (a.y + a.b - PANEL_H * s) / 2);
+  }
   v->icon = tabbyIcon();
   WNDCLASS wc = {.hInstance = instance,
                  .lpfnWndProc = panelEvents,
@@ -558,7 +657,9 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                                                 L"Open Deskies Home",
                                                 L"Choose pets",
                                                 L"Trick",
-                                                L"Check for updates"};
+                                                L"Check for updates",
+                                                L"Goals",
+                                                L"Settings"};
   for (Control k = UI_FEED; k < UI_COUNT; k++) {
     ButtonRect b = buttons[k];
     v->button[k] =

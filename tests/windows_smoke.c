@@ -134,7 +134,7 @@ int main(void) {
        minimize = GetDlgItem(panel, 207), close = GetDlgItem(panel, 208);
   CHECK(feed && ball && bed && laser && clear && portrait && minimize && close);
   CHECK(named(feed, L"Fill food bowl") && named(portrait, L"Pet Mochi"));
-  CHECK(level(panel, L"Hunger ") == 63 && level(panel, L"Happiness ") == 58 &&
+  CHECK(level(panel, L"Fullness ") == 37 && level(panel, L"Happiness ") == 58 &&
         level(panel, L"Energy ") == 76 && !IsWindowEnabled(clear));
   CHECK(GetWindowRect(cat, &r) && r.right - r.left == 144 &&
         r.bottom - r.top == 144);
@@ -264,7 +264,7 @@ int main(void) {
   while (!IsWindowEnabled(clear) && GetTickCount64() - start < 2500)
     pump();
   CHECK(IsWindowEnabled(clear));
-  int hungry = level(panel, L"Hunger ");
+  int full = level(panel, L"Fullness ");
   sendKey(ball, VK_LEFT);
   CHECK(hasFocus(feed));
   sendKey(feed, VK_SPACE);
@@ -283,11 +283,12 @@ int main(void) {
   CHECK(FindWindow(L"DeskiesMochi", NULL) == cat && IsWindowVisible(items[1]));
   start = GetTickCount64();
   while (GetTickCount64() - start < 8500 &&
-         level(panel, L"Hunger ") > hungry - 44)
+         level(panel, L"Fullness ") < full + 44)
     pump();
-  CHECK(level(panel, L"Hunger ") >= 0 &&
-        level(panel, L"Hunger ") <= hungry - 44);
-  puts("PASS second launch restored the same panel and a meal reduced hunger");
+  CHECK(level(panel, L"Fullness ") >= 0 &&
+        level(panel, L"Fullness ") >= full + 44);
+  puts("PASS second launch restored the same panel and a meal increased "
+       "fullness");
   SendMessage(laser, BM_CLICK, 0, 0);
   CHECK(visible(items[3], TRUE) && named(laser, L"Stop laser"));
   SendMessage(laser, BM_CLICK, 0, 0);

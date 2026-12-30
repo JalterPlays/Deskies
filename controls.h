@@ -30,6 +30,8 @@ typedef enum {
   UI_PETS,
   UI_TRICK,
   UI_UPDATES,
+  UI_GOALS,
+  UI_SETTINGS,
   UI_COUNT
 } Control;
 typedef struct {
@@ -43,11 +45,20 @@ static const ButtonRect buttons[UI_COUNT] = {
     [UI_SAVE_QUIT] = {80, 5, 66, 17}, [UI_SET_OUT] = {11, 166, 84, 16},
     [UI_HOME] = {11, 249, 49, 26},    [UI_TRAVEL] = {117, 249, 68, 26},
     [UI_PETS] = {147, 30, 45, 18},    [UI_TRICK] = {63, 249, 51, 26},
-    [UI_UPDATES] = {147, 49, 45, 18}};
+    [UI_UPDATES] = {147, 49, 45, 18}, [UI_GOALS] = {9, 85, 178, 18},
+    [UI_SETTINGS] = {6, 5, 20, 17}};
 
 // All three pages share a title bar. Disjoint IDs keep controls on a
 // hidden page from issuing commands, even during a page transition.
-typedef enum { CARE_PAGE, PETS_PAGE, UPDATES_PAGE } PanelPage;
+typedef enum {
+  CARE_PAGE,
+  PETS_PAGE,
+  UPDATES_PAGE,
+  START_PAGE,
+  OFFER_PAGE,
+  GOALS_PAGE,
+  SETTINGS_PAGE
+} PanelPage;
 enum {
   ROW_NONE,
   RC_CHOOSE,
@@ -58,6 +69,15 @@ enum {
   UC_PRIMARY = RC_COUNT,
   UC_NOTES,
   UC_BACK,
+  PC_FIRST,
+  PC_BUY = PC_FIRST + STARTERS,
+  PC_CANCEL,
+  PC_GOALS,
+  PC_PETS,
+  PC_DONE,
+  PC_FRONT,
+  PC_BEHIND,
+  PC_RETURN,
   PAGE_ROW_COUNT
 };
 static inline ButtonRect rosterRect(int k) {
@@ -79,13 +99,26 @@ static inline ButtonRect pageRect(int k) {
     return (ButtonRect){11, 244, 105, 28};
   if (k == UC_BACK)
     return (ButtonRect){121, 244, 64, 28};
+  if (k >= PC_FIRST && k < PC_BUY)
+    return (ButtonRect){9, 78 + (k - PC_FIRST) * 55, 178, 51};
+  if (k == PC_BUY || k == PC_GOALS)
+    return (ButtonRect){9, 212, 178, 30};
+  if (k == PC_CANCEL || k == PC_RETURN)
+    return (ButtonRect){9, 247, 178, 26};
+  if (k == PC_PETS || k == PC_DONE)
+    return (ButtonRect){k == PC_PETS ? 9 : 101, 247, 86, 26};
+  if (k == PC_FRONT || k == PC_BEHIND)
+    return (ButtonRect){9, k == PC_FRONT ? 83 : 151, 178, 61};
   return rosterRect(k);
 }
 static inline int updateEnabled(int k, UpdateStatus status) {
   return k == UC_NOTES || k == UC_BACK ||
          (k == UC_PRIMARY && !updateBusy(status));
 }
-static inline int rosterEnabled(int k, Species lead, unsigned company) {
+static inline int rosterEnabled(int k, Species lead, unsigned company,
+                                unsigned adopted) {
+  if (k >= RC_INVITE && k < RC_SOLO && !(adopted & (1u << (k - RC_INVITE))))
+    return 0;
   return k > ROW_NONE && k < RC_COUNT && k != RC_INVITE + (int)lead &&
          (k != RC_SOLO || company);
 }
@@ -147,6 +180,7 @@ static inline void playCommand(World *w, Toys *t, Pet *p, Control action) {
   switch (action) {
   case UI_TRICK:
     requestTrick(w, t, p);
+    p->trickRequested = 1;
     break;
   case UI_SET_OUT:
     setOutAll(w, t, p);
@@ -290,10 +324,30 @@ typedef struct {
   UpdateInfo update;
   int hotRow, pressedRow, focusRow;
   unsigned adopted, company;
+  Progress progress;
+  Species offer;
+  int behind, saveError, reward, levelUp;
+  double rewardUntil;
   double value[3];
   const char *notice;
   double noticeUntil;
 } PanelState;
+static inline int progressButton(const PanelState *ui, int k) {
+  switch (ui->page) {
+  case START_PAGE:
+    return !ui->adopted && k >= PC_FIRST && k < PC_BUY;
+  case OFFER_PAGE:
+    return k == PC_CANCEL ||
+           k == (canAdopt(&ui->progress, ui->adopted, ui->offer) ? PC_BUY
+                                                                 : PC_GOALS);
+  case GOALS_PAGE:
+    return k == PC_PETS || k == PC_DONE;
+  case SETTINGS_PAGE:
+    return k == PC_FRONT || k == PC_BEHIND || k == PC_RETURN;
+  default:
+    return 0;
+  }
+}
 static inline const char *travelLabel(int indoors, int travelling) {
   return travelling ? "Jumping..." : indoors ? "Let Out" : "Send Home";
 }
@@ -301,7 +355,7 @@ static inline int allowedWhileJumping(Control k) {
   return titleControl(k) || k == UI_HOME || k == UI_UPDATES;
 }
 static inline void updateMeters(PanelState *ui, const Pet *p, double dt) {
-  double goal[] = {p->care.hunger, p->care.happiness, p->care.energy};
+  double goal[] = {100. - p->care.hunger, p->care.happiness, p->care.energy};
   for (int i = 0; i < 3; i++) {
     // Ease the display only. The simulation always uses the actual level.
     double gap = goal[i] - ui->value[i];

@@ -24,7 +24,7 @@ enum {
 static TestHome home;
 static PROCESS_INFORMATION child;
 static HWND cat, panel, bed, bowl, ball, laser;
-static const WCHAR *names[] = {L"Hunger ", L"Happiness ", L"Energy "};
+static const WCHAR *names[] = {L"Fullness ", L"Happiness ", L"Energy "};
 
 #define CHECK(x)                                                               \
   do {                                                                         \
@@ -161,8 +161,8 @@ static int independentSession(void) {
     if (!GetWindowRect(cat, &catAt) || !GetWindowRect(ball, &ballAt) ||
         !GetWindowRect(bed, &bedAt))
       return 0;
-    int hunger = level(0), happiness = level(1), energy = level(2);
-    if (hunger == 34 && catAt.left + 72 == 980)
+    int full = level(0), happiness = level(1), energy = level(2);
+    if (full == 66 && catAt.left + 72 == 980)
       meal = 1;
     if (meal && happiness >= 48 && energy <= 20 && ballAt.left + 72 != 500)
       game = 1;
@@ -189,7 +189,7 @@ int main(void) {
   BYTE saved[SESSION_SIZE], other[SESSION_SIZE];
   RECT bedAt, bowlAt, ballAt;
   CHECK(isolatedHome(&home) && seedDesktop(&home) && launch());
-  CHECK(level(0) == 63 && level(1) == 58 && level(2) == 76);
+  CHECK(level(0) == 37 && level(1) == 58 && level(2) == 76);
   // The legacy file should be untouched until an explicit checkpoint.
   WIN32_FILE_ATTRIBUTE_DATA info;
   CHECK(GetFileAttributesExW(home.primary, GetFileExInfoStandard, &info) &&
@@ -206,9 +206,9 @@ int main(void) {
   click(TOSS);
   click(BED_BUTTON);
   click(FEED);
-  for (int i = 0; i < 700 && level(0) > 18; i++)
+  for (int i = 0; i < 700 && level(0) < 82; i++)
     Sleep(10);
-  CHECK(level(0) == 18);
+  CHECK(level(0) == 82);
   click(PORTRAIT);
   // Wait for the post-meal animation and the first energy tick. A fixed
   // delay can sample 75.50%, which rounds differently a frame later.
@@ -224,7 +224,8 @@ int main(void) {
   CHECK(!memcmp(saved, other, sizeof saved) && !memcmp(saved, "Deskies", 7));
   CHECK(GetFileAttributesW(home.pending) == INVALID_FILE_ATTRIBUTES);
   for (int i = 0; i < 3; i++)
-    CHECK(round(takeLevel(saved + 8 + 8 * i)) == meters[i]);
+    CHECK(round(takeLevel(saved + 8 + 8 * i)) ==
+          (i ? meters[i] : 100 - meters[i]));
   CHECK(launch());
   for (int i = 0; i < 3; i++)
     CHECK(level(i) == meters[i]);
@@ -262,7 +263,7 @@ int main(void) {
   CHECK(broken != INVALID_HANDLE_VALUE);
   CloseHandle(broken);
   CHECK(launch());
-  CHECK(level(0) < 30 && level(1) > meters[1]);
+  CHECK(level(0) > 70 && level(1) > meters[1]);
   CHECK(!IsWindowVisible(bed));
   CHECK(!IsWindowVisible(laser));
   CHECK(at(ball, ballAt));
@@ -276,7 +277,7 @@ int main(void) {
   CHECK(waitForExit() && launch());
   CHECK(!IsWindowVisible(bed) && !IsWindowVisible(bowl) &&
         !IsWindowVisible(ball) && !IsWindowVisible(laser));
-  CHECK(level(0) < 30);
+  CHECK(level(0) > 70);
   puts("PASS menu quit and empty desktop persist without resetting care");
   CHECK(IsWindowEnabled(GetDlgItem(panel, SET_OUT)));
   click(SET_OUT);

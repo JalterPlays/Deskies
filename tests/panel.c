@@ -62,7 +62,7 @@ static void layout(void) {
     renderPanel(&p, &t, &ui);
     assert(panelImage[b.y][b.x + b.w / 2] >> 24 == 255);
   }
-  assert(meterNumber(&ui, 0) == 63 && meterNumber(&ui, 1) == 58 &&
+  assert(meterNumber(&ui, 0) == 37 && meterNumber(&ui, 1) == 58 &&
          meterNumber(&ui, 2) == 76);
   assert(!strcmp(activityText(&p, &t), "A bit hungry"));
   for (int n = 0; n <= 100; n++) {
@@ -70,9 +70,9 @@ static void layout(void) {
     updateMeters(&ui, &p, 1);
     renderPanel(&p, &t, &ui);
     for (int i = 0; i < 3; i++) {
-      assert(meterNumber(&ui, i) == n);
-      assert((panelImage[103 + 25 * i][36] & 0xffffff) == OUTLINE);
-      assert((panelImage[103 + 25 * i][184] & 0xffffff) == OUTLINE);
+      assert(meterNumber(&ui, i) == (i ? n : 100 - n));
+      assert((panelImage[117 + 20 * i][36] & 0xffffff) == OUTLINE);
+      assert((panelImage[117 + 20 * i][184] & 0xffffff) == OUTLINE);
     }
   }
   puts(
@@ -94,18 +94,18 @@ static void feed(void) {
   reach(EAT);
   forward(16);
   assert(t.food == 2 && p.care.hunger >= 48 && p.care.hunger < 49);
-  assert(ui.value[0] > p.care.hunger);
+  assert(ui.value[0] < 100 - p.care.hunger);
   assert(p.care.happiness > 59 && p.care.happiness < 61);
   click(UI_CLEAR);
   forward(30);
-  assert(meterNumber(&ui, 0) == 48);
+  assert(meterNumber(&ui, 0) == 52);
   click(UI_FEED);
   reach(EAT);
   forward(60);
-  assert(meterNumber(&ui, 0) == 3 && p.care.happiness > 65);
+  assert(meterNumber(&ui, 0) == 97 && p.care.happiness > 65);
   click(UI_FEED);
   forward(90);
-  assert(meterNumber(&ui, 0) == 0);
+  assert(meterNumber(&ui, 0) == 100);
   puts("PASS each bite counts once, including interruptions, refills and full "
        "stomach");
 }

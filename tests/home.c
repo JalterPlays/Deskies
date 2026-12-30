@@ -211,7 +211,7 @@ static void records(void) {
   assert(decodeSession(saved.bytes, SESSION_SIZE, &h, &p) == RECORD_NEWER);
   assert(!memcmp(&before, &h, sizeof h) && !memcmp(&pet, &p, sizeof p));
   puts("PASS v1 migration, both layouts, shared care, midair saves, "
-       "truncation, all 2,400 flipped bits and atomic validation");
+       "truncation, all 3,424 flipped bits and atomic validation");
 }
 
 int main(void) {

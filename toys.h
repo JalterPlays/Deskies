@@ -126,7 +126,7 @@ static void updateItem(World *w, Layer k, Item *a, float dt) {
 }
 static void stopPlay(Toys *t, Pet *p) {
   endVisit(p);
-  p->trickQueued = 0;
+  p->trickQueued = p->trickRequested = 0;
   p->hello = 0;
   if (p->activity == TRICK) {
     if (!p->support)
