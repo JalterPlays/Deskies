@@ -868,12 +868,21 @@ static void rideTests(void) {
         assert(prepareRim(&p));
         int x0, y0, show = 0, hidden = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
         layerOrigin(&s->toys, &p, CAT, 3, &x0, &y0);
-        drawStyledLayer(&s->toys, p, CAT, 0);
+        PetFrame frame = drawLiveLayer(&s->toys, &p, CAT, 0, 144);
         for (int y = 0; y < 48; y++)
           for (int x = 0; x < 48; x++) {
             if (!pixels[y][x])
               continue;
-            int u = x0 + 3 * x + 1, v = y0 + 3 * y + 1;
+            // Check the centre of each rendered pixel, even where a
+            // one-pixel paw meets the edge of the seat.
+            int u =
+                x0 + frame.left +
+                (spriteLeftEdge(frame, x) + spriteLeftEdge(frame, x + 1) - 1) /
+                    2;
+            int v = y0 + frame.top +
+                    (spriteEdge(y, frame.size) + spriteEdge(y + 1, frame.size) -
+                     1) /
+                        2;
             if (behindRim(&p, u, v)) {
               hidden++;
               x2 = u;

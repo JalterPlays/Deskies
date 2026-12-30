@@ -23,14 +23,17 @@ static void sideAge(int x, int y, int blink) {
   else if (brush.stage == AGE_YOUNG_ADULT)
     draw(x - 9, y - 5, "..##.##", ".#r##i#", "#T##u#.", "##.##..");
   else if (brush.stage >= AGE_OLD) {
-    draw(x - 7, y - 6, "WWW..", ".WPW.", "..PPW");
-    draw(x - 9, y - 1, ".W.", "WPW", ".P.");
+    draw(x - 7, y - 6, "XXX..", ".XYX.", "..YYX");
+    for (int i = 0; i < (brush.stage == AGE_ELDER ? 6 : 3); i++) {
+      silverTip(x - 8 + i % 2, y - 2 + i, 'X');
+      silverTip(x - 9 + i % 2, y - 2 + i, 'Y');
+    }
     if (brush.stage == AGE_ELDER) {
-      draw(x - 3, y - 10, "...###..", ".##WWW#.", "#WWWWWW#", ".PPPWP..");
+      draw(x - 3, y - 10, "...###..", ".##XXX#.", "#XXXXXX#", ".YYYXY..");
       if (!blink)
-        draw(x, y - 6, "..KKKKKK..", ".Kl.....K.", "K........K", "K........K",
-             "K........K", "K........K", "K........K", "K........K",
-             ".K......K.", "..KKKKKK..");
+        draw(x, y - 6, "..CCCCCC..", ".Cd.....C.", "C........C", "C........C",
+             "C........C", "C........C", "C........C", "C........C",
+             ".C......C.", "..CCCCCC..");
     }
   }
 }

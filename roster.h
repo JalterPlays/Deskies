@@ -53,7 +53,7 @@ static void roster(const Pet *p, const PanelState *ui) {
     uiRound(r.x + 3, y + 2, 34, 19, 3, a->accent);
     paintAs((Species)i, p->time, ROAM);
     paintCoat(ui->progress.pets[i].coat);
-    brush.stage = lifeStage(&ui->progress.pets[i]);
+    paintAge(lifeStage(&ui->progress.pets[i]));
     if (active || (adopted && ui->members)) {
       const Pet *pet = active ? p : &ui->members[i];
       brush.size = (int)bodyShape(&pet->care) - REGULAR;

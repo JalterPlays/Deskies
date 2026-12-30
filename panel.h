@@ -46,6 +46,34 @@ static void uiSprite(int x, int y, int u, int v, int width, int height,
         uiBox(x + i * scale, y + j * scale, scale, scale, pixel & 0xffffff);
     }
 }
+// Full-body previews share a fixed camera across ages. Tiny adoption
+// thumbnails and face portraits stay zoomed in for readability.
+static inline void uiPetSprite(const Pet *p, int x, int y, int scale) {
+  int full = 48 * scale;
+  int size = scale == 1 ? full : grownSize(p->stage, full);
+  if (size == full) {
+    int skip = y < 27 ? (27 - y + scale - 1) / scale : 0;
+    uiSprite(x, y + skip * scale, 0, skip, 48, 48 - skip, scale);
+    return;
+  }
+  x += (full - size) / 2;
+  y += spriteEdge(47, full) - spriteEdge(47, size);
+  for (int j = 0; j < 48; j++) {
+    int y0 = y + spriteEdge(j, size), y1 = y + spriteEdge(j + 1, size);
+    if (y1 <= 27)
+      continue;
+    if (y0 < 27)
+      y0 = 27;
+    for (int i = 0; i < 48; i++) {
+      uint32_t color = pixels[j][i];
+      if (color) {
+        int left = spriteEdge(i, size);
+        uiBox(x + left, y0, spriteEdge(i + 1, size) - left, y1 - y0,
+              color & 0xffffff);
+      }
+    }
+  }
+}
 static void uiIcon(int x, int y, Symbol s) {
   makeSymbol(s);
   uiSprite(x, y, 0, 0, 18, 18, 1);

@@ -3,6 +3,8 @@
 #include "motion.h"
 #include <string.h>
 static uint32_t pixels[48][48];
+// X, Y, C and d are reserved for age accents. Even a cocoa bunny or a
+// mint panda keeps silver brows and dark spectacle rims.
 static const uint32_t basePalette[128] = {
     ['H'] = 0xffffc65e, ['F'] = 0xffd98735, ['Z'] = 0xffffeaac,
     ['O'] = 0xffba5a26, ['A'] = 0xfff2a448, ['N'] = 0xffc97239,
@@ -19,7 +21,8 @@ static const uint32_t basePalette[128] = {
     ['.'] = 0,          ['v'] = 0xff725097, ['u'] = 0xffaa86de,
     ['i'] = 0xffe5c2fa, ['t'] = 0xff46839b, ['e'] = 0xff346074,
     ['j'] = 0xffb23a55, ['k'] = 0xff81412f, ['n'] = 0xffcf7640,
-    ['f'] = 0xffffd099};
+    ['f'] = 0xffffd099, ['X'] = 0xfffff9ec, ['Y'] = 0xffb3aac8,
+    ['C'] = 0xff503553, ['d'] = 0xffffdd90};
 static const uint32_t *palette = basePalette;
 static void stamp(int x, int y, const char **rows) {
   for (int i = 0; rows[i]; i++)
@@ -187,6 +190,45 @@ static void baseFace(int x, int y, Face mood, int glanceX, int glanceY) {
   else if (mood == SMILE)
     draw(x - 3, h + 4, ".#####.", "..#h#..", "...#...");
 }
+// Add wisps only to a painted coat. The same marks follow ears, a short
+// snout or a long one, without painting over eyes, noses or empty space.
+static void silverTip(int x, int y, char inkKey) {
+  if ((unsigned)x >= 48 || (unsigned)y >= 48)
+    return;
+  uint32_t color = pixels[y][x];
+  if (!color || color == palette['#'])
+    return;
+  Coat c = coats[brush.id];
+  if (color == palette[(int)c.fur] || color == palette[(int)c.shade] ||
+      color == palette[(int)c.light] ||
+      (brush.id >= MISO && (color == palette['4'] || color == palette['5'] ||
+                            color == palette['6'])))
+    ink(x, y, inkKey);
+}
+static void silverLocks(int x, int y, int side) {
+  int elder = brush.stage == AGE_ELDER;
+  int start = brush.id == SPROUT ? 11 : 8;
+  // Muzzle hairs turn first on dogs, then soften along the ears.
+  if (isDog(brush.id) || capybara(brush.id)) {
+    for (int i = 0; i < (elder ? 5 : 3); i++) {
+      silverTip(x + side * (3 + i), y + 16 + i / 3, 'X');
+      silverTip(x + side * (3 + i), y + 17 + i / 3, 'Y');
+    }
+    if (elder && brush.id == PETER)
+      for (int i = 0; i < 5; i++)
+        silverTip(x + side * (14 + (i >= 3)), y + 13 + i, i < 3 ? 'X' : 'Y');
+  }
+  // Tapered feathers, short glints on scales and tufts on furry cheeks.
+  int feathers = isBird(brush.id) || brush.id == GALE || brush.id == PICKLES;
+  int scales = serpent(brush.id) || brush.id == BOBA || brush.id == REX ||
+               brush.id == SHELLY || brush.id == EMBER;
+  for (int i = 0; i < (elder ? 6 : 4); i++) {
+    int a = x + side * (10 + (feathers ? i / 2 : (i >= 2 && i < 5)));
+    silverTip(a, y + start + i, scales && i % 2 ? 'Y' : 'X');
+    if (elder && !scales)
+      silverTip(a + side, y + start + i + 1, 'Y');
+  }
+}
 // Put growth details on the moving head, including during tricks and naps.
 // All silhouettes keep the same foot and toy contact points.
 static void aimFace(int x, int y, Face mood, int glanceX, int glanceY) {
@@ -210,35 +252,38 @@ static void aimFace(int x, int y, Face mood, int glanceX, int glanceY) {
     draw(x - 7, y + 4, "..##", ".#i#", "#u#.", "##..");
     break;
   case AGE_OLD:
-  case AGE_ELDER:
+  case AGE_ELDER: {
+    int wide = brush.id == SPROUT || brush.id == TAFFY || brush.id == DAISY;
+    int eye =
+        x + glanceX +
+        ((mood == LOOK_UP || mood == HUNT) ? (brush.id == MOCHI ? 2 : 1) : 0);
+    int rim = y + (mood == LOOK_UP ? 8 : 10) + glanceY - 2 -
+              (brush.id == SPROUT ? 4
+                                  : brush.id == TAFFY || brush.id == DAISY ||
+                                        brush.id == KIKO);
     for (int side = -1; side <= 1; side += 2) {
-      for (int j = 0; j < 4; j++) {
-        ink(x + side * (9 - j), y + 6 + j / 2, 'W');
-        ink(x + side * (9 - j), y + 7 + j / 2, 'P');
+      silverLocks(x, y, side);
+      for (int j = 0; j < 5; j++) {
+        int sx = x + side * (4 + j + wide), sy = rim - 2 + (j >= 3);
+        silverTip(sx, sy, 'X');
+        silverTip(sx, sy + 1, 'Y');
       }
-      draw(x + side * 10 - 1, y + 9, ".W.", "WPW", ".P.");
     }
     if (brush.stage == AGE_ELDER) {
-      draw(x - 4, y, "....##...", "..##WW#..", ".#WWWW##.", "#WWWWWWW#",
-           ".PPWPWP..", "...P.....");
+      draw(x - 4, y, "....##...", "..##XX#..", ".#XXXX##.", "#XXXXXXX#",
+           ".YYXYXY..", "...Y.....");
       if (mood != DREAM && mood != YAWN) {
-        int eye =
-            x + glanceX +
-            ((mood == LOOK_UP || mood == HUNT) ? (brush.id == MOCHI ? 2 : 1)
-                                               : 0);
-        int rim =
-            y + (mood == LOOK_UP ? 8 : 10) + glanceY - 2 -
-            (brush.id == SPROUT
-                 ? 4
-                 : brush.id == TAFFY || brush.id == DAISY || brush.id == KIKO);
         for (int side = -1; side <= 1; side += 2)
-          draw(eye + side * 6 - 4, rim, "..KKKKK..", ".Kl....K.", "K.......K",
-               "K.......K", "K.......K", "K.......K", "K.......K", ".K.....K.",
-               "..KKKKK..");
-        draw(eye - 1, rim + 3, "KKK");
+          draw(eye + side * (6 + wide) - 4, rim, "..CCCCC..", ".Cd....C.",
+               "C.......C", "C.......C", "C.......C", "C.......C", "C.......C",
+               ".C.....C.", "..CCCCC..");
+        if (wide)
+          draw(eye - 2, rim + 3, "CCCCC");
+        else
+          draw(eye - 1, rim + 3, "CCC");
       }
     }
-    break;
+  } break;
   default:
     break;
   }
@@ -577,6 +622,17 @@ static void faceDirection(int dir) {
 #include "bond_art.h"
 #include "play_pose.h"
 #include "pair_art.h"
+static inline int hangingPose(const Pet *p) {
+  return p->activity == CRAWL_UNDER ||
+         (p->activity == CRAWL_CORNER && p->elapsed >= .34f);
+}
+static inline int onWallPose(const Pet *p) {
+  return p->activity == CLIMB || p->activity == CRAWL_DOWN ||
+         p->activity == CRAWL_CORNER || p->activity == CRAWL_OVER ||
+         (p->activity == MANTLE && p->elapsed < PULL_TIME * .42f) ||
+         p->activity == TOWER_SCRAMBLE ||
+         (p->activity == TOWER_PULL && p->visit.progress < .51f);
+}
 static inline void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
   paintPet(&p, p.activity);
@@ -593,14 +649,9 @@ static inline void render(Pet p) {
     playPose(p);
   else if (p.activity == BOX_HIDE || p.activity == BOX_POP)
     hidePose(p);
-  else if (p.activity == CRAWL_UNDER ||
-           (p.activity == CRAWL_CORNER && p.elapsed >= .34f))
+  else if (hangingPose(&p))
     hangPose(p);
-  else if (p.activity == CLIMB || p.activity == CRAWL_DOWN ||
-           p.activity == CRAWL_CORNER || p.activity == CRAWL_OVER ||
-           (p.activity == MANTLE && p.elapsed < PULL_TIME * .42f) ||
-           p.activity == TOWER_SCRAMBLE ||
-           (p.activity == TOWER_PULL && p.visit.progress < .51f))
+  else if (onWallPose(&p))
     climbPose(p);
   else if (p.activity == LEDGE_READY) {
     float t = clamp(p.elapsed / windup(p.species), 0, 1);
@@ -646,6 +697,19 @@ static inline void render(Pet p) {
     waddle(p);
   else
     standing(p);
+  // Tails, fleece and soft bellies can extend a row beyond the planted
+  // paws. Close their outline at the floor before scaling, so the bottom
+  // edge stays put as the pet grows. Box rims and hanging grips are free
+  // to use the last row.
+  if (p.support && !p.held &&
+      (p.activity == ROAM || p.activity == TRACK || p.activity == CHASE ||
+       p.activity == RETRIEVE))
+    for (int x = 0; x < 48; x++) {
+      if (pixels[47][x]) {
+        pixels[46][x] = palette['#'];
+        pixels[47][x] = 0;
+      }
+    }
   paintAs(MOCHI, 0, ROAM);
   faceDirection(p.dir);
   if (p.love > 0)
@@ -663,3 +727,5 @@ static inline void render(Pet p) {
     }
   }
 }
+
+#include "growth_art.h"

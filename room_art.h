@@ -682,11 +682,14 @@ static void roomShadow(const Pet *p) {
       p->activity != BOX_POP &&
       !(p->activity == FAVORITE_PLAY && p->visit.kind >= HAY_BALE &&
         !besidePiece(p->visit.kind))) {
-    int x = roundf(p->x * .5f), y = roundf(p->y * .5f);
+    PetFrame frame = growthFrame(p, 144);
+    int x = roundf((p->x + frame.left + (frame.size - 144) * .5f) * .5f),
+        y = roundf(p->y * .5f);
     if (p->activity == FAVORITE_PLAY && p->visit.kind >= HAY_BALE)
       y = playHeight(p->visit.kind) / 2;
     for (int j = -2; j < 2; j++) {
-      int r = (p->support == FURNITURE_ID ? 16 : 29) - 5 * abs(j);
+      int r = grownSize(p->stage,
+                        (p->support == FURNITURE_ID ? 16 : 29) - 5 * abs(j));
       rect(x - r, y + j, 2 * r, 1,
            p->support == FLOOR_ID ? 0x8a4355 : 0x743649);
     }
@@ -724,25 +727,42 @@ static inline const Pet *layerOwner(const Home *h, const Pet *lead,
     return &f->members[f->borrower - 1];
   return lead;
 }
-static void stampLayer(const Home *h, const Pet *p, const Toys *t, Layer k) {
-  int s = h->room.world.scale;
-  int x, y;
-  layerOrigin(t, p, k, s, &x, &y);
-  drawStyledLayer(t, *layerOwner(h, p, t, k), k, h->decor.cushion);
-  int hasRim = k == CAT && prepareRim(p);
-  for (int j = 0; j < 48 * s; j++) {
-    if ((unsigned)(y + j) >= ROOM_H)
-      continue;
-    for (int u = 0; u < 48 * s; u++) {
-      uint32_t c = pixels[j / s][u / s];
-      if (!c || (unsigned)(x + u) >= (unsigned)roomWidth(h))
+// A baby occupies only 16% of an adult's area. Composite that rectangle
+// directly into the room, without a full-size intermediate bitmap.
+static void stampSprite(int width, int x, int y, PetFrame frame,
+                        const uint32_t src[48][48], const Pet *rim) {
+  uint8_t column[MAX_SPRITE_SIDE];
+  if (frame.size <= 0 || frame.size > MAX_SPRITE_SIDE)
+    return;
+  x += frame.left;
+  y += frame.top;
+  int first = x < 0 ? -x : 0;
+  int last = x + frame.size > width ? width - x : frame.size;
+  if (first >= last)
+    return;
+  spriteColumns(column, frame);
+  for (int j = y < 0 ? -y : 0; j < frame.size && y + j < ROOM_H; j++) {
+    const uint32_t *row = src[spriteSample(j, frame.size)];
+    uint32_t *dst = homeImage[ROOM_TOP * 2 + y + j];
+    for (int i = first; i < last; i++) {
+      uint32_t c = row[column[i]];
+      if (!c || (rim && behindRim(rim, x + i, y + j)))
         continue;
-      if (hasRim && behindRim(p, x + u, y + j))
-        continue;
-      uint32_t *dst = &homeImage[ROOM_TOP * 2 + y + j][ROOM_LEFT * 2 + x + u];
-      *dst = over(*dst, c);
+      int u = ROOM_LEFT * 2 + x + i;
+      dst[u] = over(dst[u], c);
     }
   }
+}
+static void stampLayer(const Home *h, const Pet *p, const Toys *t, Layer k) {
+  int s = h->room.world.scale, x, y;
+  layerOrigin(t, p, k, s, &x, &y);
+  PetFrame frame =
+      drawLiveLayer(t, layerOwner(h, p, t, k), k, h->decor.cushion, 48 * s);
+  const Pet *rim = k == CAT && prepareRim(p) ? p : NULL;
+  stampSprite(roomWidth(h), x, y, frame, pixels, rim);
+  if (frame.cover)
+    stampSprite(roomWidth(h), x, y, (PetFrame){.size = 48 * s}, frame.cover,
+                NULL);
 }
 static int touchesLayer(const Home *h, const Pet *p, const Toys *t, Layer k,
                         int x, int y) {
@@ -752,10 +772,11 @@ static int touchesLayer(const Home *h, const Pet *p, const Toys *t, Layer k,
   if ((unsigned)(x - ox) >= (unsigned)(s * 48) ||
       (unsigned)(y - oy) >= (unsigned)(s * 48))
     return 0;
-  drawStyledLayer(t, *layerOwner(h, p, t, k), k, h->decor.cushion);
+  PetFrame frame =
+      drawLiveLayer(t, layerOwner(h, p, t, k), k, h->decor.cushion, 48 * s);
   if (k == CAT && prepareRim(p) && behindRim(p, x, y))
     return 0;
-  return !!(pixels[(y - oy) / s][(x - ox) / s] >> 24);
+  return !!(petSample(frame, 48 * s, x - ox, y - oy) >> 24);
 }
 // Friends sit between the bed and the active pet. The caller checks the
 // foreground first so a guest can't steal a click on a toy or the lead.

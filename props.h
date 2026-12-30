@@ -569,6 +569,42 @@ static void drawStyledLayer(const Toys *t, Pet p, Layer k, int style) {
 static inline void drawLayer(const Toys *t, Pet p, Layer k) {
   drawStyledLayer(t, p, k, 0);
 }
+// Raise the occupant behind the full-size front rim. Reuse this placement
+// at mouse-down so the held pose starts exactly where the nap was drawn.
+static inline int raiseInBed(PetFrame *frame, const Toys *t, const Pet *p,
+                             int full) {
+  if (frame->size >= full || !t->inBed || p->activity != NAP || p->held)
+    return 0;
+  frame->top -= 5 * full / 48;
+  if (frame->top < 0)
+    frame->top = 0;
+  return 1;
+}
+// Keep the cushion the same size as its bed. Only its occupant changes
+// scale. Compose its front after the pet and share that mask with hit tests.
+static inline PetFrame drawLiveLayer(const Toys *t, const Pet *p, Layer k,
+                                     int style, int full) {
+  PetFrame frame = {.size = full};
+  if (k == CAT) {
+    frame = growthFrame(p, full);
+    if (raiseInBed(&frame, t, p, full)) {
+      static uint32_t front[48][48];
+      static int cached = -1;
+      if (cached != style) {
+        memset(pixels, 0, sizeof pixels);
+        paintAs(MOCHI, 0, ROAM);
+        bolster(style);
+        memcpy(front, pixels, sizeof front);
+        cached = style;
+      }
+      frame.cover = front;
+      render(*p);
+      return frame;
+    }
+  }
+  drawStyledLayer(t, *p, k, style);
+  return frame;
+}
 static void layerOrigin(const Toys *t, const Pet *p, Layer k, int s, int *x,
                         int *y) {
   *x = (int)roundf(k == CAT ? p->x : t->items[k].x) - 24 * s;

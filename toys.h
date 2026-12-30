@@ -511,6 +511,9 @@ static inline void requestTrick(World *w, Toys *t, Pet *p) {
 static inline void returnBall(World *w, Toys *t, Pet *p, float dt) {
   float s = w->scale;
   Item *a = &t->items[BALL];
+  // The ball has a fixed eight-pixel radius to its support plane. Carry
+  // its centre at the height of the muzzle, even on the smallest runner.
+  float height = ageScale(p->stage);
   t->carriedFor += dt;
   float goal = clamp(t->returnX, w->area.x + 9 * s, w->area.r - 9 * s);
   if (fabsf(goal - p->x) > 33 * s)
@@ -527,7 +530,7 @@ static inline void returnBall(World *w, Toys *t, Pet *p, float dt) {
       p->dir = t->returnDir;
       a->support = 0;
       a->x = goal;
-      a->y = p->y - 10 * s;
+      a->y = p->y - fmaxf(0, 18 * height - 8) * s;
       a->vx = 0;
       a->vy = 0;
       t->carrying = 0;
@@ -543,7 +546,7 @@ static inline void returnBall(World *w, Toys *t, Pet *p, float dt) {
   if (p->activity != RETRIEVE)
     change(p, RETRIEVE);
   a->x = p->x + p->dir * 13 * s;
-  a->y = p->y - (13 + fabsf(sinf(p->elapsed * 9))) * s;
+  a->y = p->y - ((21 + fabsf(sinf(p->elapsed * 9))) * height - 8) * s;
   a->vx = a->vy = 0;
   a->support = 0;
   fitItem(w, BALL, a);

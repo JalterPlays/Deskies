@@ -212,7 +212,7 @@ static void paintMeadow(void) {
   memcpy(meadow, canvas, sizeof canvas);
 }
 
-static void desktopSky(float t) {
+static inline void desktopSky(float t) {
   memcpy(canvas, meadow, sizeof canvas);
   for (int i = 0; i < 4; i++) {
     int x = 360 + ((int)(t * 13) + i * 14) % 300,

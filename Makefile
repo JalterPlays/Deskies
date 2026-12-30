@@ -4,7 +4,7 @@ SHELL := /bin/bash
 ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
-HEADERS = pet_names.h performance.h pair_art.h pairing.h search.h attraction_pose.h toychest.h pantry.h extra_tricks.h stride.h silhouettes.h features.h play_pose.h wild_games.h treats.h wild_tricks.h wild_climb.h wild_motion.h wild_face.h wild_body.h markings.h climbing.h screens.h edges.h perches.h preferences.h profile_format.h decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h friendship.h bond_art.h tricks.h coats.h poses.h
+HEADERS = growth_art.h pet_names.h performance.h pair_art.h pairing.h search.h attraction_pose.h toychest.h pantry.h extra_tricks.h stride.h silhouettes.h features.h play_pose.h wild_games.h treats.h wild_tricks.h wild_climb.h wild_motion.h wild_face.h wild_body.h markings.h climbing.h screens.h edges.h perches.h preferences.h profile_format.h decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h friendship.h bond_art.h tricks.h coats.h poses.h
 HOME_HEADERS = together.h pair_moves.h pet_rooms.h item_picker.h yards.h horizons.h yard_picker.h extra_scenery.h arcade.h haven.h loom.h ambience.h detail_picker.h room_cards.h room_menu.h studio_art.h retreats.h views.h room_save.h home_rooms.h meals.h favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
 UPDATE_HEADERS = updates.h version.h
 PANEL_HEADERS = river_card.h pair_panel.h pair_controls.h guide.h decor_names.h portraits.h pet_index.h index_art.h settings_page.h roster.h progress_page.h bond_panel.h weight_panel.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
@@ -12,7 +12,7 @@ WIN_HEADERS = win_performance.h roaming.h win_desktop.h win_settings.h resources
 WIN_LIBS = -luser32 -lgdi32 -lcomdlg32 -ldwmapi -lwinhttp -lbcrypt -lversion -lshell32
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
-.PHONY: playdate test-appearances smoke-collection climbing smoke-displays smoke-settings all test sanitize preview windows smoke lineup soak release smoke-updates smoke-progress smoke-friendship smoke-weight friendship
+.PHONY: growth playdate test-appearances smoke-collection climbing smoke-displays smoke-settings all test sanitize preview windows smoke lineup soak release smoke-updates smoke-progress smoke-friendship smoke-weight friendship
 all: test windows preview
 
 build:
@@ -31,7 +31,8 @@ release: build/Deskies.exe.sha256
 build/Deskies.exe.sha256: build/Deskies.exe
 	cd build && sha256sum Deskies.exe > Deskies.exe.sha256
 
-test: build/test-names build/test-migration build/test-together build/test-playmates build/test-performance build/test-limits build/test-yards build/test-loft build/test-anatomy build/test-guests build/test-catalog build/climb build/test-modes build/test-roaming build/test-meals build/test build/test-progress build/test-friendship build/test-weight build/test-mobility build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-rooms build/test-family build/preview build/gallery build/lineup build/playground build/friendship build/playdate
+test: build/test-growth build/test-names build/test-migration build/test-together build/test-playmates build/test-performance build/test-limits build/test-yards build/test-loft build/test-anatomy build/test-guests build/test-catalog build/climb build/test-modes build/test-roaming build/test-meals build/test build/test-progress build/test-friendship build/test-weight build/test-mobility build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-rooms build/test-family build/preview build/gallery build/lineup build/growing build/playground build/friendship build/playdate
+	build/test-growth
 	build/test-names
 	build/test-migration
 	build/test-together
@@ -66,6 +67,7 @@ test: build/test-names build/test-migration build/test-together build/test-playm
 	build/friendship --trace
 	build/playdate --trace
 	build/lineup 96 >/dev/null
+	build/growing --still >/dev/null
 	build/climb >/dev/null
 	build/preview --trace 2> build/trajectory.txt
 
@@ -147,6 +149,9 @@ build/test-playmates: tests/playmates.c tests/family_fixture.h $(HEADERS) $(PANE
 build/test-together: tests/together.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
+build/test-growth: tests/growth.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
 build/test-guests: tests/guests.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
@@ -174,6 +179,8 @@ build/test-day: tests/day.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 sanitize: | build
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/growth.c -lm -o build/sanitize-growth
+	build/sanitize-growth
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/names.c -lm -o build/sanitize-names
 	build/sanitize-names
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/migration.c -lm -o build/sanitize-migration
@@ -251,6 +258,9 @@ build/preview: preview.c preview_desktop.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HE
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 CAST_DEPS = preview_cast.h preview_desktop.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS)
+build/growing: growing.c $(CAST_DEPS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
 build/lineup: lineup.c $(CAST_DEPS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
@@ -298,6 +308,14 @@ build/Friendship.gif: build/friendship
 	$< | $(READ_FRAMES) -i build/friendship-colors.png -filter_complex '[0:v]$(SMALL)[v];[v][1:v]paletteuse=dither=none' -loop 0 -y $@
 
 lineup: build/Lineup.mp4 build/Lineup.gif build/Home-tour.mp4 build/Favorites.gif build/Desktop-tour.mp4
+
+growth: build/Growing-Up.mp4 build/Growing-Up.png
+
+build/Growing-Up.mp4: build/growing
+	$< | $(READ_FRAMES) $(WRITE_VIDEO) -y $@
+
+build/Growing-Up.png: build/growing
+	$< --still | $(READ_FRAMES) -frames:v 1 -y $@
 
 build/Lineup.mp4: build/lineup
 	$< | $(READ_FRAMES) $(WRITE_VIDEO) -y $@

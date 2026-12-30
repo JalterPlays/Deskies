@@ -19,6 +19,7 @@ typedef struct {
   uint32_t *bits;
   uint32_t previous[48][48];
   POINT last;
+  PetFrame art;
   HGDIOBJ old;
   HBITMAP bitmap;
   int shown, stride, lastSize;
@@ -105,6 +106,7 @@ static void paintLayer(int k) {
   Surface *v = &views[k];
   int s = home.desk.world.scale, n = 48 * s;
   int x, y, inset = 0;
+  PetFrame art = {.size = n};
   if (k >= PAIR_VIEW) {
     PairProp prop = home.family.social.rounds[k - PAIR_VIEW].prop;
     pairOrigin(prop, s, &x, &y);
@@ -117,22 +119,22 @@ static void paintLayer(int k) {
     layerOrigin(&home.desk.toys, friend, CAT, s, &x, &y);
     if (coveredLayer(v, x, y, n))
       return;
-    if (home.family.borrower == k - LAYER_COUNT + 1)
-      drawLayer(&home.family.turn, *friend, CAT);
-    else
-      render(*friend);
+    art = drawLiveLayer(guestTurn(&home.family, k - LAYER_COUNT), friend, CAT,
+                        0, n);
   } else if (k == CAT && home.trip.active) {
     JumpFrame frame = tripFrame(&home, homeView());
     n = (int)roundf(48 * frame.scale);
     x = (int)roundf(frame.x) - n / 2;
     y = (int)roundf(frame.y) - (int)roundf(47 * frame.scale);
     jumpSprite(frame, &p);
+    Pet traveler = {.stage = p.stage, .dir = frame.dir};
+    art = growthFrame(&traveler, n);
   } else {
     layerOrigin(&home.desk.toys, &p, k, s, &x, &y);
     if (coveredLayer(v, x, y, n))
       return;
     const Toys *t = &home.desk.toys;
-    drawLayer(t, *layerOwner(&home, &p, t, k), k);
+    art = drawLiveLayer(t, layerOwner(&home, &p, t, k), k, 0, n);
   }
   // While a pet reaches for the display rim, the transparent 48px
   // canvas can extend into an adjacent monitor. Clip any stray pixels
@@ -142,18 +144,22 @@ static void paintLayer(int k) {
     Box a = home.desk.world.area;
     if (x < a.x || x + n > a.r || y < a.y || y + n > a.b + s) {
       for (int i = 0; i < 48; i++)
-        for (int j = 0; j < 48; j++)
-          if (x + j * s < a.x || x + (j + 1) * s > a.r || y + i * s < a.y ||
-              y + (i + 1) * s > a.b)
+        for (int j = 0; j < 48; j++) {
+          int left = x + art.left, top = y + art.top;
+          if (left + spriteLeftEdge(art, j) < a.x ||
+              left + spriteLeftEdge(art, j + 1) > a.r ||
+              top + spriteEdge(i, art.size) < a.y ||
+              top + spriteEdge(i + 1, art.size) > a.b)
             pixels[i][j] = 0;
+        }
     }
   }
   x += inset * s;
   y += inset * s;
   n -= 2 * inset * s;
   POINT at = {x, y}, zero = {0};
-  int changed =
-      v->lastSize != n || memcmp(v->previous, pixels, sizeof pixels) != 0;
+  int changed = v->lastSize != n || !sameFrame(art, v->art) ||
+                memcmp(v->previous, pixels, sizeof pixels) != 0;
   if (!changed && v->last.x == x && v->last.y == y)
     return;
   // Pure movement keeps the existing bitmap. Avoid uploading unchanged
@@ -167,6 +173,8 @@ static void paintLayer(int k) {
   if (changed) {
     if (inset)
       scaleTile(v->bits, v->stride, n, pixels, inset);
+    else if (art.size != n)
+      projectPet(v->bits, v->stride, n, art);
     else
       scaleSprite(v->bits, v->stride, n, pixels);
   }
@@ -176,6 +184,7 @@ static void paintLayer(int k) {
                           ULW_ALPHA)) {
     v->last = at;
     v->lastSize = n;
+    v->art = art;
     if (changed)
       memcpy(v->previous, pixels, sizeof pixels);
   } else
@@ -1159,6 +1168,30 @@ static void showMenu(HWND h, Layer k, POINT q) {
   command(action, k);
   paintAll();
 }
+// Holding a small Deskie changes its pose anchor (wall, ceiling, bed ...).
+// Preserve the painted position until the cursor actually moves. A click
+// alone must never change a route, perch or landing position.
+static void holdPet(Drag *d, Pet *pet, const Toys *toys, int scale) {
+  int full = 48 * scale;
+  PetFrame before = growthFrame(pet, full);
+  raiseInBed(&before, toys, pet, full);
+  pet->held = 1;
+  pet->gripX = pet->gripY = 0;
+  PetFrame after = growthFrame(pet, full);
+  pet->gripX = before.left - after.left;
+  pet->gripY = before.top - after.top;
+  d->dx += pet->gripX;
+  d->dy += pet->gripY;
+}
+static void dragPetTo(World *world, Pet *pet, float x, float y) {
+  pet->x = x;
+  pet->y = y;
+  constrain(world, pet);
+  // A small sprite can still follow the pointer inside the transparent
+  // margins of the full-size window when it reaches a screen boundary.
+  pet->gripX = (int)roundf(x - pet->x);
+  pet->gripY = (int)roundf(y - pet->y);
+}
 static void moveDrag(Layer k, POINT q) {
   if (!drag.moved) {
     if (abs(q.x - drag.start.x) + abs(q.y - drag.start.y) <= 4)
@@ -1173,9 +1206,7 @@ static void moveDrag(Layer k, POINT q) {
     int screen = screenAt(&space->world, q.x, q.y);
     if (screen >= 0)
       p.screen = screen;
-    p.x = q.x + drag.dx;
-    p.y = q.y + drag.dy;
-    constrain(&space->world, &p);
+    dragPetTo(&space->world, &p, q.x + drag.dx, q.y + drag.dy);
   } else {
     Item *o = &space->toys.items[k];
     o->x = q.x + drag.dx;
@@ -1191,6 +1222,7 @@ static void endDrag(HWND h, Layer k, int cancelled) {
   drag.hwnd = NULL;
   if (k == CAT) {
     p.held = 0;
+    p.gripX = p.gripY = 0;
     if (drag.moved)
       drop(&p);
     else if (!cancelled)
@@ -1234,7 +1266,7 @@ static void mouseInput(HWND h, Layer k, UINT msg) {
                .dx = (k == CAT ? p.x : space->toys.items[k].x) - q.x,
                .dy = (k == CAT ? p.y : space->toys.items[k].y) - q.y};
     if (k == CAT)
-      p.held = 1;
+      holdPet(&drag, &p, &space->toys, space->world.scale);
     samplePointer(&p, 0, 0, 0);
     SetCapture(h);
     return;
@@ -1478,7 +1510,7 @@ static int createLayer(HINSTANCE instance, int k) {
   Surface *v = &views[k];
   int n = 48 * home.desk.world.scale;
   // A 4x Home window starts a jump with a 6x sprite.
-  v->stride = k == CAT         ? 48 * 6
+  v->stride = k == CAT         ? MAX_SPRITE_SIDE
               : k >= PAIR_VIEW ? 28 * home.desk.world.scale
                                : n;
   DWORD flags = WS_EX_LAYERED | WS_EX_TOOLWINDOW |

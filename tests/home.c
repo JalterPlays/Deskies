@@ -56,7 +56,12 @@ static void interactions(void) {
   fresh();
   assert(currentSpace(&h) == &h.room && h.room.toys.food == 3 &&
          !hasObjects(&h.desk.toys));
+  assert(p.stage == AGE_BABY);
+  assert(roomHit(&h, &p, 326, 492) == LAYER_COUNT);
+  assert(roomHit(&h, &p, 326, 532) == CAT);
+  p.stage = AGE_ADULT;
   assert(roomHit(&h, &p, 326, 492) == CAT);
+  p.stage = AGE_BABY;
   assert(roomHit(&h, &p, 185, 338) == BED);
   assert(roomHit(&h, &p, 110, 540) == BALL);
   assert(roomHit(&h, &p, 541, 534) == BOWL);

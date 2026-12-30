@@ -104,8 +104,7 @@ static void showcase(Species id, LifeStage stage, double weight, double now,
     sample.love = .72f - t;
   render(sample);
   // A trick may rise above its platform, but never into the title bar.
-  int skip = y < 27 ? (27 - y + scale - 1) / scale : 0;
-  uiSprite(x, y + skip * scale, 0, skip, 48, 48 - skip, scale);
+  uiPetSprite(&sample, x, y, scale);
 }
 static void starterPage(const Pet *p, const PanelState *ui) {
   starSky(72, p->time);

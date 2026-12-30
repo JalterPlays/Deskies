@@ -133,6 +133,7 @@ typedef struct {
   uintptr_t destination; // A toy can direct a jump to a particular surface.
   Box base;
   int dir, held, paused, waking;
+  int gripX, gripY; // transient pixel offsets while held, never saved
   int loftTrip; // A short indoor descent to the floor before a ladder climb.
   Activity activity;
   float elapsed, napFor, cooldown, settle;

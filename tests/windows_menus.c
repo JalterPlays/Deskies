@@ -1,5 +1,5 @@
-// Inspect the same native HMENUs as a right-click on a Deskie. There is
-// no need for a mouse, a desktop overlay or a player profile in this test.
+// Check the native menus and hidden overlay bitmaps without sending
+// input to the desktop or loading a player profile.
 #define WinMain unusedAppEntry
 #include "../desktop.c"
 #undef WinMain
@@ -133,8 +133,112 @@ static void checkWalkerSelection(void) {
        "stale windows, different screens, perches and jumps");
 }
 
+static void checkGrowthPickup(void) {
+  Activity poses[] = {ROAM, CLIMB,          CRAWL_UNDER, NAP,
+                      EAT,  TOWER_SCRAMBLE, BAT_BALL,    FAVORITE_PLAY};
+  int checks = 0;
+  for (int s = 2; s <= 4; s++) {
+    World w = {.area = {0, 0, 1280, 800, 0}, .scale = s};
+    for (int stage = 0; stage < AGE_COUNT; stage++)
+      for (int dir = -1; dir <= 1; dir += 2)
+        for (size_t i = 0; i < sizeof poses / sizeof *poses; i++) {
+          Pet pet = {.dir = dir,
+                     .activity = poses[i],
+                     .stage = (LifeStage)stage,
+                     .x = 400,
+                     .y = 400,
+                     .visit = {.kind = DRUM_KIT}};
+          Toys toys = {.inBed = pet.activity == NAP};
+          PetFrame before = drawLiveLayer(&toys, &pet, CAT, 0, 48 * s);
+          before.cover = NULL; // leave the cushion behind
+          Drag d = {.dx = -10, .dy = 20};
+          holdPet(&d, &pet, &toys, s);
+          CHECK_MENU(pet.x == 400 && pet.y == 400 && pet.held);
+          CHECK_MENU(sameFrame(before, growthFrame(&pet, 48 * s)));
+          dragPetTo(&w, &pet, 410 + 100 + d.dx, 380 - 50 + d.dy);
+          PetFrame moved = growthFrame(&pet, 48 * s);
+          CHECK_MENU(pet.x + moved.left == 500 + before.left);
+          CHECK_MENU(pet.y + moved.top == 350 + before.top);
+          CHECK_MENU(!pet.gripX && !pet.gripY);
+          if (stage == AGE_BABY) {
+            // Continue tracking inside the normal window's margin.
+            dragPetTo(&w, &pet, 24 * s - 10, 42 * s - 20);
+            PetFrame rim = growthFrame(&pet, 48 * s);
+            CHECK_MENU(pet.x == 24 * s && pet.y == 42 * s);
+            CHECK_MENU(rim.left == moved.left - 10 &&
+                       rim.top == moved.top - 20);
+          }
+          checks++;
+        }
+  }
+  printf("PASS %d pickups across growth stages, poses, directions, scales and "
+         "screen margins\n",
+         checks);
+}
+// Exercise the real layered window and its cached bitmap. Keep the
+// windows hidden and use DefWindowProc so this needs no global input.
+static void checkGrowthLayers(void) {
+  HINSTANCE instance = GetModuleHandle(NULL);
+  CHECK_MENU(
+      registerDeskiesClass(instance, L"DeskiesMochi", DefWindowProcW, NULL));
+  CHECK_MENU(
+      registerDeskiesClass(instance, L"DeskiesFriend", DefWindowProcW, NULL));
+  home.desk.world =
+      (World){.area = {0, 0, 1280, 800, 0}, .scale = 3, .screenCount = 1};
+  int layers[] = {CAT, LAYER_COUNT + PETER};
+  for (int slot = 0; slot < 2; slot++) {
+    int k = layers[slot];
+    Surface *v = &views[k];
+    CHECK_MENU(createLayer(instance, k));
+    Pet *q = slot ? &home.family.members[PETER] : &p;
+    *q = (Pet){.dir = slot ? -1 : 1,
+               .species = slot ? PETER : MOCHI,
+               .x = 540,
+               .y = 800,
+               .coat = slot ? 2 : 0,
+               .time = 1.1,
+               .support = FLOOR_ID};
+    for (int i = 0; i <= AGE_COUNT; i++) {
+      q->stage = (LifeStage)(i % AGE_COUNT);
+      paintLayer(k);
+      CHECK_MENU(v->lastSize == 144 && v->last.x == 468 && v->last.y == 659);
+      PetFrame f = growthFrame(q, 144);
+      CHECK_MENU(sameFrame(f, v->art));
+      render(*q);
+      for (int y = 0; y < 144; y++)
+        for (int x = 0; x < 144; x++)
+          CHECK_MENU(v->bits[y * v->stride + x] == petSample(f, 144, x, y));
+    }
+    // Clip a little beyond either display edge without cutting the
+    // planted foot or allowing even one solid pixel into the next screen.
+    q->activity = CLIMB;
+    q->y = 400;
+    q->x = q->dir > 0 ? 1280 - 48 : 48;
+    for (int j = 0; j < AGE_COUNT; j++) {
+      q->stage = (LifeStage)j;
+      paintLayer(k);
+      int grip = 0;
+      for (int y = 0; y < 144; y++)
+        for (int x = 0; x < 144; x++)
+          if (v->bits[y * v->stride + x]) {
+            int at = v->last.x + x;
+            CHECK_MENU(at >= 0 && at < 1280);
+            grip += at == 0 || at == 1279;
+          }
+      CHECK_MENU(grip);
+    }
+    releaseLayer(v);
+  }
+  CHECK_MENU(UnregisterClassW(L"DeskiesMochi", instance));
+  CHECK_MENU(UnregisterClassW(L"DeskiesFriend", instance));
+  home = (Home){0};
+  puts("PASS native growth on lead and guest overlays, stage changes, "
+       "transparent margins and both screen edges");
+}
 int main(void) {
   checkWalkerSelection();
+  checkGrowthLayers();
+  checkGrowthPickup();
   home.desk.world = (World){.area = {0, 0, 1280, 800, 0}, .scale = 3};
   furnishRoom(&home);
   int checks = 0;

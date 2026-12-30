@@ -116,6 +116,8 @@ static void limitPage(const Pet *p, const PanelState *ui) {
     int x = j ? 133 : 22;
     paintAs(id, p->time, ROAM);
     paintCoat(ui->progress.pets[id].coat);
+    if (ui->adopted & petBit(id))
+      paintAge(lifeStage(&ui->progress.pets[id]));
     miniFace(id, j && n == 1 ? DREAM : SMILE, x, 79, 41, 32);
     uiStar(x + 3, 112, 2, 0xffe8ac);
     uiStar(x + 39, 80, 2, 0xffc3b7);
@@ -209,16 +211,31 @@ static void stylePage(const Pet *p, const PanelState *ui) {
                 .dir = 1,
                 .time = p->time,
                 .support = FLOOR_ID};
-  uiRound(18, 111, 61, 9, 4, 0x53417c);
-  uiRound(20, 110, 57, 6, 3, pets[p->species].accent);
+  // Four tick marks show where each size sits on the same scale.
+  int active = p->stage < AGE_ADULT ? (int)p->stage : AGE_ADULT;
+  uiBox(7, 43, 1, 74, 0x9d82bd);
+  for (int i = 0; i <= 10; i++) {
+    int y = 117 - 7 * i;
+    uiBox(7, y, i % 2 ? 3 : 5, 1, 0xb19bcc);
+  }
+  for (int i = 0; i <= AGE_ADULT; i++) {
+    int y = 117 - grownSize((LifeStage)i, 70);
+    uiBox(7, y, 9, 1, i == active ? 0xffd76d : 0xd4c5e6);
+    if (i == active)
+      uiStar(16, y, 2, 0xffec9e);
+  }
+  uiRound(18, 113, 61, 8, 4, 0x53417c);
+  uiRound(20, 112, 57, 6, 3, pets[p->species].accent);
   render(sample);
   // Draw all 48 rows so long ears, antlers and crests stay intact.
-  uiSprite(1, 27, 0, 0, 48, 48, 2);
+  uiPetSprite(&sample, 1, 27, 2);
   nameTitle(97, 34, 90, petName(&ui->progress, p->species), 0, 0);
   snprintf(line, sizeof line, "Tier %u", petTier[p->species]);
   uiText(98, 57, line, 1, 1, 0xaff5d4);
   uiText(98, 70, compactBreed(p->species), 1, 0, HILITE);
-  uiText(98, 83, stageName[p->stage], 1, 0, 0xffdf85);
+  snprintf(line, sizeof line, "%s %u%%", stageName[p->stage],
+           stagePercent[p->stage]);
+  uiText(98, 83, line, 1, 0, 0xffdf85);
   progressAction(ui, PC_RENAME, "Rename", 0xffdb88);
   for (int i = 0; i < COAT_COUNT; i++) {
     int k = PC_COAT + i, chosen = p->coat == (unsigned)i;

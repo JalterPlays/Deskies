@@ -88,6 +88,11 @@ static Goal advanceLook(int i) {
 static void samplePose(void) {
   sameLook();
   render(p);
+  PetFrame frame = growthFrame(&p, 144);
+  require(frame.size == grownSize(look.stage, 144) && frame.left >= 0 &&
+              frame.top >= 0 && frame.left + frame.size <= 144 &&
+              frame.top + frame.size <= 144,
+          "growth bounds");
   require(brush.id == MOCHI && !brush.coat && palette == basePalette,
           "palette leak");
   int opaque = 0;

@@ -159,13 +159,20 @@ Every Deskie has a [snack and a three-tap game](docs/field-guide.md). Here’s w
 
 Each Deskie grows independently. Look below your pet's name for its current stage or open **Goals** for progress toward the next stage. Each real hour adds one growth hour, even while Deskies is closed. The selected pet and invited friends present in the room or on the desktop earn three extra hours per active hour. Each bond point adds **15 minutes** of growth, including those from first plays.
 
-| Baby | Teen | Young Adult | Adult | Old | Elder |
-| --- | --- | --- | --- | --- | --- |
-| Adoption | 1 day | 3 days | 7 days | 30 days | 60 days |
+| Stage | Growth since adoption | Adult size | What you'll see |
+| --- | --- | --- | --- |
+| Baby | Adoption | 40% | A tiny sprout |
+| Teen | 1 day | 60% | A flower |
+| Young Adult | 3 days | 85% | Two clips |
+| Adult | 7 days | 100% | The original coat and markings |
+| Old | 30 days | 100% | A softer coat, silver brows and the first grey hairs or pale markings |
+| Elder | 60 days | 100% | A much more silver coat, a white tuft and round glasses when awake |
 
-The table shows total growth since adoption. A Baby's sprout gives way to a flower at Teen and two clips at Young Adult. Adults show their usual markings. Old pets gain silver fur and Elders wear glasses. A new stage shows up immediately, including when you earn the last few minutes through friendship. Elders stay with you permanently and keep all their tricks and interactions.
+Open **Settings → Customize** to see a height chart and your pet's size. In **Free Play**, tap **Stage** to cycle through all six ages. In **Progression**, new stages appear as soon as your pet reaches them. Elders stay with you permanently and keep all their tricks and interactions.
 
-![The Classic pets at each life stage, from the Baby sprout to Elder spectacles](docs/growth.png)
+The same growth applies to all 66 pets and all three coats, including friends at Home and on the desktop. Each pet keeps its own build. Toys and furniture stay the same size. Even the smallest Baby can still travel between stacked screens.
+
+![Mochi, Peter, Clover and Ember from Baby to Elder at 40%, 60%, 85% and full size](docs/growth.png)
 
 ### Feeding and weight
 
@@ -438,6 +445,7 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | `make climbing` | Renders all 19 climbers in three six-second groups to `build/Climbing.gif` |
 | `make playdate` | Renders Home, desktop and Settings in `build/Playdate.mp4` and a short loop in `build/Playdate.gif` |
 | `make build/load.exe` | Builds an optional Windows benchmark. With `Deskies.exe` beside it on an isolated Windows display, `load.exe --verify` checks priority, drawing behind a game and guest window cleanup after switching between 66 pets and one. `load.exe 25` measures CPU time and working set for 25 seconds per scene. Use `load.exe 25 game low` for the default ten pets in front of a blank borderless window in Low power. |
+| `make growth` | Compare all six stages in `build/Growing-Up.png` and `build/Growing-Up.mp4`. |
 | `make friendship` | Compares each pet’s four unlocks in `build/Friendship.mp4` and `build/Friendship.gif` |
 | `make preview` | Everything from `make lineup`, `make playdate` and `make friendship` plus `build/Mochi.gif`, `build/Mochi.mp4`, the close-up `build/Home.gif` and `build/home-editor.png` |
 | `make smoke-collection` | A longer playthrough at normal speed. Create and remove all 90 designs, play with each pet’s favorite in its own room, visit all 66 lofts and ride both sides of a moving window with every pet. Allow about half an hour. |
@@ -509,6 +517,7 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `tests/mobility.c` measures motion and energy use across all 66 pets, five weights and four scales. It checks that thin and heavy pets still reach food, beds and ledges.
 - `tests/weight.c` covers food, low fullness, play, recovery, animated poses and migration. `tests/windows_weight.c` checks the controls against the packaged app.
 - `tests/friendship.c` covers unlocks, timing, interrupted play, saved rewards and 76,800 frames. `tests/windows_friendship.c` checks the controls, rewards and migration against the Windows app.
+- `growth_art.h` keeps feet, grips and furniture contact points aligned as each Deskie grows. `tests/growth.c` checks all 5,940 appearances, mixed-age catches, both directions, jumps, cushion fronts and pointer hits against the rendered sprites.
 - `tests/progress.c` covers growth, purchases and migration. `tests/windows_progress.c` drives the picker, failed writes, shared goals, two regular windows and the live layer preference. Windows CI also runs `progress.exe --overlap` with a test window covering both pets and all three toys, in front and behind. `family.exe --borderless` repeats the layer checks on a full-screen borderless test window with all 66 pets and three toys. Each of six transitions must hold for 25 samples without taking focus. Run these two checks on an isolated Windows desktop. Wine’s X11 driver can reorder overlapping windows during redraws, and its Wayland driver can disconnect when rearranging the full group.
 - `tests/windows_menus.c` checks all 4,420 native pet menus for missing actions, duplicate labels and commands from other rooms. `tests/windows_collection.c` plays through each design, each favorite and both window climbs with the packaged application on an isolated display.
 - `tests/windows_family.c` drives adoption, keyboard selection, tricks, favorites, 65 guest windows, handoff, fetch, theft, Solo and saved invitations. `tests/window_fixture.h` contains shared window helpers.

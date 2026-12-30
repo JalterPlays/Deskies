@@ -111,7 +111,7 @@ static void friendshipPage(const Pet *p, const PanelState *ui) {
     portrait.elapsed = 0;
   }
   render(portrait);
-  uiSprite(1, 27, 0, 0, 48, 48, 2);
+  uiPetSprite(&portrait, 1, 27, 2);
   nameTitle(96, 36, 92, petName(&ui->progress, p->species), 0, 0);
   uiText(97, 56, stageName[p->stage], 1, 0, 0xb9f6e1);
   uiRound(95, 69, 90, 18, 3, INK);
@@ -175,7 +175,7 @@ static void bondPlayPage(const Pet *p, const PanelState *ui) {
   Pet portrait = *p;
   portrait.dir = 1;
   render(portrait);
-  uiSprite(26, 49, 0, 0, 48, 48, 3);
+  uiPetSprite(&portrait, 26, 49, 3);
   if (needed) {
     for (int i = 0; i < needed; i++) {
       int x = 98 + (i * 2 - needed + 1) * 10;

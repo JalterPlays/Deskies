@@ -133,6 +133,7 @@ static void roomCard(const RoomMenu *m, const Home *h, MapControl k) {
     panel(x + 4, y + 38, 22, 20, 2, pets[id].accent);
     paintAs(id, 1.6, ROAM);
     paintCoat(h->progress.pets[id].coat);
+    paintAge(lifeStage(&h->progress.pets[id]));
     stampFace(id, chosen ? SMILE : BRIGHT, x + 5, y + 39, 20, 17,
               roomFacePixel);
   }
@@ -185,6 +186,7 @@ static void mapActionArt(const RoomMenu *m, const Home *h, MapControl k) {
     Species id = m->design ? rosterOrder[m->design - 1] : m->pet;
     paintAs(id, 1.6, ROAM);
     paintCoat(h->progress.pets[id].coat);
+    paintAge(lifeStage(&h->progress.pets[id]));
     stampFace(id, BRIGHT, x + 7, y + 1, 23, 16, roomFacePixel);
     centerText(x + b.w / 2 + 7, y + (b.h - 11) / 2, label, 1, line);
     glint(x + b.w - 13, y + 9, 4);
@@ -239,6 +241,7 @@ static void mapGrid(const RoomMenu *m, const Home *h) {
       panel(8, 99, 73, 61, 5, 0xbde8cf);
       paintAs(id, 1.35, ROAM);
       paintCoat(h->progress.pets[id].coat);
+      paintAge(lifeStage(&h->progress.pets[id]));
       stampFace(id, SMILE, 16, 103, 57, 39, roomFacePixel);
       const char *who = petName(&h->progress, id);
       centerText(44, 147, who, textSpan(who, 1, 1) <= 69, INK);

@@ -27,6 +27,8 @@ static void petStamp(const PanelState *ui, Species id, Species active,
                          : 0xfce4c9);
   paintAs(id, 1.2, ROAM);
   paintCoat(ui->progress.pets[id].coat);
+  if (collected)
+    paintAge(lifeStage(&ui->progress.pets[id]));
   miniFace(id, picked ? SMILE : BRIGHT, x + 1, y + 1, 20, 15);
   if (active == id || invited || available) {
     int c = active == id ? 0xd04159 : invited ? 0x2a9b80 : 0xd87b28;

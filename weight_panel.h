@@ -75,7 +75,7 @@ static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
     portrait.vx = t->focus == BALL ? p->vx : 0;
   }
   render(portrait);
-  uiSprite(1, 27, 0, 0, 48, 48, 2);
+  uiPetSprite(&portrait, 1, 27, 2);
   if (p->activity == EAT)
     activityIcon(p->species, SNACK, 82, 108);
   nameTitle(96, 36, 92, petName(&ui->progress, p->species), 0, 0);

@@ -139,10 +139,43 @@ static void paintCoat(unsigned choice) {
         0xff000000u | variations[brush.id].colors[choice - 1][i];
   palette = swatch;
 }
+// Silver the actual coat, leaving outlines, eyes, badges and toy inks
+// alone. Keep some of the original hue, even for an Elder. Mapping the
+// target to each ink's brightness keeps dark points darker than the base.
+static uint32_t silverCoat(uint32_t color, int amount) {
+  int r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+  int light = (3 * r + 5 * g + 2 * b) / 10;
+  int silver = light > 184 ? 192 + (light - 184) / 5 : 100 + light / 2;
+  r += (silver + 5 - r) * amount / 100;
+  g += (silver + 2 - g) * amount / 100;
+  b += (silver + 23 - b) * amount / 100;
+  return 0xff000000u | (unsigned)r << 16 | (unsigned)g << 8 | (unsigned)b;
+}
+// Like the brush itself, this is scratch space for the current draw. Never
+// modify shared coat swatches or store new palettes for all 198 variants.
+static void paintAge(LifeStage stage) {
+  static uint32_t aged[128];
+  brush.stage = stage;
+  if (stage < AGE_OLD)
+    return;
+  memcpy(aged, palette, sizeof aged);
+  int amount = stage == AGE_OLD ? 25 : 49;
+  const char *keys = brush.id >= MISO ? "123456" : variations[brush.id].inks;
+  for (int i = 0; keys[i]; i++) {
+    int k = keys[i];
+    aged[k] = silverCoat(palette[k], i >= 4 ? amount / 2 : amount);
+  }
+  // Bamboo's main coat and face are white. Its swatches are the patches.
+  if (brush.id == BAMBOO) {
+    aged['w'] = silverCoat(palette['w'], amount);
+    aged['W'] = silverCoat(palette['W'], amount);
+  }
+  palette = aged;
+}
 static void paintPet(const Pet *p, Activity pose) {
   paintAs(p->species, p->time, pose);
   paintCoat(p->coat);
-  brush.stage = p->stage;
+  paintAge(p->stage);
   brush.size = (int)bodyShape(&p->care) - REGULAR;
 }
 // Give each pose a narrower waist or a softer belly without moving the paws,

@@ -154,8 +154,12 @@ static void portraits(void) {
       int ox, oy;
       layerOrigin(&(Toys){0}, q, CAT, 3, &ox, &oy);
       assert(guestAt(&home, ox, oy) < 0 && guestAt(&home, w, ROOM_H) < 0);
-      for (int y = oy; y < ROOM_H; y += 6)
-        for (int x = ox; x < ox + 144; x += 6) {
+      // Sample at the same density on the visible pet at every age.
+      PetFrame frame = growthFrame(q, 144);
+      int step = grownSize(q->stage, 6);
+      for (int y = oy + frame.top; y < ROOM_H; y += step)
+        for (int x = ox + frame.left; x < ox + frame.left + frame.size;
+             x += step) {
           int k = guestAt(&home, x, y);
           if (k < 0)
             continue;

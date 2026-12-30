@@ -13,6 +13,16 @@ typedef enum {
   AGE_ELDER,
   AGE_COUNT
 } LifeStage;
+
+// Percent of the original adult art. Motion still uses the world's scale,
+// so all ages can take the same routes between windows and monitors.
+static const unsigned stagePercent[AGE_COUNT] = {40, 60, 85, 100, 100, 100};
+static inline float ageScale(LifeStage stage) {
+  return .01f * stagePercent[stage];
+}
+static inline int grownSize(LifeStage stage, int full) {
+  return (full * (int)stagePercent[stage] + 50) / 100;
+}
 enum {
   HOUR_SECONDS = 3600,
   DAY_SECONDS = 24 * HOUR_SECONDS,

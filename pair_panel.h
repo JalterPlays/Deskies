@@ -22,7 +22,7 @@ static void playerCard(const PanelState *ui, int side, double now) {
   if (owned) {
     paintAs(id, now, ROAM);
     paintCoat(ui->progress.pets[id].coat);
-    brush.stage = lifeStage(&ui->progress.pets[id]);
+    paintAge(lifeStage(&ui->progress.pets[id]));
     Face mood = ui->pair.pose == CURLED_UP || fmod(now + side * .45, 4) < .16
                     ? DREAM
                 : ui->hotRow == k || ui->pair.playing ? SMILE

@@ -59,10 +59,15 @@ static inline void catchMoves(PairRound *r, Pet *a, Pet *b) {
   float t = clamp((r->clock - .48f) / r->tempo, 0, 6);
   int flight = (int)t;
   float u = t - flight;
-  float x0 = a->x + 19 * r->scale, x1 = b->x - 19 * r->scale;
+  // Both throwers use the same ball. Move the ends of the arc to the
+  // two paw heights independently, keeping the middle of the lob high.
+  float left = ageScale(a->stage), right = ageScale(b->stage);
+  float x0 = a->x + (6 + 13 * left) * r->scale;
+  float x1 = b->x - (6 + 13 * right) * r->scale;
   float arc = pairArc(u);
   float f = flight % 2 ? 1 - u : u;
-  float height = 15 + arc * (flight % 3 == 2 ? 40 : 31);
+  float contact = fmaxf(7, 15 * (left + (right - left) * f));
+  float height = contact + arc * ((flight % 3 == 2 ? 55 : 46) - contact);
   float phase = t * 1.5f;
   if (r->clock < .48f) {
     float rise = pairEase(r->clock / .48f);
