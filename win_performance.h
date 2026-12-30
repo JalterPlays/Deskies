@@ -5,11 +5,16 @@ static void applyPerformance(void) {
   static DWORD ours;
   HANDLE self = GetCurrentProcess();
   DWORD current = GetPriorityClass(self);
-  if (ours ? current != ours : current != NORMAL_PRIORITY_CLASS)
-    return;
   DWORD target = home.prefs.performance == PERF_SMOOTH
                      ? NORMAL_PRIORITY_CLASS
                      : BELOW_NORMAL_PRIORITY_CLASS;
+  // A replacement launched by Gaming can inherit Below Normal. When that
+  // already matches the saved mode, remember it so an explicit switch to
+  // Smooth can restore Normal. Leave other launch priorities and changes
+  // made by the player outside Deskies alone.
+  if (ours ? current != ours
+           : current != NORMAL_PRIORITY_CLASS && current != target)
+    return;
   if (current == target || SetPriorityClass(self, target))
     ours = target;
 }

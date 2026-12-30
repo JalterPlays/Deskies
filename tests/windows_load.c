@@ -172,22 +172,55 @@ static int movingTogether(HWND guest, HWND active) {
   } while (GetTickCount64() < end);
   return 0;
 }
+// Check both the selected control and the OS state. A button message can
+// return before a cross-process settings change is observable by the caller.
+static int waitRate(int control, const WCHAR *selected, DWORD expected) {
+  ULONGLONG end = GetTickCount64() + 3000;
+  HWND button = GetDlgItem(panel, control);
+  do {
+    if (IsWindowVisible(button) && label(panel, control, selected) &&
+        GetPriorityClass(child.hProcess) == expected)
+      return 1;
+    runUntil(GetTickCount64() + 25);
+  } while (GetTickCount64() < end);
+  WCHAR text[100] = {0}, title[200] = {0};
+  SendMessage(button, WM_GETTEXT, ARRAYSIZE(text), (LPARAM)text);
+  GetWindowText(panel, title, ARRAYSIZE(title));
+  fprintf(stderr, "Expected %ls priority %lx, saw %ls priority %lx on %ls\n",
+          selected, expected, text, GetPriorityClass(child.hProcess), title);
+  return 0;
+}
+static int changeRates(void) {
+  printf("Priority classes at launch, parent %lx and Deskies %lx\n",
+         GetPriorityClass(GetCurrentProcess()),
+         GetPriorityClass(child.hProcess));
+  click(panel, SETTINGS);
+  if (!label(panel, PERFORMANCE, L"Performance - Gaming"))
+    return 0;
+  click(panel, PERFORMANCE);
+  if (!waitRate(GAMING, L"Gaming - 30 FPS (selected)",
+                BELOW_NORMAL_PRIORITY_CLASS))
+    return 0;
+  click(panel, SMOOTH);
+  if (!waitRate(SMOOTH, L"Smooth - 60 FPS (selected)", NORMAL_PRIORITY_CLASS))
+    return 0;
+  click(panel, LOW_POWER);
+  if (!waitRate(LOW_POWER, L"Low power - 15 FPS (selected)",
+                BELOW_NORMAL_PRIORITY_CLASS))
+    return 0;
+  click(panel, GAMING);
+  if (!waitRate(GAMING, L"Gaming - 30 FPS (selected)",
+                BELOW_NORMAL_PRIORITY_CLASS))
+    return 0;
+  click(panel, SETTINGS_BACK);
+  return label(panel, PERFORMANCE, L"Performance - Gaming");
+}
 static int coveredChase(void) {
   int rc = 1;
   HWND cover = NULL;
   LoadCase pair = {"chase", 2, 0, 0, 1, 0};
   CHECK(isolatedHome(&files) && profile(pair) && launch(0));
-  DWORD priority = GetPriorityClass(child.hProcess);
-  CHECK(priority == BELOW_NORMAL_PRIORITY_CLASS);
-  click(panel, SETTINGS);
-  click(panel, PERFORMANCE);
-  click(panel, SMOOTH);
-  CHECK(GetPriorityClass(child.hProcess) == NORMAL_PRIORITY_CLASS);
-  click(panel, LOW_POWER);
-  CHECK(GetPriorityClass(child.hProcess) == priority);
-  click(panel, GAMING);
-  CHECK(GetPriorityClass(child.hProcess) == priority);
-  click(panel, SETTINGS_BACK);
+  CHECK(changeRates());
   click(panel, SETTINGS_DONE);
   puts("PASS Gaming and Low power yield priority, Smooth restores normal");
   HWND guest = NULL;
@@ -307,8 +340,10 @@ static int guestLifetime(void) {
   files = (TestHome){0};
   CHECK(isolatedHome(&files) &&
         profile((LoadCase){.name = "resources", .count = PET_COUNT}) &&
-        launch(0));
-  click(panel, SETTINGS);
+        launchAtPriority(0, L"Deskies.exe", BELOW_NORMAL_PRIORITY_CLASS));
+  CHECK(changeRates());
+  puts("PASS switching to Smooth after a Below Normal launch, then back to "
+       "Gaming");
   for (int n = 1; n <= 6; n++) {
     CHECK(awaitRoster(PET_COUNT));
     resources(n, PET_COUNT);

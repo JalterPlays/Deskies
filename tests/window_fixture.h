@@ -60,13 +60,26 @@ static inline int petRowId(int i, int invite) {
 }
 // Pass -1 to exercise the chooser itself. Other Home tests pick Mochi
 // explicitly on first launch and expect ordinary care controls afterwards.
-static inline int launchApp(int indoors, const WCHAR *path) {
+static inline int launchAtPriority(int indoors, const WCHAR *path,
+                                   DWORD priority) {
   STARTUPINFO start = {.cb = sizeof start};
+  // Set the test child's inherited priority before any app code runs. Some
+  // compatibility layers ignore the priority bits in the creation flags.
+  DWORD flags = priority ? CREATE_SUSPENDED | priority : 0;
   if (FindWindow(L"DeskiesMochi", NULL) ||
-      !CreateProcess(path, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &start,
+      !CreateProcess(path, NULL, NULL, NULL, FALSE, flags, NULL, NULL, &start,
                      &child))
     return 0;
+  int started = 1;
+  if (priority) {
+    if (GetPriorityClass(child.hProcess) != priority)
+      SetPriorityClass(child.hProcess, priority);
+    started = GetPriorityClass(child.hProcess) == priority &&
+              ResumeThread(child.hThread) != (DWORD)-1;
+  }
   CloseHandle(child.hThread);
+  if (!started)
+    return 0;
   WaitForInputIdle(child.hProcess, 4000);
   for (int i = 0; i < 350; i++) {
     Sleep(10);
@@ -98,6 +111,9 @@ static inline int launchApp(int indoors, const WCHAR *path) {
       return 1;
   }
   return 0;
+}
+static inline int launchApp(int indoors, const WCHAR *path) {
+  return launchAtPriority(indoors, path, 0);
 }
 static inline int launch(int indoors) {
   return launchApp(indoors, L"Deskies.exe");
