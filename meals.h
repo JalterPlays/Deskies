@@ -1,10 +1,10 @@
 #pragma once
 // Take one snapshot when Feed is pressed. Late arrivals wait for the
 // next round, and withdrawn invitations remove only the affected servings.
-static inline unsigned dinnerGuests(const Home *h) {
+static inline PetSet dinnerGuests(const Home *h) {
   // On load, invited pets may still be waiting for their first frame.
   // The panel counts them already. serveNext waits until they are visible.
-  return h->indoors || h->trip.active ? 0 : h->family.company;
+  return h->trip.active ? 0 : activeParty(h);
 }
 static inline void cancelGuestsMeal(Toys *t) {
   if (!t->round.total)
@@ -14,13 +14,13 @@ static inline void cancelGuestsMeal(Toys *t) {
   t->round = (MealRound){0};
 }
 static inline void trimMeal(Home *h, const Pet *lead) {
-  Toys *desk = &h->desk.toys;
+  Toys *desk = &currentSpace(h)->toys;
   MealRound *r = &desk->round;
   if (!r->total)
     return;
-  unsigned present = h->family.company | petBit(lead->species);
+  PetSet present = activeParty(h) | petBit(lead->species);
   for (int i = 0; i < PET_COUNT; i++) {
-    if (r->left[i] && !(present & (1u << i))) {
+    if (r->left[i] && !(present & petBit((Species)i))) {
       r->left[i] = 0;
       r->total--;
       if (r->serving == i + 1)
@@ -39,7 +39,7 @@ static inline int feedPets(Home *h, Pet *lead) {
   Toys *t = &space->toys;
   if (t->round.total)
     return 0;
-  unsigned guests = dinnerGuests(h);
+  PetSet guests = dinnerGuests(h);
   if (guests)
     endFriendTurn(h, lead->time);
   samplePointer(lead, 0, 0, 0);
@@ -49,7 +49,7 @@ static inline int feedPets(Home *h, Pet *lead) {
     r->serving = (int)lead->species + 1;
     r->left[lead->species] = t->food;
     for (int i = 0; i < PET_COUNT; i++)
-      if (guests & (1u << i))
+      if (guests & petBit((Species)i))
         r->left[i] = BOWL_BITES;
     r->total = waitingForFood(r);
     h->family.meeting = 0;
@@ -60,7 +60,7 @@ static inline int feedPets(Home *h, Pet *lead) {
 // A visitor uses the single loanable toy slot. No direct stat credits.
 static inline void serveNext(Home *h, Pet *lead) {
   Family *f = &h->family;
-  Toys *t = &h->desk.toys;
+  Toys *t = &currentSpace(h)->toys;
   MealRound *r = &t->round;
   if (t->dragging == BOWL) {
     endFriendTurn(h, lead->time);
@@ -75,7 +75,8 @@ static inline void serveNext(Home *h, Pet *lead) {
     r->serving = 0;
   }
   int id = (int)lead->species;
-  if (!r->left[id] || lead->held || bonding(lead) || t->focus) {
+  if (!r->left[id] || lead->held || bonding(lead) || visiting(lead) ||
+      t->focus) {
     for (id = 0; id < PET_COUNT; id++)
       if (r->left[id] && guestVisible(h, id))
         break;

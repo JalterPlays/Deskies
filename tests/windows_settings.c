@@ -61,6 +61,20 @@ static int rowOf(const WCHAR *part) {
   }
   return 0;
 }
+// The 82px overlay leaves only 14px either side of the starting point
+// after paw clearance. At walking speed the pet can cross that margin
+// before five polls complete. Use Stay here before touchdown so only the
+// exclusion can release the pet, even on a slow or busy desktop.
+static int stay(void) {
+  if (!PostMessage(cat, WM_RBUTTONUP, 0, 0))
+    return 0;
+  UINT keys[] = {VK_HOME, VK_RETURN};
+  for (int i = 0; i < 2; i++)
+    if (!PostMessage(cat, WM_KEYDOWN, keys[i], 1) ||
+        !PostMessage(cat, WM_KEYUP, keys[i], 0xc0000001))
+      return 0;
+  return waitFor(L"Staying put");
+}
 static int landed(int y) {
   int consecutive = 0;
   for (int i = 0; i < 360; i++) {
@@ -199,15 +213,21 @@ int main(void) {
   CHECK(overlay && second &&
         SetLayeredWindowAttributes(overlay, 0, 220, LWA_ALPHA) &&
         SetLayeredWindowAttributes(second, 0, 220, LWA_ALPHA));
-  CHECK(launch(0) && landed(y));
+  CHECK(launch(0));
+  CHECK(stay());
+  CHECK(landed(y));
   click(panel, SETTINGS);
   click(panel, EXCLUSIONS);
   int row = rowOf(L"settings.exe");
   CHECK(row && label(panel, row, L"settings.exe"));
+  CHECK(landed(y));
   click(panel, row);
   CHECK(waitFor(L"Ignored apps | 1 of 16") &&
         label(panel, row, L"settings.exe (ignored)"));
-  CHECK(landed(a.bottom) && quit() && launch(0) && landed(a.bottom));
+  CHECK(landed(a.bottom));
+  CHECK(quit() && launch(0));
+  CHECK(stay());
+  CHECK(landed(a.bottom));
   DestroyWindow(overlay);
   overlay = NULL;
   DestroyWindow(second);

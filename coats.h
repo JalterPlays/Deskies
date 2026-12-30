@@ -1,14 +1,76 @@
 #pragma once
+#include "markings.h"
 // All layers use the same 48 x 48 sprite grid. These are the animal-specific
 // silhouettes, markings and accessories for a shared set of animated poses.
 typedef struct {
   char fur, shade, light, socks, collar, fold;
 } Coat;
 static const Coat coats[PET_COUNT] = {
-    {'o', 's', 'l', 'w', 'm', 'g'}, {'A', 'N', 'l', 'w', 'h', 'j'},
-    {'W', 'P', 'w', 'W', 'G', 'L'}, {'R', 'S', 'o', 'K', 'y', 'N'},
-    {'w', 'P', 'W', 'K', 'T', 'e'}, {'D', 'J', 'I', 'E', 'p', 'j'},
-    {'V', 'U', 'i', 'V', 'T', 'e'}, {'H', 'F', 'Z', 'Z', 'T', 'e'}};
+    {'o', 's', 'l', 'w', 'm', 'g'},
+    {'A', 'N', 'l', 'w', 'h', 'j'},
+    {'W', 'P', 'w', 'W', 'G', 'L'},
+    {'R', 'S', 'o', 'K', 'y', 'N'},
+    {'w', 'P', 'W', 'K', 'T', 'e'},
+    {'D', 'J', 'I', 'E', 'p', 'j'},
+    {'V', 'U', 'i', 'V', 'T', 'e'},
+    {'H', 'F', 'Z', 'Z', 'T', 'e'},
+    [MISO] = {'1', '2', '3', '6', 'm', 'g'},
+    [SKYE] = {'1', '2', '3', '6', 'h', 'j'},
+    [NUGGET] = {'1', '2', '3', '6', 'T', 'e'},
+    [TAFFY] = {'1', '2', '3', '6', 'm', 'g'},
+    [DAISY] = {'1', '2', '3', '6', 'h', 'j'},
+    [WOOLLY] = {'1', '2', '3', '6', 'T', 'e'},
+    [PIP] = {'1', '2', '3', '6', 'm', 'g'},
+    [PUDDLE] = {'1', '2', '3', '6', 'h', 'j'},
+    [CIDER] = {'1', '2', '3', '6', 'T', 'e'},
+    [BANDIT] = {'1', '2', '3', '6', 'y', 'N'},
+    [PEBBLE] = {'1', '2', '3', '6', 'T', 'e'},
+    [CHAI] = {'1', '2', '3', '6', 'm', 'g'},
+    [MANGO] = {'1', '2', '3', '6', 'h', 'j'},
+    [KIKO] = {'1', '2', '3', '6', 'm', 'g'},
+    [COCO] = {'1', '2', '3', '6', 'y', 'N'},
+    [ATLAS] = {'1', '2', '3', '6', 'T', 'e'},
+    [QUILL] = {'1', '2', '3', '6', 'm', 'g'},
+    [NOODLE] = {'1', '2', '3', '6', 'y', 'N'},
+    [BOBA] = {'1', '2', '3', '6', 'T', 'e'},
+    [SPROUT] = {'1', '2', '3', '6', 'h', 'j'},
+    [FIG] = {'1', '2', '3', '6', 'y', 'N'},
+    [SOL] = {'1', '2', '3', '6', 'T', 'e'},
+    [NOVA] = {'1', '2', '3', '6', 'm', 'g'},
+    [GALE] = {'1', '2', '3', '6', 'h', 'j'},
+    [PIPPA] = {'1', '2', '3', '6', 'T', 'e'},
+    [PEPPER] = {'1', '2', '3', '6', 'h', 'j'},
+    [LULU] = {'1', '2', '3', '6', 'm', 'g'},
+    [DOT] = {'1', '2', '3', '6', 'h', 'j'},
+    [WAFFLE] = {'1', '2', '3', '6', 'T', 'e'},
+    [FIFI] = {'1', '2', '3', '6', 'h', 'j'},
+    [SUKI] = {'1', '2', '3', '6', 'm', 'g'},
+    [BEAN] = {'1', '2', '3', '6', 'h', 'j'},
+    [LEO] = {'1', '2', '3', '6', 'T', 'e'},
+    [ZUZU] = {'1', '2', '3', '6', 'm', 'g'},
+    [DASH] = {'1', '2', '3', '6', 'h', 'j'},
+    [NELLY] = {'1', '2', '3', '6', 'h', 'j'},
+    [HONEY] = {'1', '2', '3', '6', 'T', 'e'},
+    [FLINT] = {'1', '2', '3', '6', 'm', 'g'},
+    [MISTY] = {'1', '2', '3', '6', 'y', 'N'},
+    [ZIGGY] = {'1', '2', '3', '6', 'h', 'j'},
+    [KIWI] = {'1', '2', '3', '6', 'm', 'g'},
+    [ROO] = {'1', '2', '3', '6', 'h', 'j'},
+    [WALNUT] = {'1', '2', '3', '6', 'T', 'e'},
+    [FERN] = {'1', '2', '3', '6', 'm', 'g'},
+    [PETAL] = {'1', '2', '3', '6', 'h', 'j'},
+    [DOZE] = {'1', '2', '3', '6', 'm', 'g'},
+    [CHURRO] = {'1', '2', '3', '6', 'T', 'e'},
+    [NIBLET] = {'1', '2', '3', '6', 'h', 'j'},
+    [SHELLY] = {'1', '2', '3', '6', 'h', 'j'},
+    [TANGO] = {'1', '2', '3', '6', 'T', 'e'},
+    [HOOT] = {'1', '2', '3', '6', 'm', 'g'},
+    [PEARL] = {'1', '2', '3', '6', 'h', 'j'},
+    [REX] = {'1', '2', '3', '6', 'y', 'N'},
+    [ONYX] = {'1', '2', '3', '6', 'y', 'N'},
+    [YUKI] = {'1', '2', '3', '6', 'h', 'j'},
+    [ASTRA] = {'1', '2', '3', '6', 'T', 'e'},
+};
 
 // Restrict swaps to fur inks. All toys, icons and other pets start from
 // the original palette when the next brush is selected.
@@ -56,12 +118,18 @@ static void paintAs(Species id, double time, Activity pose) {
   brush.size = 0;
   brush.coat = 0;
   palette = basePalette;
+  if (id >= MISO)
+    paintMarkings(id, 0);
 }
 static void paintCoat(unsigned choice) {
   static uint32_t swatch[128];
   if (!choice || choice >= COAT_COUNT)
     return;
   brush.coat = choice;
+  if (brush.id >= MISO) {
+    paintMarkings(brush.id, choice);
+    return;
+  }
   memcpy(swatch, basePalette, sizeof swatch);
   const char *keys = variations[brush.id].inks;
   for (int i = 0; keys[i]; i++)
@@ -114,8 +182,15 @@ static void fireTip(int x, int y, int size) {
   ink(x, y + 1, 'w');
   ink(x, y, 'w');
 }
+static int cheek(int row);
+#include "wild_face.h"
+#include "wild_body.h"
 static void petTail(int x0, int y0, int x1, int y1, int x2, int y2) {
   Species id = brush.id;
+  if (id >= MISO) {
+    wildTail(x0, y0, x1, y1, x2, y2);
+    return;
+  }
   int wag = roundf(3 * sinf(brush.phase * 15));
   if (id == SUNNY) {
     // Long feathered retriever tail, slightly raised on each wag.
@@ -150,8 +225,8 @@ static void petTail(int x0, int y0, int x1, int y1, int x2, int y2) {
     return;
   }
   if (id == PICKLES) {
-    draw(x0 - 10, y0 + 1, "##.....", "###....", "#ID####", ".#DDDDD", "..#JJDD",
-         "...####");
+    draw(x0 - 10, y0 + 1, "##.......##", "###....##DD", "#ID####DDDD",
+         ".#DDDDDDDD#", "..#JJDDDD#", "...######");
     return;
   }
   int fox = id == MAPLE;
@@ -209,6 +284,10 @@ static void dragonWing(int x, int y, int flying) {
 }
 static void petTorso(int x, int y, int rx, int ry) {
   Species id = brush.id;
+  if (id >= MISO) {
+    wildBody(x, y, rx, ry);
+    return;
+  }
   Coat coat = coats[id];
   if (id == BAMBOO || id == PICKLES) {
     ry += (ry <= 9 ? 2 : 0);
@@ -274,6 +353,10 @@ static void petScarf(int x, int y) {
        ".#y#y#.", ".##.##.");
 }
 static void petFeet(int x, int y) {
+  if (brush.id >= MISO) {
+    wildFoot(x, y);
+    return;
+  }
   Coat c = coats[brush.id];
   if (brush.id == PICKLES) {
     draw(x - 4, y - 4, "..####...", "##yyyy##.", "#EEyyEEy#", "#EoEEoEE#",
@@ -401,6 +484,10 @@ static int cheek(int row) {
 static void petHead(int x, int y, Face mood, int gx, int gy) {
   Species id = brush.id;
   Coat c = coats[id];
+  if (id >= MISO) {
+    wildHead(x, y, mood, gx, gy);
+    return;
+  }
   petEars(x, y, mood);
   static const int widths[][21] = {{0},
                                    {0,  0,  0,  5,  8,  9,  10, 11, 11, 12, 12,

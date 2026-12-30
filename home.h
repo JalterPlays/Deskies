@@ -9,12 +9,18 @@ enum {
   ROOM_W = 640,
   ROOM_H = 560,
   SILL_Y = 364,
+  LOFT_LEFT = 656,
+  LOFT_RIGHT = 936,
+  LOFT_Y = 158,
+  LADDER_END = 464,
   HOME_W = 326,
+  HOME_MAX_W = HOME_W + WING_W,
   HOME_H = 310,
   ROOM_LEFT = 3,
   ROOM_TOP = 27
 };
 #define SILL_ID ((uintptr_t)1)
+#define LOFT_ID ((uintptr_t)2)
 typedef struct {
   World world;
   Toys toys;
@@ -32,15 +38,32 @@ typedef struct {
 // The current pet's slot is unused until a different pet takes over.
 typedef struct {
   Pet members[PET_COUNT];
-  unsigned adopted, company, placed;
+  PetSet adopted, company, placed;
   int nextFriend, meeting;
   double greetAt, until;
   Toys turn;
   int borrower, nextTurn;
   double shareAt;
 } Family;
+// Only the selected room simulates. Its live objects are h->room and
+// h->decor. Stored rooms carry physical items and styles, never a World
+// full of window handles or a second copy of a pet.
+typedef struct {
+  char name[ROOM_NAME_BYTES];
+  Decor decor;
+  Toys toys;
+} RoomSlot;
+typedef struct {
+  unsigned count, current, explore, guests;
+  double exploreAt, arrivalUntil;
+  // Each Deskie may have a favorite room. Zero means use the current room.
+  uint8_t pinned[PET_COUNT];
+  int entranceSide;
+  RoomSlot slots[MAX_ROOMS];
+} FloorPlan;
 typedef struct {
   Space desk, room;
+  FloorPlan rooms;
   Family family;
   Progress progress;
   Decor decor;
@@ -59,7 +82,36 @@ static inline Space *currentSpace(Home *h) {
   return h->indoors ? &h->room : &h->desk;
 }
 
+static inline int roomWidth(const Home *h) {
+  return ROOM_W + wing(&h->decor) * 2;
+}
+static inline int canvasWidth(const Home *h) {
+  return HOME_W + wing(&h->decor);
+}
+// The wide wing has a real upper deck and ladder. Keep the sill at
+// index zero in every room so the doorway and existing saves stay aligned.
+static inline void roomPlatforms(World *w, const Decor *d) {
+  w->area.r = ROOM_W + 2 * wing(d);
+  w->count = d->wide ? 2 : 1;
+  w->windows[1] =
+      d->wide ? (Box){LOFT_LEFT, LOFT_Y, LOFT_RIGHT, LADDER_END, LOFT_ID}
+              : (Box){0};
+}
+static inline void sizeRoom(Home *h) {
+  roomPlatforms(&h->room.world, &h->decor);
+}
+static inline void stockRoom(Toys *t, Box sill) {
+  *t = (Toys){0};
+  t->items[BED] = (Item){
+      .visible = 1, .x = 185, .y = SILL_Y, .base = sill, .support = SILL_ID};
+  t->items[BALL] =
+      (Item){.visible = 1, .x = 110, .y = ROOM_H, .support = FLOOR_ID};
+  t->items[BOWL] =
+      (Item){.visible = 1, .x = 541, .y = ROOM_H, .support = FLOOR_ID};
+  t->food = BOWL_BITES;
+}
 static inline void furnishRoom(Home *h) {
+  h->rooms = (FloorPlan){.count = 1, .slots = {{.name = "Living room"}}};
   h->decor = originalDecor();
   h->family = (Family){.adopted = 1};
   h->progress = (Progress){0};
@@ -71,17 +123,7 @@ static inline void furnishRoom(Home *h) {
                         .scale = 3,
                         .count = 1,
                         .windows = {{62, SILL_Y, 456, SILL_Y + 22, SILL_ID}}}};
-  Toys *t = &h->room.toys;
-  t->items[BED] = (Item){.visible = 1,
-                         .x = 185,
-                         .y = SILL_Y,
-                         .base = h->room.world.windows[0],
-                         .support = SILL_ID};
-  t->items[BALL] =
-      (Item){.visible = 1, .x = 110, .y = ROOM_H, .support = FLOOR_ID};
-  t->items[BOWL] =
-      (Item){.visible = 1, .x = 541, .y = ROOM_H, .support = FLOOR_ID};
-  t->food = BOWL_BITES;
+  stockRoom(&h->room.toys, h->room.world.windows[0]);
 }
 static inline void enterSpace(Home *h, Pet *p) {
   Box a = h->desk.world.area;
@@ -119,7 +161,7 @@ static inline float chooseLanding(const Home *h, RoomView view,
                                   Box panelBounds) {
   const World *w = &h->desk.world;
   Box a = w->area;
-  float margin = w->scale * 24, right = view.x + ROOM_W * view.zoom;
+  float margin = w->scale * 24, right = view.x + roomWidth(h) * view.zoom;
   float center = (view.x + right) * .5f, goal = (a.r - right >= view.x - a.x)
                                                     ? right + margin * 2.6f
                                                     : view.x - margin * 2.6f;
@@ -147,12 +189,15 @@ static inline float chooseLanding(const Home *h, RoomView view,
 #define GATHER_TIME .22f
 #define LAND_TIME .23f
 static inline void endFriendTurn(Home *h, double now);
+static inline int visitPinnedRoom(Home *h, Pet *p);
 static inline int startTrip(Home *h, Pet *p, RoomView view, Box panelBounds) {
   Toys *t = &currentSpace(h)->toys;
   if (h->trip.active || t->dragging || p->held || view.zoom <= 0)
     return 0;
+  if (!h->indoors && !visitPinnedRoom(h, p))
+    return 0;
   endFriendTurn(h, p->time);
-  if (!h->indoors && t->round.total) {
+  if (t->round.total) {
     t->round = (MealRound){0};
     t->food = 0;
   }
@@ -278,16 +323,28 @@ static inline int updateTrip(Home *h, Pet *p, RoomView view, float dt) {
   return 1;
 }
 
+static inline void visitStep(Home *h, Pet *p, float dt, int guest);
+static inline void considerGuestVisit(Home *h, const Pet *lead, Pet *q);
 #include "family.h"
 #include "home_play.h"
+#include "home_rooms.h"
 // Report completed interactions once. An automatic routine, a cancelled
 // command or a second bat in one game must not earn another star.
 static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
   Space *s = currentSpace(h);
+  if (p->loftTrip && p->support == FLOOR_ID)
+    finishDescent(h, p);
   Activity before = p->activity;
+  Toys *t = &s->toys;
+  if (t->round.total)
+    serveNext(h, p);
   if (h->indoors && visiting(p)) {
     advanceObjects(&s->world, &s->toys, dt);
-    visitStep(h, p, dt);
+    visitStep(h, p, dt, 0);
+    if (h->rooms.guests && h->family.company)
+      advanceFriends(h, p, dt);
+    if (t->round.total)
+      countBites(t);
     if (!p->visit.automatic && p->activity != before &&
         (p->activity == FAVORITE_PLAY || p->activity == WATCH_FISH ||
          p->activity == BAT_DANGLE || p->activity == TOWER_PERCH ||
@@ -295,9 +352,6 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
       return GOAL_VISIT;
     return NO_GOAL;
   }
-  Toys *t = &s->toys;
-  if (!h->indoors && t->round.total)
-    serveNext(h, p);
   Layer manual = t->independent ? CAT : t->focus;
   int food = t->food, hits = t->hits, pounced = t->hasPounced;
   advance(&s->world, t, p, dt);
@@ -321,13 +375,13 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
   if (h->indoors) {
     considerSofa(h, p);
     considerFurniture(h, p);
+    exploreRooms(h, p);
   }
-  if (!h->indoors) {
+  if (!h->indoors)
     advanceObjects(&h->room.world, &h->room.toys, dt);
-    if (h->family.company)
-      advanceFriends(h, p, dt);
-    if (t->round.total)
-      countBites(t);
-  }
+  if (h->family.company && (!h->indoors || h->rooms.guests))
+    advanceFriends(h, p, dt);
+  if (t->round.total)
+    countBites(t);
   return goal;
 }

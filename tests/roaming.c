@@ -206,7 +206,7 @@ static void wandering(void) {
       choosePet(&h, &p, (Species)((p.species + 1) % PET_COUNT));
   }
   assert(visited == 15 && guests > 3000 && climbs > 3000);
-  puts("PASS eight independent pets roamed all four work areas, kept their own "
+  puts("PASS 64 independent pets roamed all four work areas, kept their own "
        "floors and changed leads safely");
 }
 int main(void) {

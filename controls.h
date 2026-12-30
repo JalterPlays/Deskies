@@ -57,6 +57,8 @@ static const ButtonRect buttons[UI_COUNT] = {
 typedef enum {
   CARE_PAGE,
   PETS_PAGE,
+  INDEX_PAGE,
+  GUIDE_PAGE,
   UPDATES_PAGE,
   START_PAGE,
   OFFER_PAGE,
@@ -76,7 +78,18 @@ enum {
   RC_INVITE = RC_CHOOSE + PET_COUNT,
   RC_SOLO = RC_INVITE + PET_COUNT,
   RC_BACK,
-  RC_COUNT,
+  RC_PREV,
+  RC_NEXT,
+  RC_INDEX,
+  RC_FILTER,
+  RC_CLEAR,
+  RC_GUIDE,
+  GC_PREV,
+  GC_NEXT,
+  GC_BACK,
+  GC_PICK,
+  GC_COAT,
+  RC_COUNT = GC_COAT + COAT_COUNT,
   UC_PRIMARY = RC_COUNT,
   UC_NOTES,
   UC_BACK,
@@ -113,17 +126,45 @@ enum {
   PC_BACK,
   PAGE_ROW_COUNT
 };
+static inline int petPage(Species id) { return petRow(id) / ROSTER_ROWS; }
+static inline int rosterVisible(int k, unsigned page) {
+  if (page >= ROSTER_PAGES || k < RC_CHOOSE || (k > RC_INDEX && k != RC_GUIDE))
+    return 0;
+  if (k >= RC_SOLO)
+    return 1;
+  Species id = (Species)(k - (k >= RC_INVITE ? RC_INVITE : RC_CHOOSE));
+  return petPage(id) == (int)page;
+}
 static inline ButtonRect rosterRect(int k) {
   if (k >= RC_CHOOSE && k < RC_SOLO) {
     int invite = k >= RC_INVITE;
     int row = k - (invite ? RC_INVITE : RC_CHOOSE);
-    return (ButtonRect){invite ? 157 : 9, 43 + 26 * petRow((Species)row),
+    return (ButtonRect){invite ? 157 : 9,
+                        43 + 26 * (petRow((Species)row) % ROSTER_ROWS),
                         invite ? 30 : 145, 24};
   }
+  if (k == RC_INDEX)
+    return (ButtonRect){60, 251, 35, 24};
+  if (k == RC_GUIDE)
+    return (ButtonRect){97, 251, 40, 24};
+  if (k == GC_PREV || k == GC_NEXT)
+    return (ButtonRect){k == GC_PREV ? 59 : 162, 248, 25, 26};
+  if (k == GC_BACK)
+    return (ButtonRect){9, 248, 47, 26};
+  if (k == GC_PICK)
+    return (ButtonRect){87, 248, 72, 26};
+  if (k >= GC_COAT && k < RC_COUNT)
+    return (ButtonRect){9 + 60 * (k - GC_COAT), 142, 58, 23};
+  if (k == RC_FILTER)
+    return (ButtonRect){6, 30, 65, 20};
+  if (k == RC_CLEAR)
+    return (ButtonRect){171, 30, 19, 20};
   if (k == RC_SOLO)
-    return (ButtonRect){9, 251, 45, 24};
+    return (ButtonRect){7, 251, 32, 24};
   if (k == RC_BACK)
-    return (ButtonRect){142, 251, 45, 24};
+    return (ButtonRect){158, 251, 31, 24};
+  if (k == RC_PREV || k == RC_NEXT)
+    return (ButtonRect){k == RC_PREV ? 41 : 139, 251, 17, 24};
   return (ButtonRect){0};
 }
 static inline ButtonRect pageRect(int k) {
@@ -148,7 +189,7 @@ static inline ButtonRect pageRect(int k) {
   if (k == PC_PROGRESSION || k == PC_FREE)
     return (ButtonRect){9, k == PC_PROGRESSION ? 74 : 154, 178, 74};
   if (k >= PC_COAT && k < PC_STAGE)
-    return (ButtonRect){9 + 60 * (k - PC_COAT), 117, 58, 56};
+    return (ButtonRect){9 + 60 * (k - PC_COAT), 126, 58, 49};
   if (k == PC_STAGE || k == PC_WEIGHT)
     return (ButtonRect){9, k == PC_STAGE ? 178 : 207, 178, 26};
   if (k >= PC_ENTRY && k < PC_PREV)
@@ -175,9 +216,10 @@ static inline int updateEnabled(int k, UpdateStatus status) {
   return k == UC_NOTES || k == UC_BACK ||
          (k == UC_PRIMARY && !updateBusy(status));
 }
-static inline int rosterEnabled(int k, Species lead, unsigned company,
-                                unsigned adopted) {
-  if (k >= RC_INVITE && k < RC_SOLO && !(adopted & (1u << (k - RC_INVITE))))
+static inline int rosterEnabled(int k, Species lead, PetSet company,
+                                PetSet adopted) {
+  if (k >= RC_INVITE && k < RC_SOLO &&
+      !(adopted & petBit((Species)(k - RC_INVITE))))
     return 0;
   return k > ROW_NONE && k < RC_COUNT && k != RC_INVITE + (int)lead &&
          (k != RC_SOLO || company);
@@ -296,14 +338,21 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
   if (p->activity == NAP)
     return "Sweet dreams";
   if (visiting(p)) {
+    if (p->activity == FAVORITE_PLAY && p->visit.kind >= HAY_BALE)
+      return favoriteAction(p->visit.kind);
     if (p->activity == FAVORITE_PLAY)
       return p->visit.kind == SCRATCHER ? "Scratching!"
              : p->visit.kind == GROVE   ? "Bamboo snack"
                                         : "On the ice!";
     if (p->activity == SOFA_NAP)
-      return p->visit.kind == KENNEL      ? "Kennel snooze"
-             : p->visit.kind == FIRE_NEST ? "Cozy nest"
-                                          : "Sofa snooze";
+      return p->visit.kind == HAY_BALE      ? "Haystack nap"
+             : p->visit.kind == NEST_BOX    ? "Nest snooze"
+             : p->visit.kind == HAMMOCK     ? "Hammock nap"
+             : p->visit.kind == PEARL_SHELL ? "Pearl nap"
+             : p->visit.kind == ARMCHAIR    ? "Chair snooze"
+             : p->visit.kind == KENNEL      ? "Kennel snooze"
+             : p->visit.kind == FIRE_NEST   ? "Cozy nest"
+                                            : "Sofa snooze";
     if (p->activity == SOFA_WAKE)
       return "Waking up";
     if (p->activity == BOX_HIDE)
@@ -400,10 +449,16 @@ typedef struct {
   PanelPage page;
   UpdateInfo update;
   int hotRow, pressedRow, focusRow;
-  unsigned adopted, company;
+  PetSet adopted, company, roomGuests;
+  int guestsOn;
   const Pet *members;
   Progress progress;
-  Species offer;
+  Species offer, guide;
+  PanelPage guideFrom;
+  unsigned previewCoat;
+  const char *guideRoom;
+  unsigned rosterPage, filter;
+  char petQuery[25];
   int behind, saveError, reward, levelUp;
   ChoiceList list;
   unsigned settingsRevision;
@@ -417,8 +472,11 @@ typedef struct {
   const char *notice;
   double noticeUntil;
 } PanelState;
+#include "pet_index.h"
 static inline int partySize(const PanelState *ui) {
-  return 1 + (ui->indoors || ui->travelling ? 0 : starCount(ui->company));
+  return 1 + (ui->travelling
+                  ? 0
+                  : starCount(ui->indoors ? ui->roomGuests : ui->company));
 }
 static inline int dinerNumber(const Toys *t) {
   return t->round.total ? 1 + t->round.total - waitingForFood(&t->round) : 0;

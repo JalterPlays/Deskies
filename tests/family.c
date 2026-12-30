@@ -35,7 +35,7 @@ static void adoptAndSave(void) {
     if (i)
       assert(!memcmp(&p.care, &(Care)INITIAL_CARE, sizeof(Care)));
     p.care = values[i] =
-        (Care){40 + i + .25, 70 - 3 * i + .5, 30 + 4 * i + .75, (i - 3) * 24.5};
+        (Care){35 + i + .25, 96 - i + .5, 24 + i * .625, (i - 31) * 2.875};
   }
   assert(f->adopted == EVERY_PET);
   for (int id = 0; id < PET_COUNT; id++) {
@@ -61,7 +61,7 @@ static void adoptAndSave(void) {
       assert(!(loaded.family.company & petBit(lead.species)));
     }
   }
-  puts("PASS adopt and switch all eight ways, 32 independent fractional "
+  puts("PASS adopt and switch all 64 ways, 256 independent fractional "
        "meters, invitation masks and exact reloads");
   SessionRecord record;
   setup(1, MOCHI);
@@ -104,24 +104,34 @@ static void adoptAndSave(void) {
        "records rejected atomically");
 }
 static void portraitTests(void) {
-  int covered[PANEL_H][PANEL_W] = {{0}};
-  for (int k = RC_CHOOSE; k < RC_COUNT; k++) {
-    ButtonRect b = rosterRect(k);
-    assert(b.x >= 0 && b.x + b.w <= PANEL_W && b.y >= 27 &&
-           b.y + b.h <= PANEL_H);
-    for (int y = b.y; y < b.y + b.h; y++)
-      for (int x = b.x; x < b.x + b.w; x++)
-        assert(!covered[y][x]++);
+  for (unsigned page = 0; page < ROSTER_PAGES; page++) {
+    int covered[PANEL_H][PANEL_W] = {{0}};
+    int visible = 0;
+    for (int k = RC_CHOOSE; k < RC_COUNT; k++) {
+      if (!rosterVisible(k, page))
+        continue;
+      visible++;
+      ButtonRect b = rosterRect(k);
+      assert(b.x >= 0 && b.x + b.w <= PANEL_W && b.y >= 27 &&
+             b.y + b.h <= PANEL_H);
+      for (int y = b.y; y < b.y + b.h; y++)
+        for (int x = b.x; x < b.x + b.w; x++)
+          assert(!covered[y][x]++);
+    }
+    assert(visible == 2 * ROSTER_ROWS + 6);
   }
-  static uint32_t portraits[VISIT_RETURN + 1][PET_COUNT][48][48];
+  static uint32_t portraits[SCREEN_JUMP + 1][PET_COUNT][48][48];
   for (int i = 0; i < PET_COUNT; i++) {
     setup(1, (Species)i);
     assert(textSpan(pets[i].name, 2, 1) + 70 < buttons[UI_PETS].x);
     assert(textSpan(pets[i].trick, 1, 0) + 6 <= buttons[UI_TRICK].w);
     PanelState ui = {.adopted = EVERY_PET,
                      .company = EVERY_PET ^ petBit(p.species),
-                     .page = PETS_PAGE};
+                     .page = PETS_PAGE,
+                     .rosterPage = petPage(p.species)};
     for (int row = RC_CHOOSE; row < RC_COUNT; row++) {
+      if (!rosterVisible(row, ui.rosterPage))
+        continue;
       ui.pressedRow = ui.hotRow = ui.focusRow = row;
       renderPanel(&p, &s->toys, &ui);
       assert(brush.id == MOCHI);
@@ -134,7 +144,7 @@ static void portraitTests(void) {
     edit.hot = swatchFor(FURNITURE, favoriteOf(p.species));
     renderPicker(&edit);
     assert(brush.id == MOCHI);
-    for (Activity a = ROAM; a <= VISIT_RETURN; a++) {
+    for (Activity a = ROAM; a <= SCREEN_JUMP; a++) {
       p.activity = a;
       p.elapsed = .29f;
       p.trick.duration = 1;
@@ -208,7 +218,7 @@ static void ordinaryPlay(void) {
       waitFor(ROAM);
       assert(!s->toys.carrying && s->toys.hits == 2);
     }
-  puts("PASS all eight at Home and on desktop, hungry, sleepy and bored "
+  puts("PASS all 64 at Home and on desktop, hungry, sleepy and bored "
        "decisions, eating, bed, stretching, petting, laser, cursor and ball");
 }
 static void fetch(void) {
@@ -274,7 +284,7 @@ static void climbsAndTricks(void) {
       control(UI_TRICK);
       assert(p.activity == TRICK);
       assert(!strcmp(activityText(&p, &s->toys), pets[id].doing));
-      int dest = id == EMBER ? 1 : 0;
+      int dest = canFly(id) ? 1 : 0;
       assert(p.trick.support == w->windows[dest].id);
       tick(90);
       render(p);
@@ -314,7 +324,7 @@ static void climbsAndTricks(void) {
     assert(p.nextTrick >= p.time + 20);
   }
   puts("PASS moving window climbs, queued and automatic tricks, ledge moves, "
-       "disappearing targets, mid-trick meals and dragon flights");
+       "disappearing targets, mid-trick meals and seven flying species");
 }
 // Petting a Deskie or switching leads at the top of a leap should
 // release the pose to gravity from its current height.
@@ -394,8 +404,8 @@ static void allFurniture(void) {
         completed++;
       }
     }
-  assert(completed == 36 * PET_COUNT);
-  puts("PASS 288 visits to all interactive pieces and the hanging ball, both "
+  assert(completed == 3 * (FURNITURE_COUNT - 1) * PET_COUNT);
+  puts("PASS 12,288 visits to all interactive pieces and the hanging ball, both "
        "walls, occupied moves and switching during visits");
 }
 static void roundTrip(void) {
@@ -479,7 +489,7 @@ static void social(void) {
   tick(1100);
   assert(!memcmp(frozen, f->members, sizeof frozen));
   puts("PASS mutual greeting, happiness, in-place handoff, two minutes with "
-       "all eight and closed windows, frozen absent pets");
+       "all 64 and closed windows, frozen absent pets");
 }
 static void shareToys(void) {
   for (Layer toy = BED; toy <= BALL; toy++)

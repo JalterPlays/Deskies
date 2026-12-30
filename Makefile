@@ -4,10 +4,10 @@ SHELL := /bin/bash
 ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
-HEADERS = climbing.h screens.h edges.h preferences.h profile_format.h decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h friendship.h bond_art.h tricks.h coats.h poses.h
-HOME_HEADERS = meals.h favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
+HEADERS = search.h attraction_pose.h toychest.h pantry.h extra_tricks.h stride.h silhouettes.h features.h play_pose.h wild_games.h treats.h wild_tricks.h wild_climb.h wild_motion.h wild_face.h wild_body.h markings.h climbing.h screens.h edges.h preferences.h profile_format.h decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h friendship.h bond_art.h tricks.h coats.h poses.h
+HOME_HEADERS = pet_rooms.h item_picker.h yards.h horizons.h yard_picker.h extra_scenery.h arcade.h haven.h loom.h ambience.h detail_picker.h room_cards.h room_menu.h studio_art.h retreats.h views.h room_save.h home_rooms.h meals.h favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
 UPDATE_HEADERS = updates.h version.h
-PANEL_HEADERS = settings_page.h roster.h progress_page.h bond_panel.h weight_panel.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
+PANEL_HEADERS = guide.h decor_names.h portraits.h pet_index.h index_art.h settings_page.h roster.h progress_page.h bond_panel.h weight_panel.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
 WIN_HEADERS = roaming.h win_desktop.h win_settings.h resources.h win_panel.h win_home.h win_save.h win_release.h win_install.h win_update.h
 WIN_LIBS = -luser32 -lgdi32 -lcomdlg32 -ldwmapi -lwinhttp -lbcrypt -lversion -lshell32
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
@@ -31,8 +31,10 @@ release: build/Deskies.exe.sha256
 build/Deskies.exe.sha256: build/Deskies.exe
 	cd build && sha256sum Deskies.exe > Deskies.exe.sha256
 
-test: build/climb build/test-modes build/test-roaming build/test-meals build/test build/test-progress build/test-friendship build/test-weight build/test-mobility build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground build/friendship
+test: build/test-yards build/test-loft build/test-anatomy build/test-guests build/test-catalog build/climb build/test-modes build/test-roaming build/test-meals build/test build/test-progress build/test-friendship build/test-weight build/test-mobility build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-rooms build/test-family build/preview build/gallery build/lineup build/playground build/friendship
+	build/test-catalog
 	build/test-modes
+	build/test-anatomy
 	build/test-roaming
 	build/test-meals
 	build/test
@@ -48,6 +50,10 @@ test: build/climb build/test-modes build/test-roaming build/test-meals build/tes
 	build/test-home
 	build/test-decor
 	build/test-furniture
+	build/test-rooms
+	build/test-guests
+	build/test-loft
+	build/test-yards
 	build/test-family
 	build/gallery --trace
 	build/playground --trace
@@ -62,7 +68,13 @@ build/test: test.c $(HEADERS) | build
 build/objects: tests/objects.c $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
-build/test-modes: tests/modes.c roaming.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+build/test-catalog: tests/catalog.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-anatomy: tests/anatomy.c $(HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-modes: tests/modes.c tests/v10_fixture.h roaming.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-roaming: tests/roaming.c roaming.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
@@ -92,7 +104,7 @@ build/test-panel: tests/panel.c $(HEADERS) $(PANEL_HEADERS) | build
 build/test-save: tests/save.c save.h $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
-build/test-needs: tests/needs.c $(UPDATE_HEADERS) controls.h decor.h save.h $(HEADERS) | build
+build/test-needs: tests/needs.c $(UPDATE_HEADERS) controls.h pet_index.h decor.h save.h $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-home: tests/home.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
@@ -104,18 +116,38 @@ build/test-decor: tests/decor.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | bu
 build/test-furniture: tests/furniture.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
+build/test-yards: tests/yards.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-loft: tests/loft.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-guests: tests/guests.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-rooms: tests/rooms.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
 build/test-family: tests/family.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
-soak: build/test-day
+soak: build/test-day build/test-household
 	build/test-day
+	build/test-household
+
+build/test-household: tests/household.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-day: tests/day.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 sanitize: | build
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/catalog.c -lm -o build/sanitize-catalog
+	build/sanitize-catalog
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/modes.c -lm -o build/sanitize-modes
 	build/sanitize-modes
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/anatomy.c -lm -o build/sanitize-anatomy
+	build/sanitize-anatomy
 	$(CC) $(WARN) -O1 -g $(SANITIZE) climb.c -lm -o build/sanitize-climb
 	build/sanitize-climb > /dev/null
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/roaming.c -lm -o build/sanitize-roaming
@@ -150,6 +182,14 @@ sanitize: | build
 	build/sanitize-furniture
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/family.c -lm -o build/sanitize-family
 	build/sanitize-family
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/rooms.c -lm -o build/sanitize-rooms
+	build/sanitize-rooms
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/guests.c -lm -o build/sanitize-guests
+	build/sanitize-guests
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/loft.c -lm -o build/sanitize-loft
+	build/sanitize-loft
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/yards.c -lm -o build/sanitize-yards
+	build/sanitize-yards
 	$(CC) $(WARN) -O1 -g $(SANITIZE) preview.c -lm -o build/sanitize-preview
 	build/sanitize-preview > /dev/null
 	$(CC) $(WARN) -O1 -g $(SANITIZE) lineup.c -lm -o build/sanitize-lineup
@@ -299,10 +339,14 @@ build/restart.exe: tests/windows_restart.c tests/save_fixture.h $(HOME_HEADERS) 
 build/home.exe: tests/windows_home.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
 
-build/family.exe: tests/windows_family.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
+build/rooms.exe: tests/windows_rooms.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
+
+build/family.exe: tests/windows_family.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
 
 # Run only on a disposable virtual display, never on the current desktop.
-smoke: windows build/smoke.exe build/restart.exe build/home.exe build/family.exe
+smoke: windows build/smoke.exe build/restart.exe build/home.exe build/family.exe build/rooms.exe
 	cd build && timeout 165 xvfb-run -a -s '-screen 0 1280x800x24' bash -ec 'wine64 smoke.exe && wine64 restart.exe && wine64 home.exe'
 	cd build && timeout 100 xvfb-run -a -s '-screen 0 1280x800x24' wine64 family.exe
+	cd build && timeout 180 xvfb-run -a -s '-screen 0 1280x800x24' wine64 rooms.exe

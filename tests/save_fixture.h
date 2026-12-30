@@ -62,8 +62,8 @@ static inline int seedFamily(const TestHome *files, int legacy) {
   if (legacy)
     adopt(&h.family, BISCUIT, 0);
   else {
-    h.progress.coins = 500;
-    h.progress.levels = 12;
+    h.progress.coins = MAX_COINS;
+    h.progress.levels = MAX_LEVEL - 1;
   }
   SessionRecord data;
   if (!encodeSession(&data, &h, &p))

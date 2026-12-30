@@ -1,0 +1,455 @@
+// Drive the real Home on a disposable desktop. No input is sent to any
+// other window, and the test save directory belongs to this process.
+#include "window_fixture.h"
+#include "../room_menu.h"
+
+enum {
+  ROOMS = 305,
+  PREVIOUS_ROOM = 306,
+  NEXT_ROOM = 307,
+  PAGE = 400,
+  MAP = 700
+};
+static Home saved;
+static int currentSave(void) {
+  // Polling must not prevent a concurrent atomic save. Only the two explicit
+  // failure tests below should hold the primary open without delete sharing.
+  HANDLE file = CreateFile(files.primary, GENERIC_READ,
+                           FILE_SHARE_READ | FILE_SHARE_DELETE, NULL,
+                           OPEN_EXISTING, 0, NULL);
+  if (file == INVALID_HANDLE_VALUE)
+    return 0;
+  DWORD n = 0;
+  SessionRecord data;
+  int ok =
+      ReadFile(file, data.bytes, SESSION_SIZE, &n, NULL) && n == SESSION_SIZE;
+  CloseHandle(file);
+  Pet pet = {0};
+  saved = (Home){.desk.world = {.area = {0, 0, 1280, 800, 0}, .scale = 3}};
+  furnishRoom(&saved);
+  return ok && decodeSession(data.bytes, n, &saved, &pet) == RECORD_OK;
+}
+static int shown(int id) {
+  HWND item = GetDlgItem(room, id);
+  return item && IsWindowVisible(item);
+}
+static int waitLabel(int k, const WCHAR *name) {
+  for (int j = 0; j < 250; j++) {
+    if (label(room, k, name))
+      return 1;
+    Sleep(10);
+  }
+  return 0;
+}
+static int waitHomeTitle(const WCHAR *wanted) {
+  WCHAR title[128];
+  for (int i = 0; i < 600; i++) {
+    GetWindowText(room, title, 128);
+    if (!wcscmp(title, wanted))
+      return 1;
+    Sleep(16);
+  }
+  fwprintf(stderr, L"Expected %ls, last title %ls\n", wanted, title);
+  return 0;
+}
+static int windowSize(int wide, int editing) {
+  RECT r;
+  if (!GetClientRect(room, &r))
+    return 0;
+  int scale = r.bottom / HOME_H;
+  return scale >= 1 && r.bottom == HOME_H * scale &&
+         r.right == (HOME_W + WING_W * wide + PICKER_W * editing) * scale;
+}
+static int rectMatches(int id, ButtonRect b) {
+  RECT r, client;
+  HWND w = GetDlgItem(room, id);
+  if (!w || !GetClientRect(room, &client) || !GetWindowRect(w, &r))
+    return 0;
+  MapWindowPoints(NULL, room, (POINT *)&r, 2);
+  int scale = client.bottom / HOME_H;
+  return r.left == b.x * scale && r.top == b.y * scale &&
+         r.right == (b.x + b.w) * scale && r.bottom == (b.y + b.h) * scale &&
+         r.right <= client.right && r.bottom <= client.bottom;
+}
+static int checkMap(MapPage map, int wide) {
+  RoomMenu m = {.page = map};
+  Home h = {.decor.wide = wide};
+  if (!windowSize(wide, 0))
+    return 0;
+  for (MapControl k = MC_FIRST; k < MC_COUNT; k++) {
+    if (!!shown(MAP + k) != onMap(&m, k))
+      return 0;
+    if (onMap(&m, k) && !rectMatches(MAP + k, mapButton(&h, k)))
+      return 0;
+  }
+  return 1;
+}
+static int checkPage(int page) {
+  RoomEditor editor = {.page = page, .draft.decor.wide = 1};
+  if (!windowSize(1, 1) || IsWindowVisible(panel))
+    return 0;
+  for (EditControl k = EC_FIRST; k < EC_COUNT; k++) {
+    if (k == EC_REMOVE)
+      continue;
+    if (!!shown(PAGE + k) != inBook(k, page))
+      return 0;
+    if (inBook(k, page) && !rectMatches(PAGE + k, bookButton(&editor, k)))
+      return 0;
+  }
+  return 1;
+}
+// A second launch should restore the modal Home, with the original draft
+// intact. No button from the care panel may cover it.
+static int resumePlanner(void) {
+  click(room, MINIMIZE);
+  if (!IsIconic(room) || IsWindowVisible(panel))
+    return 0;
+  STARTUPINFO si = {.cb = sizeof si};
+  PROCESS_INFORMATION again = {0};
+  if (!CreateProcess(L"Deskies.exe", NULL, NULL, NULL, FALSE, 0, NULL, NULL,
+                     &si, &again))
+    return 0;
+  CloseHandle(again.hThread);
+  int done = WaitForSingleObject(again.hProcess, 5000) == WAIT_OBJECT_0;
+  CloseHandle(again.hProcess);
+  for (int j = 0; j < 250 && IsIconic(room); j++)
+    Sleep(10);
+  return done && !IsIconic(room) && IsWindowVisible(room) &&
+         !IsWindowVisible(panel) && FindWindow(L"DeskiesHome", NULL) == room &&
+         FindWindow(L"DeskiesMochi", NULL) == cat;
+}
+static void press(int key) {
+  PostMessage(room, WM_KEYDOWN, key, 1);
+  PostMessage(room, WM_KEYUP, key, 0xc0000001);
+}
+static void pick(int row, int kind) {
+  click(room, PAGE + swatchFor(row, kind));
+}
+int main(void) {
+  int status = 1;
+  HANDLE lock = INVALID_HANDLE_VALUE;
+  SetProcessDPIAware();
+  setvbuf(stdout, NULL, _IONBF, 0);
+  CHECK(isolatedHome(&files) && launch(1) && currentSave());
+  CHECK(saved.rooms.count == 1 && windowSize(0, 0) && !shown(PREVIOUS_ROOM) &&
+        !shown(NEXT_ROOM));
+  click(room, ROOMS);
+  CHECK(checkMap(MAP_LIST, 0) && !IsWindowVisible(panel) &&
+        !IsWindowEnabled(GetDlgItem(room, MAP + MC_REMOVE)));
+  CHECK(label(room, MAP + MC_GUESTS, L"Guests Off"));
+  press('G');
+  CHECK(waitLabel(MAP + MC_GUESTS, L"Guests On") && currentSave() &&
+        saved.rooms.guests);
+  click(room, MAP + MC_GUESTS);
+  CHECK(waitLabel(MAP + MC_GUESTS, L"Guests Off") && currentSave() &&
+        !saved.rooms.guests);
+  click(room, MAP + MC_ADD);
+  CHECK(checkMap(MAP_ADD, 0));
+  PetSet adopted = saved.family.adopted;
+  CHECK(label(room, MAP + MC_PETS, L"Pet rooms"));
+  press('P');
+  CHECK(waitLabel(MAP + MC_FIRST, L"1. Mochi's Cafe"));
+  CHECK(checkMap(MAP_ADD, 0) && label(room, MAP + MC_PETS, L"Room themes"));
+  click(room, MAP + MC_PREV);
+  CHECK(waitLabel(MAP + MC_LAST, L"64. Astra's Orbit"));
+  click(room, MAP + MC_LAST);
+  CHECK(currentSave() && saved.rooms.count == 1);
+  click(room, MAP + MC_OK);
+  CHECK(currentSave() && saved.rooms.count == 2 && saved.rooms.current == 1 &&
+        saved.family.adopted == adopted && saved.decor.portrait == ASTRA &&
+        saved.decor.pieces[0].kind == favoriteOf(ASTRA) &&
+        saved.decor.pieces[1].kind == TELESCOPE);
+  click(room, ROOMS);
+  click(room, MAP + MC_REMOVE);
+  click(room, MAP + MC_OK);
+  CHECK(currentSave() && saved.rooms.count == 1 && !saved.rooms.current);
+  click(room, MAP + MC_ADD);
+  click(room, MAP + MC_PETS);
+  click(room, MAP + MC_PETS);
+  CHECK(waitLabel(MAP + MC_FIRST, L"1. Blank canvas"));
+  puts("PASS pet room previews, page wrap, adding Astra's room without "
+       "changing adoptions, removal and return to themes");
+  click(room, MAP + MC_OUTSIDE);
+  CHECK(checkMap(MAP_ADD, 0) &&
+        label(room, MAP + MC_FIRST, L"17. Sunny farm") &&
+        label(room, MAP + MC_LAST, L"24. Roof deck"));
+  press('O');
+  CHECK(waitLabel(MAP + MC_FIRST, L"1. Blank canvas"));
+  click(room, MAP + MC_FIRST + FOREST);
+  lock = CreateFile(files.primary, GENERIC_READ, FILE_SHARE_READ, NULL,
+                    OPEN_EXISTING, 0, NULL);
+  CHECK(lock != INVALID_HANDLE_VALUE);
+  click(room, MAP + MC_OK);
+  CHECK(checkMap(MAP_ADD, 0) && currentSave() && saved.rooms.count == 1);
+  CloseHandle(lock);
+  lock = INVALID_HANDLE_VALUE;
+  click(room, MAP + MC_OK);
+  CHECK(!shown(MAP + MC_OK) && IsWindowVisible(panel) && currentSave() &&
+        saved.rooms.count == 2 && saved.rooms.current == 1);
+  CHECK(saved.decor.view == FOREST &&
+        firstOfKind(&saved.decor, VINE_SWING) == 0);
+  CHECK(shown(PREVIOUS_ROOM) && shown(NEXT_ROOM) &&
+        label(room, PREVIOUS_ROOM, L"Previous room"));
+  click(room, NEXT_ROOM);
+  CHECK(currentSave() && saved.rooms.current == 0 && IsWindowVisible(panel));
+  click(room, PREVIOUS_ROOM);
+  CHECK(currentSave() && saved.rooms.current == 1);
+  lock = CreateFile(files.primary, GENERIC_READ, FILE_SHARE_READ, NULL,
+                    OPEN_EXISTING, 0, NULL);
+  CHECK(lock != INVALID_HANDLE_VALUE);
+  click(room, NEXT_ROOM);
+  CHECK(checkMap(MAP_LIST, 0) && currentSave() && saved.rooms.current == 1);
+  CloseHandle(lock);
+  lock = INVALID_HANDLE_VALUE;
+  click(room, MAP + MC_GO);
+  CHECK(currentSave() && saved.rooms.current == 0 && IsWindowVisible(panel));
+  press(VK_NEXT);
+  for (int j = 0; j < 200 && (!currentSave() || saved.rooms.current != 1); j++)
+    Sleep(10);
+  CHECK(currentSave() && saved.rooms.current == 1);
+  press('R');
+  CHECK(waitLabel(ROOMS, L"Close rooms") && !shown(PREVIOUS_ROOM));
+  click(room, MAP + MC_SIZE);
+  CHECK(checkMap(MAP_LIST, 1) && label(room, MAP + MC_SIZE, L"Shrink"));
+  click(room, MAP + MC_NAME);
+  CHECK(checkMap(MAP_NAME, 1));
+  const char *title = "Kiko's Place!";
+  for (const char *c = title; *c; c++)
+    PostMessage(room, WM_CHAR, *c, 1);
+  CHECK(resumePlanner() && checkMap(MAP_NAME, 1));
+  press(VK_RETURN);
+  CHECK(waitLabel(MAP + MC_FIRST + 1, L"2. Kiko's Place!") && currentSave() &&
+        !strcmp(saved.rooms.slots[1].name, title));
+  CHECK(label(room, MAP + MC_PIN, L"Pin for Mochi"));
+  click(room, MAP + MC_PIN);
+  CHECK(label(room, MAP + MC_PIN, L"Unpin Mochi") && currentSave() &&
+        saved.rooms.pinned[MOCHI] == 2);
+  press('P');
+  CHECK(waitLabel(MAP + MC_PIN, L"Pin for Mochi") && currentSave() &&
+        !saved.rooms.pinned[MOCHI]);
+  press('P');
+  CHECK(waitLabel(MAP + MC_PIN, L"Unpin Mochi") && currentSave() &&
+        saved.rooms.pinned[MOCHI] == 2);
+  click(room, MAP + MC_EARLIER);
+  CHECK(currentSave() && saved.rooms.current == 0 &&
+        saved.rooms.pinned[MOCHI] == 1 &&
+        !strcmp(saved.rooms.slots[0].name, title) && saved.decor.wide &&
+        label(room, MAP + MC_FIRST, L"1. Kiko's Place!") &&
+        !IsWindowEnabled(GetDlgItem(room, MAP + MC_EARLIER)));
+  click(room, MAP + MC_LATER);
+  CHECK(currentSave() && saved.rooms.current == 1 &&
+        saved.rooms.pinned[MOCHI] == 2 && saved.decor.wide &&
+        !strcmp(saved.rooms.slots[1].name, title));
+  puts("PASS previous and next room, Page Down, forced failure and retry, "
+       "moving the active room and pins");
+  click(room, MAP + MC_EXPLORE);
+  CHECK(label(room, MAP + MC_EXPLORE, L"Explore On"));
+  click(room, MAP + MC_GO);
+  CHECK(currentSave() && saved.rooms.explore && saved.decor.wide &&
+        windowSize(1, 0));
+  press('U');
+  CHECK(waitHomeTitle(L"Deskies Home - Climbing to loft"));
+  CHECK(waitHomeTitle(L"Deskies Home - Loft"));
+  press('U');
+  CHECK(waitHomeTitle(L"Deskies Home"));
+  puts("PASS loft shortcut, climb and return to the floor");
+  puts("PASS room buttons, save failure and retry, rename by keyboard, "
+       "expansion and exploration");
+  click(room, DECORATE);
+  CHECK(checkPage(0) && label(room, ROOMS, L"Change window view"));
+  click(room, ROOMS);
+  pick(WALL, 3);
+  click(room, PAGE + EC_NEXT);
+  CHECK(checkPage(1));
+  pick(FLOORING, 6);
+  CHECK(resumePlanner() && checkPage(1));
+  puts("PASS minimize and relaunch in Rooms and Decorate, no duplicate pet "
+       "or lost draft");
+  click(room, PAGE + EC_NEXT);
+  CHECK(checkPage(2));
+  pick(CUSHION, 10);
+  pick(RUG, 11);
+  pick(FURNITURE, PIANO);
+  pick(FURNITURE, TRAMPOLINE);
+  click(room, PAGE + EC_NEXT);
+  CHECK(checkPage(3));
+  pick(FURNITURE, BEAR_CRANE);
+  pick(WALL, 12);
+  pick(RUG, 15);
+  click(room, PAGE + EC_NEXT);
+  CHECK(checkPage(4));
+  click(room, PAGE + EC_LIBRARY);
+  CHECK(checkPage(LIBRARY_PAGE));
+  press('P');
+  press('E');
+  press('T');
+  press(VK_SPACE);
+  press('W');
+  CHECK(waitLabel(PAGE + EC_QUERY, L"Find furniture - pet w"));
+  CHECK(!IsWindowEnabled(GetDlgItem(room, PAGE + EC_ITEM + SOFA)));
+  press(VK_ESCAPE);
+  CHECK(waitLabel(PAGE + EC_QUERY, L"Find furniture"));
+  click(room, PAGE + EC_QUERY);
+  const char *wheel = "EXERCISE WHEEL";
+  for (int i = 0; wheel[i]; i++)
+    press(wheel[i]);
+  CHECK(waitLabel(PAGE + EC_QUERY, L"Find furniture - exercise wheel"));
+  CHECK(IsWindowEnabled(GetDlgItem(room, PAGE + EC_ITEM + PET_WHEEL)));
+  press(VK_RETURN);
+  for (int n = 0; n < 250 && !shown(PAGE + EC_REMOVE); n++)
+    Sleep(10);
+  CHECK(shown(PAGE + EC_REMOVE));
+  click(room, PAGE + EC_LIBRARY);
+  CHECK(checkPage(4));
+  pick(FLOORING, 17);
+  pick(CUSHION, 19);
+  click(room, PAGE + EC_NEXT);
+  CHECK(checkPage(LIBRARY_PAGE) &&
+        IsWindowEnabled(GetDlgItem(room, PAGE + EC_ITEM + SOFA)));
+  click(room, PAGE + EC_QUERY);
+  press('K');
+  press('I');
+  press('K');
+  press('O');
+  CHECK(waitLabel(PAGE + EC_QUERY, L"Find furniture - kiko"));
+  CHECK(IsWindowEnabled(GetDlgItem(room, PAGE + EC_ITEM + VINE_SWING)));
+  CHECK(!IsWindowEnabled(GetDlgItem(room, PAGE + EC_ITEM + PET_WHEEL)));
+  click(room, PAGE + EC_CLEAR_QUERY);
+  CHECK(label(room, PAGE + EC_QUERY, L"Find furniture"));
+  click(room, PAGE + EC_NEXT);
+  CHECK(checkPage(YARD_PAGE));
+  for (EditControl c = EC_YARD; c < EC_YARD_END; c++)
+    click(room, PAGE + c);
+  click(room, PAGE + EC_YARD + BROOK);
+  CHECK(waitLabel(ROOMS, L"Change outdoor view"));
+  click(room, ROOMS);
+  click(room, PAGE + EC_NEXT);
+  CHECK(checkPage(DETAILS_PAGE));
+  for (int k = 0; k < DETAIL_ROWS; k++) {
+    for (int j = 0; j < DETAIL_STYLES; j++)
+      click(room, PAGE + detailButton(k, j));
+    click(room, PAGE + detailButton(k, k == WALL_PRINT ? PET_PRINT : k));
+  }
+  // Hidden swatches are inert. The keyboard shortcut still finds a favorite.
+  click(room, PAGE + EC_FIND);
+  CHECK(checkPage(DETAILS_PAGE));
+  press('F');
+  for (int i = 0; i < 200 && !shown(PAGE + EC_FIND); i++)
+    Sleep(10);
+  CHECK(checkPage(0));
+  click(room, PAGE + EC_NEXT);
+  click(room, PAGE + EC_FIND);
+  CHECK(checkPage(0));
+  click(room, SAVE_LAYOUT);
+  CHECK(windowSize(1, 0) && currentSave());
+  CHECK(saved.decor.yard == ISLAND && saved.decor.fence == EDGES - 1 &&
+        saved.decor.path == PATHS - 1);
+  CHECK(saved.decor.count == 6 && saved.decor.wall == 12 &&
+        firstOfKind(&saved.decor, BEAR_CRANE) >= 0 &&
+        firstOfKind(&saved.decor, PET_WHEEL) >= 0 &&
+        saved.decor.flooring == 17 && saved.decor.view == CLOUDS &&
+        saved.decor.cushion == 19 && saved.decor.rug == 15);
+  for (int k = 0; k < DETAIL_ROWS; k++)
+    CHECK(saved.decor.detail[k] == (k == WALL_PRINT ? PET_PRINT : k));
+  click(room, DECORATE);
+  press('O');
+  for (int i = 0; i < 200 && !shown(PAGE + EC_YARD); i++)
+    Sleep(10);
+  CHECK(checkPage(YARD_PAGE));
+  click(room, PAGE + EC_YARD + INSIDE);
+  CHECK(waitLabel(ROOMS, L"Change window view"));
+  press('D');
+  for (int i = 0; i < 200 && !shown(PAGE + EC_DETAIL); i++)
+    Sleep(10);
+  CHECK(checkPage(DETAILS_PAGE));
+  click(room, PAGE + detailButton(WEATHER, 4));
+  click(room, CANCEL_LAYOUT);
+  CHECK(currentSave() && saved.decor.yard == ISLAND &&
+        saved.decor.detail[WEATHER] == 1);
+  Decor before = saved.decor;
+  click(room, ROOMS);
+  click(room, MAP + MC_SIZE);
+  CHECK(checkMap(MAP_LIST, 1) && currentSave() &&
+        sameDecor(&before, &saved.decor));
+  click(room, MAP + MC_FIRST);
+  click(room, MAP + MC_GO);
+  CHECK(windowSize(0, 0) && currentSave() && !saved.rooms.current &&
+        saved.decor.count == 1);
+  click(room, ROOMS);
+  click(room, MAP + MC_FIRST + 1);
+  click(room, MAP + MC_GO);
+  CHECK(currentSave() && windowSize(1, 0) && sameDecor(&before, &saved.decor));
+  CHECK(quit() && launch(1) && windowSize(1, 0) && currentSave() &&
+        sameDecor(&before, &saved.decor));
+  puts("PASS Yards, paths, fences, outdoor views, preserved indoor finishes, "
+       "shortcuts, Cancel and reload");
+  puts("PASS 277 editor controls on eight pages, six pieces, shrink guard and "
+       "restart at expanded width");
+  for (int j = 2; j < MAX_ROOMS; j++) {
+    click(room, ROOMS);
+    click(room, MAP + (j % ROOM_CARDS ? MC_FIRST + j % ROOM_CARDS : MC_ADD));
+    CHECK(checkMap(MAP_ADD, j == 2));
+    if (j >= ROOM_CARDS) {
+      press(VK_NEXT);
+      CHECK(waitLabel(MAP + MC_FIRST, L"9. Neon arcade"));
+    }
+    click(room, MAP + MC_FIRST + j % ROOM_CARDS);
+    click(room, MAP + MC_OK);
+    CHECK(currentSave() && saved.rooms.count == (unsigned)j + 1 &&
+          saved.rooms.current == (unsigned)j && saved.decor.view == j);
+  }
+  click(room, ROOMS);
+  CHECK(!IsWindowEnabled(GetDlgItem(room, MAP + MC_ADD)));
+  CHECK(!IsWindowEnabled(GetDlgItem(room, MAP + MC_COPY)));
+  click(room, MAP + MC_REMOVE);
+  CHECK(checkMap(MAP_REMOVE, 0));
+  click(room, MAP + MC_CANCEL);
+  CHECK(currentSave() && saved.rooms.count == MAX_ROOMS);
+  click(room, MAP + MC_REMOVE);
+  click(room, MAP + MC_OK);
+  CHECK(checkMap(MAP_LIST, 0) && currentSave() &&
+        saved.rooms.count == MAX_ROOMS - 1);
+  CHECK(label(room, MAP + MC_FIRST, L"9. Neon arcade"));
+  click(room, MAP + MC_PREV);
+  CHECK(label(room, MAP + MC_FIRST, L"1. Living room"));
+  click(room, MAP + MC_FIRST + 1);
+  click(room, MAP + MC_COPY);
+  CHECK(currentSave() && windowSize(1, 0) && saved.rooms.count == MAX_ROOMS &&
+        saved.rooms.current == MAX_ROOMS - 1 &&
+        sameDecor(&saved.decor, &before) && !saved.room.toys.food &&
+        saved.rooms.pinned[MOCHI] == 2);
+  click(room, ROOMS);
+  CHECK(label(room, MAP + MC_LAST, L"16. Kiko's Place! 2"));
+  press(VK_LEFT);
+  CHECK(waitLabel(MAP + MC_FIRST, L"1. Living room"));
+  click(room, MAP + MC_FIRST + 1);
+  click(room, MAP + MC_GO);
+  CHECK(windowSize(1, 0));
+  click(room, DOOR);
+  CHECK(!IsWindowEnabled(GetDlgItem(room, ROOMS)));
+  CHECK(waitLabel(DOOR, L"Send Home") && IsWindowVisible(cat));
+  click(room, ROOMS);
+  click(room, MAP + MC_FIRST);
+  click(room, MAP + MC_GO);
+  CHECK(windowSize(0, 0) && label(room, DOOR, L"Send Home"));
+  click(room, DOOR);
+  CHECK(waitLabel(DOOR, L"Let Out") && quit() && launch(1) && currentSave());
+  CHECK(windowSize(1, 0) && saved.rooms.current == 1 &&
+        saved.rooms.pinned[MOCHI] == 2 && saved.rooms.count == MAX_ROOMS &&
+        sameDecor(roomDecor(&saved, MAX_ROOMS - 1), &before) &&
+        sameDecor(roomDecor(&saved, 1), &before));
+  CHECK(quit());
+  puts("PASS 16 rooms, copy, cancel and confirm removal, Let Out, change rooms "
+       "from the desktop, Send Home to a pinned room and reload");
+  status = 0;
+cleanup:
+  if (lock != INVALID_HANDLE_VALUE)
+    CloseHandle(lock);
+  if (child.hProcess) {
+    TerminateProcess(child.hProcess, 1);
+    WaitForSingleObject(child.hProcess, 3000);
+    CloseHandle(child.hProcess);
+  }
+  releaseHome(&files);
+  return status;
+}

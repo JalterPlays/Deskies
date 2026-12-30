@@ -94,7 +94,7 @@ static void modePage(const Pet *p, const PanelState *ui) {
 }
 static void stylePage(const Pet *p, const PanelState *ui) {
   char line[48];
-  starSky(112, p->time);
+  starSky(123, p->time);
   Pet sample = {.species = p->species,
                 .stage = p->stage,
                 .care = p->care,
@@ -102,15 +102,16 @@ static void stylePage(const Pet *p, const PanelState *ui) {
                 .dir = 1,
                 .time = p->time,
                 .support = FLOOR_ID};
-  uiRound(18, 97, 61, 9, 4, 0x53417c);
-  uiRound(20, 96, 57, 6, 3, pets[p->species].accent);
+  uiRound(18, 111, 61, 9, 4, 0x53417c);
+  uiRound(20, 110, 57, 6, 3, pets[p->species].accent);
   render(sample);
-  uiSprite(2, 30, 0, 9, 48, 39, 2);
-  uiText(91, 36, pets[p->species].name, 2, 1, 0xffedc6);
+  // Draw all 48 rows so long ears, antlers and crests stay intact.
+  uiSprite(1, 27, 0, 0, 48, 48, 2);
+  uiText(97, 42, pets[p->species].name, 2, 1, 0xffedc6);
   snprintf(line, sizeof line, "Tier %u", petTier[p->species]);
-  uiText(92, 56, line, 1, 1, 0xaff5d4);
-  uiText(92, 70, pets[p->species].animal, 1, 0, HILITE);
-  uiText(92, 87, stageName[p->stage], 1, 0, 0xffdf85);
+  uiText(98, 64, line, 1, 1, 0xaff5d4);
+  uiText(98, 78, pets[p->species].animal, 1, 0, HILITE);
+  uiText(98, 95, stageName[p->stage], 1, 0, 0xffdf85);
   for (int i = 0; i < COAT_COUNT; i++) {
     int k = PC_COAT + i, chosen = p->coat == (unsigned)i;
     ButtonRect r = pageRect(k);
@@ -119,13 +120,14 @@ static void stylePage(const Pet *p, const PanelState *ui) {
     memset(pixels, 0, sizeof pixels);
     sample.coat = i;
     paintPet(&sample, ROAM);
-    face(22, 5, chosen ? SMILE : BRIGHT);
-    uiSprite(r.x + 8, y + 7, 1, 0, 42, 32, 1);
+    PortraitFrame f = faceBounds[p->species];
+    face(22, f.above + (32 - f.above - f.below) / 2, chosen ? SMILE : BRIGHT);
+    uiSprite(r.x + 8, y + 2, 1, 0, 42, 33, 1);
     paintAs(MOCHI, 0, ROAM);
     if (chosen)
       checkMark(r.x + 41, y + 3, 1);
     const char *label = coatName[p->species][i];
-    uiText(r.x + (r.w - textSpan(label, 1, 0)) / 2, y + 39, label, 1, 0, INK);
+    uiText(r.x + (r.w - textSpan(label, 1, 0)) / 2, y + 36, label, 1, 0, INK);
   }
   if (ui->freePlay) {
     snprintf(line, sizeof line, "Stage  -  %s", stageName[p->stage]);

@@ -1,5 +1,5 @@
 #pragma once
-// Black-box tests. Run on an isolated 1280x800 virtual desktop. No global
+// Black-box tests. Run on an isolated virtual desktop. No global
 // input or application test hooks are needed to track the real overlay.
 #define UNICODE
 #include "save_fixture.h"

@@ -4,7 +4,9 @@
 #include <assert.h>
 
 static int centerX(int id) { return 92 + 152 * (petRow((Species)id) % 4); }
-static int floorY(int id) { return petRow((Species)id) < 4 ? 182 : 343; }
+static int floorY(int id) {
+  return petRow((Species)id) % ROSTER_ROWS < 4 ? 182 : 343;
+}
 static void heading(float t) {
   for (int i = -3; i <= 3; i++)
     for (int j = -3; j <= 3; j++)
@@ -46,7 +48,7 @@ static void demoSprite(Pet *p, int id, float t, int *cx, int *cy) {
              .elapsed = t,
              .support = FLOOR_ID,
              .care = INITIAL_CARE};
-  float u = t - 2.43f - .16f * id;
+  float u = t - 2.43f - .16f * (id % ROSTER_ROWS);
   if (u >= 0 && t < 6.65f) {
     World w = {.area = {0, 0, 640, 560, 0}, .scale = 3};
     p->x = 320;
@@ -81,7 +83,8 @@ static void demoSprite(Pet *p, int id, float t, int *cx, int *cy) {
     p->love = clamp(1.55f - p->elapsed + .1f * (id % 3), 0, 1.3f);
   }
 }
-int main(int argc, char **argv) {
+static int runPage(int argc, char **argv, int page) {
+  int firstPet = page * ROSTER_ROWS;
   setStage();
   const int frames = 17 * FPS;
   int first = argc > 1 ? atoi(argv[1]) : 0, end = argc > 1 ? first + 1 : frames;
@@ -91,7 +94,7 @@ int main(int argc, char **argv) {
     heading(t);
     Pet p[PET_COUNT];
     int x[PET_COUNT], y[PET_COUNT];
-    for (int i = 0; i < PET_COUNT; i++) {
+    for (int i = firstPet; i < firstPet + ROSTER_ROWS; i++) {
       demoSprite(p + i, i, t, x + i, y + i);
       int cy = floorY(i);
       for (int j = -4; j <= 4; j++) {
@@ -104,7 +107,7 @@ int main(int argc, char **argv) {
     for (int j = 0; j < H * 2; j++)
       for (int i = 0; i < W * 2; i++)
         frame[j][i] = canvas[j / 2][i / 2];
-    for (int k = 0; k < PET_COUNT; k++) {
+    for (int k = firstPet; k < firstPet + ROSTER_ROWS; k++) {
       render(p[k]);
       for (int j = 0; j < 48; j++)
         for (int i = 0; i < 48; i++)
@@ -121,3 +124,5 @@ int main(int argc, char **argv) {
   }
   return 0;
 }
+
+int main(int argc, char **argv) { return runPages(argc, argv, runPage); }

@@ -162,6 +162,7 @@ static void profileButton(const PanelState *ui, Control k, const char *label,
   uiText(b.x + (b.w - textSpan(label, 1, bold)) / 2, b.y + 4 + d, label, 1,
          bold, INK);
 }
+#include "portraits.h"
 static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
   const int sky[] = {0x453e77, 0x504681, 0x5b4c8e, 0x68549e,
                      0x795fa7, 0x926bb1, 0xb27bb5};
@@ -207,13 +208,8 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
               : (play || p->activity == WATCH_FISH || p->activity == BAT_DANGLE)
                   ? HUNT
                   : BRIGHT;
-  memset(pixels, 0, sizeof pixels);
   paintPet(p, p->activity);
-  int top = p->species == CLOVER ? 6 : p->species == EMBER ? 4 : 3;
-  body(24, top + 27, 12, 9);
-  scarf(24, top + 18 + bob);
-  face(24, top + bob + asleep, mood);
-  uiSprite(5, 29, 8, 0, 32, 27, 2);
+  carePortrait(p->species, bob + asleep, mood);
   paintAs(MOCHI, 0, ROAM);
   if (asleep) {
     int rise = (int)fmod(p->elapsed * 5, 6);
@@ -442,6 +438,8 @@ static void pageCard(ButtonRect r, int k, int color, const PanelState *ui) {
 #include "bond_panel.h"
 #include "weight_panel.h"
 #include "roster.h"
+#include "index_art.h"
+#include "guide.h"
 #include "update_page.h"
 static inline void renderPanel(const Pet *p, const Toys *t,
                                const PanelState *ui) {
@@ -475,6 +473,13 @@ static inline void renderPanel(const Pet *p, const Toys *t,
       goalsPage(p, ui);
     if (progressButton(ui, ui->focusRow))
       b = pageRect(ui->focusRow);
+  } else if (ui->page == INDEX_PAGE || ui->page == GUIDE_PAGE) {
+    if (ui->page == GUIDE_PAGE)
+      guidePage(p, ui);
+    else
+      indexPage(p, ui);
+    if (inRoster(ui, ui->focusRow))
+      b = panelRow(ui, ui->focusRow);
   } else if (ui->page == PETS_PAGE) {
     roster(p, ui);
     if (ui->focusRow)

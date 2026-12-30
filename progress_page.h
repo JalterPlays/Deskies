@@ -84,8 +84,9 @@ static void progressAction(const PanelState *ui, int k, const char *text,
          r.y + (r.h - 10) / 2 + (ui->pressedRow == k), text, 1, 1, INK);
 }
 static void showcase(Species id, LifeStage stage, double weight, double now,
-                     int x, int y, int scale, int demo) {
+                     int x, int y, int scale, int demo, unsigned coat) {
   Pet sample = {.species = id,
+                .coat = coat,
                 .care.weight = weight,
                 .dir = 1,
                 .time = now,
@@ -97,12 +98,14 @@ static void showcase(Species id, LifeStage stage, double weight, double now,
     sample.trick.duration = 1.8f;
     sample.elapsed = t - 1.3f;
     if (id == CLOVER || id == MOCHI || id == MAPLE || id == EMBER ||
-        id == SUNNY)
+        id == SUNNY || id >= MISO)
       y -= (int)(5 * sinf(3.14159f * trickProgress(&sample)));
   } else if (!demo && t < .72f)
     sample.love = .72f - t;
   render(sample);
-  uiSprite(x, y, 0, 0, 48, 48, scale);
+  // A trick may rise above its platform, but never into the title bar.
+  int skip = y < 27 ? (27 - y + scale - 1) / scale : 0;
+  uiSprite(x, y + skip * scale, 0, skip, 48, 48 - skip, scale);
 }
 static void starterPage(const Pet *p, const PanelState *ui) {
   starSky(72, p->time);
@@ -118,7 +121,7 @@ static void starterPage(const Pet *p, const PanelState *ui) {
     pageCard(r, k, 0xffefd5, ui);
     uiRound(12, y + 2, 52, 45, 3, a->accent);
     uiRound(24, y + 39, 29, 6, 3, 0xb5796d);
-    showcase((Species)i, AGE_BABY, 0, p->time + .95 * i, 14, y - 2, 1, 0);
+    showcase((Species)i, AGE_BABY, 0, p->time + .95 * i, 14, y - 2, 1, 0, 0);
     uiText(71, y + 9, a->name, 1, 1, INK);
     uiText(71, y + 22, a->animal, 1, 0, OUTLINE);
     uiText(71, y + 33, a->trick, 1, 0, 0x714a84);
@@ -129,10 +132,39 @@ static void starterPage(const Pet *p, const PanelState *ui) {
   progressAction(ui, PC_QUICK, "Free Play  -  All pets", 0xbfeddc);
 }
 static const char *const talents[PET_COUNT] = {
-    "Pounces on the laser dot", "Fetches the ball for you",
-    "Does a joyful double hop", "Runs off with the ball",
-    "Rolls and munches bamboo", "Slides on a fluffy belly",
-    "Flies and sneezes sparks", "Bounds and brings it back"};
+    "Pounces on the laser dot",          "Fetches the ball for you",
+    "Does a joyful double hop",          "Runs off with the ball",
+    "Rolls and munches bamboo",          "Slides on a fluffy belly",
+    "Flies and sneezes sparks",          "Bounds and brings it back",
+    [MISO] = "Kneads with both paws",    [SKYE] = "Sings to the moon",
+    [NUGGET] = "Pecks up tiny seeds",    [TAFFY] = "Roots around for truffles",
+    [DAISY] = "Kicks up both heels",     [WOOLLY] = "Bounces like a cloud",
+    [PIP] = "Springy mountain jumps",    [PUDDLE] = "Paddles through puddles",
+    [CIDER] = "Raises both little paws", [BANDIT] = "Washes little treasures",
+    [PEBBLE] = "Floats with a shell",    [CHAI] = "Balances a tangerine",
+    [MANGO] = "Swings by a vine",        [KIKO] = "Leaps with a striped tail",
+    [COCO] = "Claps out a rhythm",       [ATLAS] = "Beats a chest drum",
+    [QUILL] = "Curls up into a ball",    [NOODLE] = "Sways to a tiny flute",
+    [BOBA] = "Blows rainbow bubbles",    [SPROUT] = "Jumps from pad to pad",
+    [FIG] = "Swoops between windows",    [SOL] = "Leaves a trail of sparks",
+    [NOVA] = "Jumps over a rainbow",     [GALE] = "Glides on mighty wings",
+    [PIPPA] = "Reaches for a ribbon",    [PEPPER] = "Plays a shy peekaboo",
+    [LULU] = "Grooms a fluffy mane",     [DOT] = "Trots through cones",
+    [WAFFLE] = "Digs a tiny tunnel",     [FIFI] = "Prances on tiptoe",
+    [SUKI] = "Dashes in a blur",         [BEAN] = "Sneezes up a storm",
+    [LEO] = "Lets out a tiny roar",      [ZUZU] = "Leaps out of the grass",
+    [DASH] = "Races a finish flag",      [NELLY] = "Showers tiny droplets",
+    [HONEY] = "Stretches for leaves",    [FLINT] = "Charges through dust",
+    [MISTY] = "Shows two tiny teeth",    [ZIGGY] = "Gallops in three beats",
+    [KIWI] = "Wraps around a branch",    [ROO] = "Bobs and boxes",
+    [WALNUT] = "Hides a tiny nut",       [FERN] = "Bounds between blooms",
+    [PETAL] = "Puffs flower perfume",    [DOZE] = "Hangs from a branch",
+    [CHURRO] = "Wriggles and twists",    [NIBLET] = "Puffs up both cheeks",
+    [SHELLY] = "Tucks into a shell",     [TANGO] = "Dances across the sky",
+    [HOOT] = "Sails on silent wings",    [PEARL] = "Balances a beach ball",
+    [REX] = "Makes the ground shake",    [ONYX] = "Fans a jeweled hood",
+    [YUKI] = "Summons dancing wisps",    [ASTRA] = "Soars among stars",
+};
 static void offerPage(const Pet *p, const PanelState *ui) {
   Species id = ui->offer;
   const Personality *a = &pets[id];
@@ -143,7 +175,7 @@ static void offerPage(const Pet *p, const PanelState *ui) {
   uiRound(24, 136, 148, 15, 6, 0x594480);
   uiRound(33, 135, 130, 11, 5, a->accent);
   uiRound(62, 136, 72, 8, 3, 0x966b84);
-  showcase(id, AGE_BABY, 0, p->time, 50, 49, 2, 1);
+  showcase(id, AGE_BABY, 0, p->time, 50, 49, 2, 1, 0);
   char line[40];
   snprintf(line, sizeof line, "Tier %u  -  %s", petTier[id], a->animal);
   centeredLine(144, line, 1, 1, HILITE);

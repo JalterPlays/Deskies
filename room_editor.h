@@ -2,6 +2,7 @@
 #include "controls.h"
 #include "home.h"
 #include "placement.h"
+#include "decor_names.h"
 
 // A design session owns a private draft. Periodic and session-end saves may
 // only see committed data. A gesture adds one history entry on release.
@@ -9,13 +10,27 @@ enum { PICKER_W = 210, STUDIO_W = HOME_W + PICKER_W, HISTORY_SIZE = 32 };
 typedef enum {
   EC_NONE,
   EC_FIRST,
-  EC_CANCEL = EC_FIRST + DECOR_ROWS * STYLE_COUNT,
+  EC_CANCEL = EC_FIRST + DECOR_ROWS * SWATCHES_PER_PAGE,
   EC_SAVE,
   EC_REMOVE,
   EC_SOFA,
   EC_BOX,
   EC_FAVORITES,
-  EC_COUNT = EC_FAVORITES + (FURNITURE_COUNT - SCRATCHER)
+  EC_EXTRA = EC_FAVORITES + (FURNITURE_COUNT - SCRATCHER),
+  EC_PREV = EC_EXTRA + (DECOR_ROWS - 1) * (STYLE_COUNT - SWATCHES_PER_PAGE),
+  EC_NEXT,
+  EC_FIND,
+  EC_DETAIL,
+  EC_YARD = EC_DETAIL + DETAIL_ROWS * DETAIL_STYLES,
+  EC_FENCE = EC_YARD + YARD_COUNT,
+  EC_PATH = EC_FENCE + EDGES,
+  EC_YARD_END = EC_PATH + PATHS,
+  EC_LIBRARY = EC_YARD_END,
+  EC_QUERY,
+  EC_CLEAR_QUERY,
+  EC_QUICK_PICK,
+  EC_ITEM,
+  EC_COUNT = EC_ITEM + FURNITURE_COUNT
 } EditControl;
 typedef enum {
   MOVE_NONE,
@@ -32,7 +47,10 @@ typedef struct {
   uint8_t origin[MAX_PIECES]; // Original index plus one, zero for new pieces.
 } Layout;
 typedef struct {
-  int active, error, readOnly;
+  int active, error, readOnly, page, previousBook;
+  char query[25];
+  uint8_t matched[FURNITURE_COUNT];
+  int typing, bestMatch;
   Species species;
   unsigned coat;
   Home draft;
@@ -45,36 +63,135 @@ typedef struct {
   int startX, startY, shiftX, shiftY, moved;
   float elapsed;
 } RoomEditor;
-static const char *const groupName[DECOR_ROWS] = {"Wallpaper", "Flooring",
-                                                  "Furniture", "Bed", "Rug"};
-static const char *const finishName[DECOR_ROWS][FURNITURE_COUNT] = {
-    {"Rose stripe", "Fern garden", "Starry night", "Honey bloom"},
-    {"Maple", "Walnut", "Sea glass", "Checkerboard"},
-    {"Nightstand", "Bookshelf", "Aquarium", "Cat tower", "Sofa",
-     "Cardboard box", "Scratching post", "Kennel", "Bunny tunnel", "Hollow log",
-     "Bamboo grove", "Ice rink", "Ember nest"},
-    {"Lavender", "Strawberry", "Water lily", "Moon cloud"},
-    {"None", "Sunflower", "Ocean braid", "Peach paws"}};
 // Keep the original Win32 control IDs stable when extending a single row.
 static inline int styleCount(int row) {
   return row == FURNITURE ? FURNITURE_COUNT : STYLE_COUNT;
 }
+static inline int swatchesOnPage(int row) {
+  return row == FURNITURE ? FURNITURE_PAGE : SWATCHES_PER_PAGE;
+}
 static inline EditControl swatchFor(int row, int id) {
-  if (row == FURNITURE && id >= STYLE_COUNT)
+  if ((unsigned)row >= DECOR_ROWS || (unsigned)id >= (unsigned)styleCount(row))
+    return EC_NONE;
+  if (id < SWATCHES_PER_PAGE)
+    return (EditControl)(EC_FIRST + row * SWATCHES_PER_PAGE + id);
+  if (row == FURNITURE)
     return (EditControl)(EC_SOFA + id - SOFA);
-  return (EditControl)(EC_FIRST + row * STYLE_COUNT + id);
+  int group = row - (row > FURNITURE);
+  return (EditControl)(EC_EXTRA + group * (STYLE_COUNT - SWATCHES_PER_PAGE) +
+                       id - SWATCHES_PER_PAGE);
 }
 static inline int swatchRow(EditControl c) {
-  if (c >= EC_SOFA && c < EC_COUNT)
+  if (c >= EC_SOFA && c < EC_EXTRA)
     return FURNITURE;
-  return c >= EC_FIRST && c < EC_CANCEL ? (int)(c - EC_FIRST) / STYLE_COUNT
-                                        : -1;
+  if (c >= EC_EXTRA && c < EC_PREV) {
+    int row = (c - EC_EXTRA) / (STYLE_COUNT - SWATCHES_PER_PAGE);
+    return row + (row >= FURNITURE);
+  }
+  return c >= EC_FIRST && c < EC_CANCEL
+             ? (int)(c - EC_FIRST) / SWATCHES_PER_PAGE
+             : -1;
 }
 static inline int swatchOption(EditControl c) {
-  return c >= EC_SOFA && c < EC_COUNT ? SOFA + (int)c - EC_SOFA
-                                      : (int)(c - EC_FIRST) % STYLE_COUNT;
+  if (c >= EC_SOFA && c < EC_EXTRA)
+    return SOFA + (int)c - EC_SOFA;
+  if (c >= EC_EXTRA && c < EC_PREV)
+    return SWATCHES_PER_PAGE +
+           (c - EC_EXTRA) % (STYLE_COUNT - SWATCHES_PER_PAGE);
+  return c >= EC_FIRST && c < EC_CANCEL
+             ? (int)(c - EC_FIRST) % SWATCHES_PER_PAGE
+             : -1;
+}
+enum { LIBRARY_PAGE = DECOR_BOOKS, YARD_PAGE, DETAILS_PAGE, EDITOR_PAGES };
+static const char *const yardName[YARD_COUNT] = {
+    "Indoors", "Farm",      "Brook",    "Beach",    "Alpine",
+    "Sakura",  "Glow wood", "Sky isle", "Roof deck"};
+static const char *const fenceName[EDGES] = {"Open",  "Picket",  "Hedge",
+                                             "Stone", "Flowers", "Wood rail"};
+static const char *const pathName[PATHS] = {"Natural",   "Pebbles", "Bricks",
+                                            "Boardwalk", "Checker", "Petals"};
+static inline const char *yardChoice(EditControl c) {
+  return c >= EC_PATH    ? pathName[c - EC_PATH]
+         : c >= EC_FENCE ? fenceName[c - EC_FENCE]
+                         : yardName[c - EC_YARD];
+}
+static const char *const detailGroup[DETAIL_ROWS] = {
+    "Lighting", "Weather",  "String lights",
+    "Curtains", "Wall art", "Sill + loft"};
+static const char *const detailName[DETAIL_ROWS][DETAIL_STYLES] = {
+    {"Local time", "Morning", "Midday", "Sunset", "Twilight", "Night"},
+    {"Clear", "Rain", "Snow", "Fireflies", "Autumn leaves", "Petals"},
+    {"Fairy lights", "Stars", "Hearts", "Lanterns", "Flower vine", "None"},
+    {"Match wall", "Velvet", "Vanilla", "Berry", "Moss", "Sheer"},
+    {"Paw print", "Pet portrait", "Mountains", "Crescent", "Flowers", "None"},
+    {"Books", "Daisies", "Tea break", "Crystals", "Bonsai", "None"}};
+static inline EditControl detailButton(int row, int style) {
+  return (EditControl)(EC_DETAIL + row * DETAIL_STYLES + style);
+}
+static inline int inBook(EditControl c, int page) {
+  if (c >= EC_QUERY)
+    return c < EC_COUNT && page == LIBRARY_PAGE;
+  if (c == EC_LIBRARY)
+    return 1;
+  if (c >= EC_YARD)
+    return c < EC_YARD_END && page == YARD_PAGE;
+  if (c >= EC_DETAIL)
+    return page == DETAILS_PAGE;
+  if (c == EC_FIND)
+    return page < DECOR_BOOKS;
+  int row = swatchRow(c);
+  if (row < 0)
+    return c > EC_NONE && c < EC_COUNT;
+  return swatchOption(c) / swatchesOnPage(row) == page;
+}
+static inline void switchBook(RoomEditor *e, EditControl c) {
+  if (!e->active || e->moving)
+    return;
+  if (e->page != LIBRARY_PAGE)
+    e->previousBook = e->page;
+  if (c == EC_LIBRARY)
+    e->page = e->page == LIBRARY_PAGE ? e->previousBook : LIBRARY_PAGE;
+  else if (c == EC_FIND)
+    e->page = favoriteOf(e->species) / FURNITURE_PAGE;
+  else
+    e->page = (e->page + EDITOR_PAGES + (c == EC_PREV ? -1 : 1)) % EDITOR_PAGES;
+  e->query[0] = 0;
+  e->typing = e->page == LIBRARY_PAGE;
+  e->hot = e->down = EC_NONE;
+  if (!inBook(e->focus, e->page))
+    e->focus = EC_NONE;
+  e->fullUntil = 0;
 }
 static inline ButtonRect editButton(EditControl c) {
+  if (c == EC_LIBRARY)
+    return (ButtonRect){HOME_W + 5, 4, 23, 19};
+  if (c == EC_QUERY)
+    return (ButtonRect){HOME_W + 6, 31, 137, 19};
+  if (c == EC_CLEAR_QUERY)
+    return (ButtonRect){HOME_W + 183, 31, 20, 19};
+  if (c == EC_QUICK_PICK)
+    return (ButtonRect){HOME_W + 106, 173, 97, 19};
+  if (c >= EC_ITEM && c < EC_COUNT) {
+    int n = c - EC_ITEM;
+    return (ButtonRect){HOME_W + 6 + 20 * (n % 10), 53 + 20 * (n / 10), 18, 19};
+  }
+  if (c >= EC_FENCE && c < EC_YARD_END) {
+    int n = c >= EC_PATH ? c - EC_PATH : c - EC_FENCE;
+    return (ButtonRect){HOME_W + 8 + 33 * n, c >= EC_PATH ? 225 : 185, 29, 25};
+  }
+  if (c >= EC_YARD && c < EC_FENCE) {
+    int n = c - EC_YARD;
+    return (ButtonRect){HOME_W + 8 + 66 * (n % 3), 33 + 46 * (n / 3), 61, 43};
+  }
+  if (c >= EC_DETAIL && c < EC_YARD) {
+    int n = c - EC_DETAIL;
+    return (ButtonRect){HOME_W + 8 + 33 * (n % DETAIL_STYLES),
+                        41 + 37 * (n / DETAIL_STYLES), 29, 25};
+  }
+  if (c == EC_PREV || c == EC_NEXT)
+    return (ButtonRect){HOME_W + (c == EC_PREV ? 32 : 141), 4, 23, 19};
+  if (c == EC_FIND)
+    return (ButtonRect){HOME_W + 8, 140, 193, 12};
   if (c == EC_REMOVE)
     return (ButtonRect){HOME_W + 133, 256, 68, 17};
   if (c == EC_CANCEL)
@@ -84,7 +201,7 @@ static inline ButtonRect editButton(EditControl c) {
   int row = swatchRow(c);
   if (row < 0)
     return (ButtonRect){0};
-  int id = swatchOption(c);
+  int id = swatchOption(c) % swatchesOnPage(row);
   int y = 41 + (row + (row > FURNITURE)) * 37;
   if (row == FURNITURE && id >= SCRATCHER)
     return (ButtonRect){HOME_W + 8 + 28 * (id - SCRATCHER), y + 37, 26, 25};
@@ -92,9 +209,16 @@ static inline ButtonRect editButton(EditControl c) {
     return (ButtonRect){HOME_W + 8 + 33 * id, y, 30, 25};
   return (ButtonRect){HOME_W + 9 + 49 * id, y, 45, 25};
 }
-static inline EditControl editAt(int x, int y) {
+static inline ButtonRect bookButton(const RoomEditor *e, EditControl c) {
+  ButtonRect b = editButton(c);
+  b.x += wing(&e->draft.decor);
+  return b;
+}
+static inline EditControl editAt(const RoomEditor *e, int x, int y) {
   for (int i = EC_FIRST; i < EC_COUNT; i++) {
-    ButtonRect b = editButton((EditControl)i);
+    if (!inBook((EditControl)i, e->page))
+      continue;
+    ButtonRect b = bookButton(e, (EditControl)i);
     if (x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h)
       return (EditControl)i;
   }
@@ -169,7 +293,10 @@ static inline void resetDecor(RoomEditor *e) {
   e->selected = -1;
   e->fullUntil = 0;
   Toys old = e->draft.room.toys;
-  furnishRoom(&e->draft);
+  int wide = e->draft.decor.wide;
+  e->draft.decor = originalDecor();
+  e->draft.decor.wide = wide;
+  stockRoom(&e->draft.room.toys, e->draft.room.world.windows[0]);
   memset(e->origin, 0, sizeof e->origin);
   // Reset styling and coordinates, leaving meals and stored items alone.
   for (int k = BED; k <= BALL; k++)
@@ -189,7 +316,135 @@ static inline void removeSelected(RoomEditor *e) {
   e->fullUntil = 0;
   rememberLayout(e);
 }
+static inline void nextView(RoomEditor *e, int direction) {
+  if (!e->active || e->moving)
+    return;
+  Decor *d = &e->draft.decor;
+  if (d->yard)
+    d->yard = 1 + (d->yard - 1 + YARD_COUNT - 1 + (direction < 0 ? -1 : 1)) %
+                      (YARD_COUNT - 1);
+  else
+    d->view =
+        (d->view + WINDOW_VIEWS + (direction < 0 ? -1 : 1)) % WINDOW_VIEWS;
+  rememberLayout(e);
+}
+static inline const char *itemAction(int id) {
+  const char *action = visitHint(id);
+  return action ? action : "Decoration";
+}
+static inline int acceptsItem(const RoomEditor *e, int id) {
+  return (unsigned)id < FURNITURE_COUNT && (!e->query[0] || e->matched[id]);
+}
+static inline int firstItem(const RoomEditor *e) {
+  if (*e->query && acceptsItem(e, e->bestMatch))
+    return e->bestMatch;
+  for (int i = 0; i < FURNITURE_COUNT; i++)
+    if (acceptsItem(e, i))
+      return i;
+  return -1;
+}
+// Keep all 65 tiles in place. An unmatched item goes dim and cannot be
+// activated. Cache the result on a keystroke rather than in every paint.
+static inline void findItem(RoomEditor *e, int c) {
+  if (!e->active || e->moving || e->page != LIBRARY_PAGE)
+    return;
+  e->typing = 1;
+  e->fullUntil = 0;
+  e->hot = e->focus = EC_NONE;
+  char *q = e->query;
+  e->bestMatch = -1;
+  if (c == 0)
+    q[0] = 0;
+  else
+    typeSearch(q, sizeof e->query, c);
+  if (!*q)
+    return;
+  for (int i = 0; i < FURNITURE_COUNT; i++) {
+    e->matched[i] =
+        petContains(finishName[FURNITURE][i], q) ||
+        petContains(itemAction(i), q) ||
+        (napSpot(i) && petContains("nap sleep rest", q)) ||
+        (hideSpot(i) && petContains("hide", q)) ||
+        (splashSpot(i) && petContains("water splash", q)) ||
+        (bounceSpot(i) && petContains("jump bounce", q)) ||
+        (i == CAT_TOWER && petContains("hanging ball", q)) ||
+        (i == favoriteOf(e->species) && petContains("favorite favourite", q));
+  }
+  // Roo should point to the prize wheel before a partial match on mushroom.
+  // Keep the other tiles lit so the player can still pick any partial match.
+  for (int i = 0; i < PET_COUNT; i++) {
+    int k = favoriteOf((Species)i);
+    if (animalName((Species)i, q)) {
+      e->matched[k] = 1;
+      if (petContains(q, pets[i].name) && petContains(pets[i].name, q))
+        e->bestMatch = k;
+      if (petContains(q, pets[i].animal) && petContains(pets[i].animal, q))
+        e->bestMatch = k;
+    }
+  }
+  for (int i = 0; i < FURNITURE_COUNT; i++) {
+    const char *label = finishName[FURNITURE][i];
+    if (petContains(q, label) && petContains(label, q))
+      e->bestMatch = i;
+  }
+}
 static inline void chooseFinish(RoomEditor *e, EditControl c) {
+  if (c >= EC_QUERY) {
+    if (!e->active || e->page != LIBRARY_PAGE || e->moving || c >= EC_COUNT)
+      return;
+    if (c == EC_QUERY) {
+      e->typing = 1;
+      return;
+    }
+    if (c == EC_CLEAR_QUERY) {
+      findItem(e, 0);
+      return;
+    }
+    int id = c == EC_QUICK_PICK ? favoriteOf(e->species) : (int)c - EC_ITEM;
+    if (c != EC_QUICK_PICK && !acceptsItem(e, id))
+      return;
+    e->typing = 0;
+    c = swatchFor(FURNITURE, id);
+  }
+  if (c == EC_PREV || c == EC_NEXT || c == EC_FIND || c == EC_LIBRARY) {
+    switchBook(e, c);
+    return;
+  }
+  if (e->active && !e->moving && c >= EC_YARD && c < EC_YARD_END) {
+    Decor *yard = &e->draft.decor;
+    // Selecting a path or a fence on a new lawn should give immediate
+    // feedback. The indoor wall, floor and window choices stay in memory.
+    if (c < EC_FENCE)
+      yard->yard = c - EC_YARD;
+    else {
+      if (!yard->yard)
+        yard->yard = PASTURE;
+      if (c < EC_PATH)
+        yard->fence = c - EC_FENCE;
+      else
+        yard->path = c - EC_PATH;
+    }
+    e->selected = -1;
+    e->hover = MOVE_NONE;
+    e->fullUntil = 0;
+    rememberLayout(e);
+    return;
+  }
+  if (e->active && !e->moving && c >= EC_DETAIL && c < EC_YARD) {
+    int row = (c - EC_DETAIL) / DETAIL_STYLES,
+        id = (c - EC_DETAIL) % DETAIL_STYLES;
+    Decor *d = &e->draft.decor;
+    d->detail[row] = id;
+    if (row == WALL_PRINT) {
+      d->portrait = id == PET_PRINT ? e->species : 0;
+      d->portraitCoat = id == PET_PRINT ? e->coat : 0;
+    }
+    e->selected = -1;
+    e->hover = MOVE_NONE;
+    e->fullUntil = 0;
+    rememberLayout(e);
+    return;
+  }
   int group = swatchRow(c);
   if (!e->active || e->moving || group < 0)
     return;
@@ -217,13 +472,14 @@ static inline void chooseFinish(RoomEditor *e, EditControl c) {
       d->rug = id;
   }
   if (group == CUSHION && !e->draft.room.toys.items[BED].visible) {
-    Pet middle = {.x = ROOM_W / 2, .dir = -1};
+    Pet middle = {.x = roomWidth(&e->draft) / 2, .dir = -1};
     placeItem(&e->draft.room.world, &e->draft.room.toys, &middle, BED);
   }
   rememberLayout(e);
 }
 static inline Movable furnishingAt(const RoomEditor *e, int x, int y) {
-  if (!e->active || (unsigned)x >= ROOM_W || (unsigned)y >= ROOM_H)
+  if (!e->active || (unsigned)x >= (unsigned)roomWidth(&e->draft) ||
+      (unsigned)y >= ROOM_H)
     return MOVE_NONE;
   const Decor *d = &e->draft.decor;
   for (int k = BALL; k >= BED; k--) {
@@ -270,11 +526,15 @@ static inline void placeInRoom(Space *s, Layer k, int x, int y) {
   int margin = (int)halfWidth(k) * s->world.scale;
   float best = INFINITY;
   int choiceX = 0, choiceY = 0;
-  for (int i = 0; i < 2; i++) {
-    int shelf = (y < SILL_Y + 74) ^ i;
-    int height = shelf ? SILL_Y : ROOM_H;
-    for (int u = margin; u <= ROOM_W - margin; u++) {
-      if (shelf && !fitsLedge(&s->world, 0, k, u))
+  int loft = s->world.count > 1 && x >= LOFT_LEFT - 80 && y < LOFT_Y + 98;
+  int sill = !loft && y < SILL_Y + 74;
+  // Prefer the surface under the pointer. Only offer the upstairs
+  // shelf when dragging there, so a low drop stays downstairs.
+  for (int i = 0; i < (loft ? 3 : 2); i++) {
+    int ledge = loft ? (i == 0 ? 1 : i == 1 ? -1 : 0) : ((sill ^ i) ? 0 : -1);
+    int height = ledge < 0 ? ROOM_H : s->world.windows[ledge].y;
+    for (int u = margin; u <= s->world.area.r - margin; u++) {
+      if (ledge >= 0 && !fitsLedge(&s->world, ledge, k, u))
         continue;
       int blocked = 0;
       for (Layer other = BED; other <= BALL; other++) {
@@ -294,8 +554,13 @@ static inline void placeInRoom(Space *s, Layer k, int x, int y) {
   a->x = choiceX;
   a->y = choiceY;
   a->vx = a->vy = a->squash = 0;
-  a->support = choiceY == SILL_Y ? SILL_ID : FLOOR_ID;
-  a->base = choiceY == SILL_Y ? s->world.windows[0] : s->world.area;
+  if (choiceY == ROOM_H) {
+    a->support = FLOOR_ID;
+    a->base = s->world.area;
+  } else {
+    a->base = s->world.windows[choiceY == LOFT_Y];
+    a->support = a->base.id;
+  }
 }
 static inline void arrangeAt(RoomEditor *e, int x, int y) {
   if (!e->active || !e->moving)
@@ -308,7 +573,7 @@ static inline void arrangeAt(RoomEditor *e, int x, int y) {
     *d = e->history[e->index].decor;
     slidePiece(d, e->selected, (x + e->shiftX) / 2);
   } else if (e->moving == MOVE_RUG)
-    d->rugX = (int)clamp((x + e->shiftX) / 2, RUG_MIN, RUG_MAX);
+    d->rugX = (int)clamp((x + e->shiftX) / 2, RUG_MIN, rugEnd(d));
   else
     placeInRoom(&e->draft.room, (Layer)e->moving, x + e->shiftX, y + e->shiftY);
 }
@@ -326,7 +591,8 @@ static inline void endArranging(RoomEditor *e, int cancel) {
 // layouts and the current care values are written successfully.
 static inline int applyDecor(const RoomEditor *e, Home *h, Pet *p) {
   if (!e->active || e->readOnly || e->moving || !validDecor(&e->draft.decor) ||
-      h->trip.active)
+      h->trip.active || h->decor.wide != e->draft.decor.wide ||
+      h->rooms.current != e->draft.rooms.current)
     return 0;
   // Remember which towers have already had a climb even after deleting
   // a different piece. A newly added tower always starts with a climb.
@@ -345,6 +611,8 @@ static inline int applyDecor(const RoomEditor *e, Home *h, Pet *p) {
     *a = layout->items[k];
     if (!h->indoors)
       continue;
+    if (h->family.borrower && borrowedItem(&h->family) == k)
+      endFriendTurn(h, p->time);
     if (k == BED && t->inBed && p->activity == NAP) {
       p->x = a->x;
       p->y = a->y;
@@ -353,13 +621,18 @@ static inline int applyDecor(const RoomEditor *e, Home *h, Pet *p) {
     } else if (t->focus == k)
       stopPlay(t, p);
   }
-  if (h->indoors && visiting(p)) {
-    int index = -1;
-    for (int i = 0; i < h->decor.count; i++) {
-      if (e->origin[i] == p->visit.index + 1)
-        index = i;
+  if (h->indoors)
+    for (int j = -1; j < PET_COUNT; j++) {
+      if (j >= 0 && !guestVisible(h, j))
+        continue;
+      Pet *q = j < 0 ? p : &h->family.members[j];
+      if (!visiting(q))
+        continue;
+      int index = -1;
+      for (int i = 0; i < h->decor.count; i++)
+        if (e->origin[i] == q->visit.index + 1)
+          index = i;
+      followFurniture(h, q, index, j >= 0);
     }
-    followFurniture(h, p, index);
-  }
   return 1;
 }

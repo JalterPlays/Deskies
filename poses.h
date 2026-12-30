@@ -180,6 +180,7 @@ static void dragonFlight(Pet p, float t) {
   } else {
     int dip = roundf(3 * sinf(3.14159f * (t - .8f) * 5));
     tail(12, 37, 4, 39, 5, 18);
+    seatedLegs(16, 27, 46);
     paw(16, 46);
     paw(27, 46);
     body(17, 36, 10, 8);
@@ -196,8 +197,13 @@ static void dragonFlight(Pet p, float t) {
     }
   }
 }
+#include "wild_tricks.h"
 static void trickPose(Pet p) {
   float t = trickProgress(&p);
+  if (p.species >= MISO) {
+    wildTrick(p, t);
+    return;
+  }
   if (p.species == SUNNY) {
     float run = clamp((t - .14f) / .70f, 0, 1),
           f = run < .5f ? 2 * run : 2 * run - 1;

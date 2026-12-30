@@ -30,56 +30,59 @@ static void readBack(void) {
 static void layouts(void) {
   int count = 0;
   int combinations = 1;
-  for (int pieces = 0; pieces <= MAX_PIECES;
-       pieces++, combinations *= FURNITURE_COUNT) {
-    for (int code = 0; code < combinations; code++) {
-      int n = code;
-      fresh();
-      Decor *d = &h.decor;
-      for (int i = 0; i < pieces; i++) {
-        assert(addPiece(d, n % FURNITURE_COUNT) == i);
-        n /= FURNITURE_COUNT;
-        assert(validDecor(d));
-      }
-      if (pieces == MAX_PIECES) {
-        Decor before = *d;
-        assert(addPiece(d, CAT_TOWER) < 0 && sameDecor(d, &before));
-      }
-      assert(!removePiece(d, pieces) && !removePiece(d, -1));
-      readBack();
-      renderHome(&h, &p, &(HomeUI){0}, code % 2);
-      for (int i = 0; i < pieces; i++) {
-        for (int x = -7; x <= 329; x += 3) {
-          Decor moved = *d;
-          slidePiece(&moved, i, x);
-          assert(validDecor(&moved));
-          for (int j = 0; j < pieces; j++) {
-            assert(moved.pieces[j].kind == d->pieces[j].kind);
-            assert(pieceAt(&moved, 2 * moved.pieces[j].x, 400) == j);
-          }
+  for (int pieces = 0; pieces <= COZY_PIECES;
+       pieces++, combinations *= FURNITURE_PAGE) {
+    // Check the same day and night layouts in batches, reusing the
+    // wallpaper cache just as the real room does between frames.
+    for (int light = 0; light < 2; light++)
+      for (int code = light; code < combinations; code += 2) {
+        int n = code;
+        fresh();
+        Decor *d = &h.decor;
+        for (int i = 0; i < pieces; i++) {
+          assert(addPiece(d, n % FURNITURE_PAGE) == i);
+          n /= FURNITURE_PAGE;
+          assert(validDecor(d));
         }
-        slidePiece(d, i, rand() % 460 - 70);
-        assert(validDecor(d));
+        if (pieces == COZY_PIECES) {
+          Decor before = *d;
+          assert(addPiece(d, CAT_TOWER) < 0 && sameDecor(d, &before));
+        }
+        assert(!removePiece(d, pieces) && !removePiece(d, -1));
+        readBack();
+        renderHome(&h, &p, &(HomeUI){0}, code % 2);
+        for (int i = 0; i < pieces; i++) {
+          for (int x = -7; x <= 329; x += 3) {
+            Decor moved = *d;
+            slidePiece(&moved, i, x);
+            assert(validDecor(&moved));
+            for (int j = 0; j < pieces; j++) {
+              assert(moved.pieces[j].kind == d->pieces[j].kind);
+              assert(pieceAt(&moved, 2 * moved.pieces[j].x, 400) == j);
+            }
+          }
+          slidePiece(d, i, rand() % 460 - 70);
+          assert(validDecor(d));
+        }
+        readBack();
+        while (d->count) {
+          assert(removePiece(d, rand() % d->count));
+          assert(validDecor(d));
+        }
+        readBack();
+        count++;
       }
-      readBack();
-      while (d->count) {
-        assert(removePiece(d, rand() % d->count));
-        assert(validDecor(d));
-      }
-      readBack();
-      count++;
-    }
   }
   assert(count == 30941);
-  puts(
-      "PASS all 30,941 furniture lists, independent duplicates, crowded drags, "
-      "removals and reload");
+  puts("PASS 30,941 classic furniture lists, independent duplicates, crowded "
+       "drags, "
+       "removals and reload");
 }
 static void edit(void) {
   fresh();
   RoomEditor e = {0};
   assert(beginDecorating(&e, &h));
-  for (int i = 0; i < MAX_PIECES; i++)
+  for (int i = 0; i < COZY_PIECES; i++)
     chooseFinish(&e, (EditControl)(EC_FIRST + 4 * FURNITURE + i));
   assert(e.selected == 3 && e.index == 4);
   int index = e.index;

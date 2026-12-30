@@ -32,7 +32,10 @@ jobs:
           python3 -m pip install --target "$RUNNER_TEMP/zig" --no-deps --only-binary=:all: --require-hashes -r scripts/zig.txt
           echo "ZIG=$RUNNER_TEMP/zig/ziglang/zig" >> "$GITHUB_ENV"
       - name: Test the simulation and build the Windows x64 update
-        run: make -j3 test soak release build/updates.exe build/update-fixture.exe build/progress.exe build/friendship.exe build/weight.exe
+        run: >-
+          make -j3 test soak release build/updates.exe build/update-fixture.exe
+          build/progress.exe build/friendship.exe build/weight.exe
+          build/family.exe build/rooms.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
@@ -45,6 +48,8 @@ jobs:
             build/progress.exe
             build/friendship.exe
             build/weight.exe
+            build/family.exe
+            build/rooms.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -82,6 +87,16 @@ jobs:
         run: |
           .\weight.exe
           if ($LASTEXITCODE -ne 0) { throw "Weight checks failed" }
+      - name: Check every pet, the guide, guest windows and group meals
+        working-directory: build
+        run: |
+          .\family.exe
+          if ($LASTEXITCODE -ne 0) { throw "Roster checks failed" }
+      - name: Check room layouts, lofts, decorating, travel and recovery
+        working-directory: build
+        run: |
+          .\rooms.exe
+          if ($LASTEXITCODE -ne 0) { throw "Home checks failed" }
 
   publish:
     needs: [build, windows]

@@ -28,7 +28,7 @@ static void table(int count) {
     q->care = p.care;
     if (id < count && id % 2) {
       q->screen = 1;
-      q->x = -220 - 75 * id;
+      q->x = -220 - (75 * id) % 1050;
       q->y = 780;
       q->support = FLOOR_ID;
     }
@@ -38,7 +38,7 @@ static void table(int count) {
   limitEnergy(&h.family.members[BISCUIT].care);
 }
 static void finishRound(int count) {
-  for (int i = 0; i < 15000 && t->round.total; i++) {
+  for (int i = 0; i < 120000 && t->round.total; i++) {
     assert(t->round.total == count);
     assert(!feedPets(&h, &p));
     advanceSpace(&h, &p, .008f);
@@ -58,23 +58,39 @@ static void allTogether(void) {
     assert(partySize(&ui) == count && dinerNumber(t) == 1);
     assert(textSpan(mealButton(label, &ui, &p, t), 1, 0) <= 59);
     assert(t->items[BOWL].visible && t->focus == BOWL);
-    int rewards = 0;
-    for (int i = 0; i < 15000 && t->round.total; i++) {
+    int rewards = 0, bites[PET_COUNT] = {0};
+    double stamp[PET_COUNT];
+    for (int j = 0; j < count; j++)
+      stamp[j] = seat(j)->care.hunger;
+    for (int i = 0; i < 120000 && t->round.total; i++) {
       if (i % 8 == 0)
         assert(!feedPets(&h, &p));
       for (int j = 0; j < count; j++)
         assert(t->round.left[j] <= BOWL_BITES);
       rewards += advanceSpace(&h, &p, .008f) == GOAL_MEAL;
+      for (int j = 0; j < count; j++) {
+        double now = seat(j)->care.hunger;
+        if (stamp[j] - now > 1) {
+          assert(fabs((stamp[j] - now) - BITE) < .01);
+          bites[j]++;
+        }
+        stamp[j] = now;
+      }
     }
     assert(rewards == 1 && !t->round.total && !t->food && !h.family.borrower);
     for (int j = 0; j < PET_COUNT; j++) {
       double hunger = seat(j)->care.hunger;
-      assert(j < count ? (hunger >= 13 && hunger < 17) : hunger == 58);
+      // Count actual bites. The first pet may have played several
+      // minutes before the last guest finishes its turn.
+      assert(bites[j] == (j < count ? BOWL_BITES : 0));
+      assert(j < count ? (hunger >= 13 && hunger < 13 + (p.time - 10) / 15 + 1)
+                       : hunger == 58);
     }
     assert(bodyShape(&seat(BISCUIT)->care) == SLIM);
   }
-  puts("PASS 2 through 8 diners across two screens, three real bites each, one "
-       "goal, repeated clicks ignored, inactive pets unchanged");
+  puts(
+      "PASS 2 through 64 diners across two screens, three real bites each, one "
+      "goal, repeated clicks ignored, inactive pets unchanged");
 }
 static void restart(void) {
   table(5);

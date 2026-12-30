@@ -143,6 +143,7 @@ static void stopPlay(Toys *t, Pet *p) {
     relax(p);
   p->bondPlay = (BondPlay){0};
   p->trickQueued = p->trickRequested = 0;
+  p->loftTrip = 0;
   p->hello = 0;
   if (p->activity == TRICK) {
     if (!p->support)

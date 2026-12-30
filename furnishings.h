@@ -289,6 +289,30 @@ static void catTower(float t, const Pet *guest) {
   glint(33, 190, 4);
 }
 #include "favorites.h"
+#include "retreats.h"
+#include "studio_art.h"
+#include "arcade.h"
+#include "haven.h"
+// Use the same artwork to mark the solid rim. Nothing in this pass is
+// copied to the static wall, other furniture or a neighbouring pet.
+static int prepareRim(const Pet *p) {
+  int k = p->visit.kind;
+  if (p->held || p->activity != FAVORITE_PLAY ||
+      (!hasArcadeFront(k) && !hasHavenFront(k)))
+    return 0;
+  memset(rimMask, 0, sizeof rimMask);
+  paintPass = RIM_INK;
+  if (hasArcadeFront(k))
+    arcadeFront(k, p);
+  else
+    havenFront(k, p);
+  paintPass = ROOM_INK;
+  return 1;
+}
+static int behindRim(const Pet *p, int x, int y) {
+  int u = (x - (int)p->visit.center + 60);
+  return (unsigned)u < 120 && (unsigned)y < 480 && rimMask[y / 2][u / 2];
+}
 static void drawPiece(Piece a, float t, float day, const Pet *guest) {
   noise = 129;
   int x = a.x;
@@ -315,16 +339,28 @@ static void drawPiece(Piece a, float t, float day, const Pet *guest) {
     nightstand(x, day);
     break;
   default:
-    favoriteArt(a.kind, t, day, guest);
+    if (a.kind >= HAMMOCK)
+      havenArt(a.kind, t, guest);
+    else if (a.kind >= STAR_ARCADE)
+      arcadeArt(a.kind, t, guest);
+    else if (a.kind >= ARMCHAIR)
+      studioArt(a.kind, t, day, guest);
+    else if (a.kind >= HAY_BALE)
+      retreat(a.kind, t, guest);
+    else
+      favoriteArt(a.kind, t, day, guest);
   }
   offsetX = offsetY = 0;
 }
-static void drawFurniture(const Decor *d, float t, float day,
-                          const Pet *guest) {
-  for (int i = 0; i < d->count; i++)
-    drawPiece(d->pieces[i], t, day,
-              guest && visiting(guest) && guest->visit.index == i ? guest
-                                                                  : NULL);
+static void drawFurniture(const Home *h, float t, float day, const Pet *lead) {
+  const Decor *d = &h->decor;
+  for (int i = 0; i < d->count; i++) {
+    int id = guestUsing(h, i);
+    const Pet *who = (lead && visiting(lead) && lead->visit.index == i) ? lead
+                     : id >= 0 ? &h->family.members[id]
+                               : NULL;
+    drawPiece(d->pieces[i], t, day, who);
+  }
 }
 // A little padded shelf slides out from the cabinet for an eye-level view.
 static void tankShelf(const Pet *p) {

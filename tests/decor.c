@@ -32,44 +32,46 @@ static void combinations(void) {
   // Start with an empty wall so the original nightstand is not an extra copy.
   h.decor.count = 0;
   int count = 0;
-  for (int code = 0; code < 3328; code++) {
-    int n = code;
-    e.active = 0;
-    assert(beginDecorating(&e, &h));
-    for (int i = DECOR_ROWS - 1; i >= 0; i--) {
-      int option = n % styleCount(i);
-      EditControl control = swatchFor(i, option);
-      assert(swatchRow(control) == i && swatchOption(control) == option);
-      selectStyle(i, option);
-      if (i == FURNITURE)
-        assert(e.draft.decor.count == 1 &&
-               e.draft.decor.pieces[0].kind == option);
-      n /= styleCount(i);
+  for (int page = 0; page < DECOR_BOOKS; page++)
+    for (int code = 0; code < 3328; code++) {
+      int n = code;
+      e.active = 0;
+      assert(beginDecorating(&e, &h));
+      for (int i = DECOR_ROWS - 1; i >= 0; i--) {
+        int option = n % swatchesOnPage(i) + page * swatchesOnPage(i);
+        EditControl control = swatchFor(i, option);
+        assert(swatchRow(control) == i && swatchOption(control) == option);
+        selectStyle(i, option);
+        if (i == FURNITURE)
+          assert(e.draft.decor.count == 1 &&
+                 e.draft.decor.pieces[0].kind == option);
+        n /= swatchesOnPage(i);
+      }
+      Home chosen = h;
+      Pet pet = p;
+      assert(applyDecor(&e, &chosen, &pet));
+      assert(sameDecor(&e.draft.decor, &chosen.decor) &&
+             !memcmp(&pet.care, &p.care, sizeof p.care));
+      assert(!memcmp(&chosen.desk, &h.desk, sizeof h.desk));
+      SessionRecord saved;
+      assert(encodeSession(&saved, &chosen, &pet));
+      Home restored = h;
+      Pet back = {0};
+      assert(decodeSession(saved.bytes, SESSION_SIZE, &restored, &back) ==
+             RECORD_OK);
+      assert(sameDecor(&chosen.decor, &restored.decor) &&
+             restored.room.toys.food == 1 && restored.desk.toys.food == 2 &&
+             restored.indoors);
+      assert(!memcmp(&back.care, &p.care, sizeof p.care));
+      renderHome(&restored, &back, &(HomeUI){0}, 0);
+      for (int y = 0; y < HOME_H * 2; y += 21)
+        for (int x = 0; x < HOME_W * 2; x += 19)
+          assert(homeImage[y][x] >> 24 == 255);
+      count++;
     }
-    Home chosen = h;
-    Pet pet = p;
-    assert(applyDecor(&e, &chosen, &pet));
-    assert(sameDecor(&e.draft.decor, &chosen.decor) &&
-           !memcmp(&pet.care, &p.care, sizeof p.care));
-    assert(!memcmp(&chosen.desk, &h.desk, sizeof h.desk));
-    SessionRecord saved;
-    assert(encodeSession(&saved, &chosen, &pet));
-    Home restored = h;
-    Pet back = {0};
-    assert(decodeSession(saved.bytes, SESSION_SIZE, &restored, &back) ==
-           RECORD_OK);
-    assert(sameDecor(&chosen.decor, &restored.decor) &&
-           restored.room.toys.food == 1 && restored.desk.toys.food == 2 &&
-           restored.indoors);
-    assert(!memcmp(&back.care, &p.care, sizeof p.care));
-    renderHome(&restored, &back, &(HomeUI){0}, 0);
-    for (int y = 0; y < HOME_H * 2; y += 21)
-      for (int x = 0; x < HOME_W * 2; x += 19)
-        assert(homeImage[y][x] >> 24 == 255);
-    count++;
-  }
-  assert(count == 3328);
-  puts("PASS all 3,328 designs rendered and survived a save round trip, with "
+  assert(count == 3328 * DECOR_BOOKS);
+  puts("PASS all 16,640 single-page designs rendered and survived a save round "
+       "trip, with "
        "care and both spaces intact");
 }
 static void controls(void) {
@@ -83,17 +85,22 @@ static void controls(void) {
   renderPicker(&e);
   assert(!applyDecor(&e, &h, &p));
   e.readOnly = 0;
-  int measured[EC_COUNT] = {0};
-  for (int y = 0; y < HOME_H; y++)
-    for (int x = 0; x < STUDIO_W; x++)
-      measured[editAt(x, y)]++;
-  for (int i = EC_FIRST; i < EC_COUNT; i++) {
-    ButtonRect b = editButton((EditControl)i);
-    assert(b.x >= HOME_W && b.x + b.w <= STUDIO_W && b.y >= 0 &&
-           b.y + b.h <= HOME_H);
-    assert(measured[i] == b.w * b.h);
-    e.hot = e.focus = e.down = (EditControl)i;
-    renderPicker(&e);
+  for (int page = 0; page < EDITOR_PAGES; page++) {
+    e.page = page;
+    int measured[EC_COUNT] = {0};
+    for (int y = 0; y < HOME_H; y++)
+      for (int x = 0; x < STUDIO_W; x++)
+        measured[editAt(&e, x, y)]++;
+    for (int i = EC_FIRST; i < EC_COUNT; i++) {
+      ButtonRect b = editButton((EditControl)i);
+      assert(b.x >= HOME_W && b.x + b.w <= STUDIO_W && b.y >= 0 &&
+             b.y + b.h <= HOME_H);
+      assert(measured[i] == (inBook((EditControl)i, page) ? b.w * b.h : 0));
+      if (!measured[i])
+        continue;
+      e.hot = e.focus = e.down = (EditControl)i;
+      renderPicker(&e);
+    }
   }
   for (int row = 0; row < DECOR_ROWS; row++)
     for (int i = 0; i < styleCount(row); i++)
@@ -122,8 +129,102 @@ static void controls(void) {
   renderPicker(&e);
   assert(furnishingAt(&e, -1, 100) == MOVE_NONE &&
          furnishingAt(&e, 350, ROOM_H) == MOVE_NONE);
-  puts("PASS 32 picker buttons, distinct thumbnails, undo cap, branching redo, "
-       "reset and no free meals");
+  puts(
+      "PASS 277 picker buttons, distinct thumbnails, undo cap, branching redo, "
+      "reset and no free meals");
+}
+static void query(const char *word) {
+  int at = e.index;
+  findItem(&e, 0);
+  for (int i = 0; word[i]; i++)
+    findItem(&e, word[i]);
+  assert(at == e.index);
+}
+static void furnitureCatalog(void) {
+  static uint32_t tiles[FURNITURE_COUNT][52][52];
+  init();
+  h.decor.count = 0;
+  assert(beginDecorating(&e, &h));
+  for (int page = 0; page < EDITOR_PAGES; page++)
+    if (page != LIBRARY_PAGE) {
+      e.page = page;
+      chooseFinish(&e, EC_LIBRARY);
+      assert(e.page == LIBRARY_PAGE && e.typing);
+      chooseFinish(&e, EC_LIBRARY);
+      assert(e.page == page && !e.typing);
+    }
+  chooseFinish(&e, EC_LIBRARY);
+  assert(e.page == LIBRARY_PAGE);
+  for (int k = 0; k < FURNITURE_COUNT; k++) {
+    const char *name = finishName[FURNITURE][k];
+    assert(textSpan(name, 1, 1) <= 131 && textSpan(itemAction(k), 1, 0) <= 131);
+    query(name);
+    assert(acceptsItem(&e, k) && firstItem(&e) == k);
+    e.hot = EC_ITEM + k;
+    assert(browsedPiece(&e, e.hot) == k);
+    renderPicker(&e);
+    for (int i = 0; i < 52; i++)
+      memcpy(tiles[k][i], &pickerImage[198 + i][9], sizeof tiles[k][i]);
+    for (int j = 0; j < k; j++)
+      assert(memcmp(tiles[j], tiles[k], sizeof tiles[k]));
+    chooseFinish(&e, e.hot);
+    assert(e.draft.decor.count == 1 && e.draft.decor.pieces[0].kind == k);
+    undoDecor(&e, -1);
+    assert(!e.draft.decor.count);
+    query(itemAction(k));
+    assert(acceptsItem(&e, k));
+    if (napSpot(k)) {
+      query("sleep");
+      assert(acceptsItem(&e, k));
+    }
+    if (hideSpot(k)) {
+      query("hide");
+      assert(acceptsItem(&e, k));
+    }
+    if (splashSpot(k)) {
+      query("splash");
+      assert(acceptsItem(&e, k));
+    }
+    if (bounceSpot(k)) {
+      query("jump");
+      assert(acceptsItem(&e, k));
+    }
+  }
+  for (int i = 0; i < PET_COUNT; i++) {
+    e.species = (Species)i;
+    int favorite = favoriteOf(e.species);
+    query(pets[i].animal);
+    assert(acceptsItem(&e, favorite) && firstItem(&e) == favorite);
+    query(pets[i].name);
+    assert(acceptsItem(&e, favorite));
+    assert(firstItem(&e) == favorite);
+    query("favorite");
+    assert(acceptsItem(&e, favorite));
+    query("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz");
+    assert(strlen(e.query) == sizeof e.query - 1 && firstItem(&e) == -1);
+    chooseFinish(&e, EC_ITEM + favorite);
+    assert(!e.draft.decor.count);
+    renderPicker(&e);
+    chooseFinish(&e, EC_QUICK_PICK);
+    assert(e.draft.decor.count == 1 &&
+           e.draft.decor.pieces[0].kind == favorite);
+    undoDecor(&e, -1);
+    chooseFinish(&e, EC_CLEAR_QUERY);
+    assert(!*e.query && browsedPiece(&e, EC_NONE) == favorite);
+  }
+  for (int i = 0; i < 5; i++)
+    chooseFinish(&e, EC_ITEM + SOFA);
+  assert(e.draft.decor.count == COZY_PIECES && e.fullUntil > 0);
+  assert(applyDecor(&e, &h, &p));
+  SessionRecord record;
+  assert(encodeSession(&record, &h, &p));
+  Home back = {.desk.world = h.desk.world};
+  furnishRoom(&back);
+  Pet q = {0};
+  assert(decodeSession(record.bytes, SESSION_SIZE, &back, &q) == RECORD_OK);
+  assert(sameDecor(&back.decor, &h.decor));
+  puts("PASS all 65 searchable furniture previews and actions, all 64 pet "
+       "names and favorites, filters, full rooms, saved placements and undo");
 }
 static void moves(void) {
   init();
@@ -230,7 +331,7 @@ static void migration(void) {
   uint8_t v3[HOME_V3_SIZE];
   memcpy(v3, record.bytes, 108);
   v3[7] = 3;
-  for (int style = 0; style < STYLE_COUNT; style++) {
+  for (int style = 0; style < SWATCHES_PER_PAGE; style++) {
     v3[94] = style;
     put32(v3 + 100, 51 + style);
     put32(v3 + 108, checksumBytes(v3, 108));
@@ -268,9 +369,9 @@ static void migration(void) {
     SessionRecord bad = record;
     uint8_t *d = bad.bytes;
     if (i < 5)
-      d[92 + i] = 5;
+      d[92 + i] = STYLE_COUNT;
     else if (i < 8)
-      d[92 + i] = 1;
+      d[92 + i] = (uint8_t[]){YARD_COUNT, EDGES, PATHS}[i - 5];
     else if (i == 8)
       put32(d + 100, FURNITURE_COUNT);
     else if (i == 9)
@@ -299,11 +400,11 @@ static void migration(void) {
   h.decor.rug = 255;
   assert(!encodeSession(&record, &h, &p));
   puts("PASS 0.7 through 0.10 upgrade and rejection of invalid choices, "
-       "reserved "
-       "fields, "
+       "yard settings, "
        "coordinates and corrupt records");
 }
 int main(void) {
+  furnitureCatalog();
   combinations();
   controls();
   moves();

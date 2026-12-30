@@ -38,7 +38,7 @@ static void play(Species id, BondAction k, int n) {
       abort();
   }
   for (int i = 0; i < tapsNeeded(k); i++)
-    if (n == 14 + (int)id + i * 39 && !respondToPet(p))
+    if (n == 14 + (int)id % ROSTER_ROWS + i * 39 && !respondToPet(p))
       abort();
   for (int j = 0; j < 8; j++)
     advanceSpace(h, p, .005f);
@@ -81,12 +81,13 @@ static void drawPet(Species id) {
             frame[top + 5 * row + dy][left + 5 * col + dx] = pixels[row][col];
 }
 
-int main(int argc, char **argv) {
+static int runPage(int argc, char **argv, int page) {
+  int firstPet = page * ROSTER_ROWS;
   int trace = argc > 1 && !strcmp(argv[1], "--trace");
   int still = argc > 1 && !trace ? atoi(argv[1]) : -1;
   srand(42);
   setStage();
-  for (int id = 0; id < PET_COUNT; id++)
+  for (int id = firstPet; id < firstPet + ROSTER_ROWS; id++)
     prepare((Species)id);
   int tick = 0;
   for (BondAction k = HIGH_FIVE; k < BOND_ACTIONS; k++) {
@@ -94,15 +95,15 @@ int main(int argc, char **argv) {
     snprintf(title, sizeof title, "Bond %u  -  %s", bondAt[k],
              chapters[k].title);
     for (int n = 0; n < chapters[k].frames; n++, tick++) {
-      for (int id = 0; id < PET_COUNT; id++)
+      for (int id = firstPet; id < firstPet + ROSTER_ROWS; id++)
         play((Species)id, k, n);
       if (trace || (still >= 0 && tick != still))
         continue;
       cardTitle(title, tick);
-      for (int id = 0; id < PET_COUNT; id++)
+      for (int id = firstPet; id < firstPet + ROSTER_ROWS; id++)
         portrait((Species)id, k, tick);
       enlargeBoard();
-      for (int id = 0; id < PET_COUNT; id++)
+      for (int id = firstPet; id < firstPet + ROSTER_ROWS; id++)
         drawPet((Species)id);
       writeBoard();
       if (tick == still)
@@ -110,7 +111,11 @@ int main(int argc, char **argv) {
     }
   }
   if (trace)
-    puts("PASS 32 first plays from goal stars to Best friends, including three "
-         "taps in every game");
+    printf("PASS group %d, 32 first plays from goal stars to Best friends, "
+           "including three "
+           "taps in every game\n",
+           page + 1);
   return 0;
 }
+
+int main(int argc, char **argv) { return runPages(argc, argv, runPage); }

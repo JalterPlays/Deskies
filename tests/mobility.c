@@ -59,7 +59,7 @@ static void movement(void) {
                .01);
       }
   puts("PASS measured walking, cursor pursuit, toy chase, manual jumps, laser "
-       "peaks and energy costs for eight pets at five weights and four scales");
+       "peaks and energy costs for 64 pets at five weights and four scales");
 }
 
 static void stamina(void) {
@@ -193,7 +193,7 @@ static void accessToCare(void) {
           assert(s->toys.inBed && p.support == FLOOR_ID && p.activity == NAP);
           assert(bodyShape(&p.care) == (thin ? SLIM : ROUND));
         }
-  puts("PASS all eight underfed and Round pets independently reach food on a "
+  puts("PASS all 64 underfed and Round pets independently reach food on a "
        "ledge and a "
        "bed below, indoors and out at two frame rates");
 }
@@ -258,7 +258,7 @@ static void specialMoves(void) {
       assert(!home.trip.active && p.support == (dir ? SILL_ID : FLOOR_ID));
     }
   }
-  puts("PASS Round pets complete all eight tricks, climb the cat tower and "
+  puts("PASS Round pets complete all 64 tricks, climb the cat tower and "
        "make the round trip from Home to the desktop");
 }
 

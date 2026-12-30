@@ -1,16 +1,31 @@
 // Drive the real panel, decorator and layered windows from a temporary
 // profile on an isolated display. All input is addressed to the child.
 #include "window_fixture.h"
+#include "../room_menu.h"
 
 enum {
   PETS = 213,
   TRICK_BUTTON = 214,
   CHOOSE = 501,
   INVITE = 508,
+  PAGE_NEXT = 565,
+  FIND_PET = 566,
+  PET_FILTER = 567,
+  PET_CLEAR = 568,
+  OPEN_GUIDE = 569,
+  GUIDE_PREV = 682,
+  GUIDE_NEXT = 683,
+  GUIDE_BACK = 684,
+  GUIDE_PICK = 685,
+  GUIDE_COAT = 686,
+  PAGE_PREV = 564,
   SOLO = 515,
   DONE = 516,
   FAVORITES = 426,
-  PORTRAIT = 206
+  PORTRAIT = 206,
+  FOOD = 201,
+  ROOMS = 305,
+  MAP = 700
 };
 static void press(HWND window, int key) {
   PostMessage(window, WM_KEYDOWN, key, 1);
@@ -26,11 +41,49 @@ static int panelPage(int picking) {
   for (int i = 0; i < 300; i++) {
     if (!!shown(panel, PETS) == !picking &&
         !!shown(panel, TRICK_BUTTON) == !picking &&
-        !!shown(panel, CHOOSE) == picking && !!shown(panel, DONE) == picking)
+        !!shown(panel, PAGE_NEXT) == picking && !!shown(panel, DONE) == picking)
       return 1;
     Sleep(10);
   }
   return 0;
+}
+static int petRowId(int i, int invite) {
+  if (i == SUNNY)
+    return 541 + invite;
+  if (i >= MISO)
+    return 570 + 2 * (i - MISO) + invite;
+  return (invite ? INVITE : CHOOSE) + i;
+}
+static int showPet(int i) {
+  int id = petRowId(i, 0);
+  for (int j = 0; j < ROSTER_PAGES - 1 && !shown(panel, id); j++)
+    click(panel, PAGE_NEXT);
+  return shown(panel, id) && shown(panel, id == 541 ? 542 : petRowId(i, 1));
+}
+static int catalogButtons(void) {
+  RECT bounds;
+  if (!GetClientRect(panel, &bounds) || !shown(panel, PET_CLEAR) ||
+      shown(panel, PAGE_NEXT))
+    return 0;
+  int scale = bounds.right / 196;
+  for (int i = 0; i < PET_COUNT; i++) {
+    Species id = rosterOrder[i];
+    RECT tile;
+    if (!shown(panel, petRowId(id, 0)) || shown(panel, petRowId(id, 1)) ||
+        !GetWindowRect(GetDlgItem(panel, petRowId(id, 0)), &tile))
+      return 0;
+    MapWindowPoints(NULL, panel, (POINT *)&tile, 2);
+    if (tile.left != (6 + 23 * (i % 8)) * scale ||
+        tile.top != (53 + 22 * (i / 8)) * scale ||
+        tile.right - tile.left != 22 * scale ||
+        tile.bottom - tile.top != 21 * scale)
+      return 0;
+  }
+  return 1;
+}
+static void typeFind(const char *letters) {
+  for (; *letters; letters++)
+    press(panel, *letters);
 }
 static int waitTitle(const char *part) {
   WCHAR find[60] = {0}, text[160] = {0};
@@ -54,12 +107,13 @@ static HWND guest(int i) {
     GetWindowThreadProcessId(h, &pid);
   return pid == child.dwProcessId ? h : NULL;
 }
-static int visibleFriends(unsigned mask) {
+static int visibleFriends(PetSet mask) {
   for (int n = 0; n < 300; n++) {
     int ok = 1;
     for (int i = 0; i < PET_COUNT; i++) {
       HWND friend = guest(i);
-      if (!friend || !!IsWindowVisible(friend) != !!(mask & (1u << i)))
+      if (!!(friend && IsWindowVisible(friend)) !=
+          !!(mask & petBit((Species)i)))
         ok = 0;
       if (friend && IsWindowVisible(friend)) {
         LONG style = GetWindowLong(friend, GWL_EXSTYLE);
@@ -74,8 +128,19 @@ static int visibleFriends(unsigned mask) {
   }
   return 0;
 }
-static int restored(Species id, unsigned mask) {
-  HANDLE file = CreateFile(files.primary, GENERIC_READ, FILE_SHARE_READ, NULL,
+static int waitMeal(const WCHAR *labelPart) {
+  WCHAR meal[100];
+  for (int i = 0; i < 200; i++) {
+    GetWindowText(GetDlgItem(panel, FOOD), meal, 100);
+    if (wcsstr(meal, labelPart))
+      return 1;
+    Sleep(12);
+  }
+  return 0;
+}
+static int restored(Species id, PetSet mask) {
+  HANDLE file = CreateFile(files.primary, GENERIC_READ,
+                           FILE_SHARE_READ | FILE_SHARE_DELETE, NULL,
                            OPEN_EXISTING, 0, NULL);
   if (file == INVALID_HANDLE_VALUE)
     return 0;
@@ -98,24 +163,105 @@ int main(void) {
   int status = 1;
   SetProcessDPIAware();
   setvbuf(stdout, NULL, _IONBF, 0);
-  CHECK(GetSystemMetrics(SM_CXSCREEN) == 1280 &&
-        GetSystemMetrics(SM_CYSCREEN) == 800);
+  // The grid scales to the runner's actual work area. Check each button
+  // against that scaled grid, including on small desktops.
+  CHECK(GetSystemMetrics(SM_CXSCREEN) >= 800 &&
+        GetSystemMetrics(SM_CYSCREEN) >= 600);
   CHECK(isolatedHome(&files) && seedFamily(&files, 0) && launch(1));
   CHECK(panelPage(0));
+  for (int i = 0; i < PET_COUNT; i++)
+    CHECK(!guest(i));
   click(panel, PETS);
   CHECK(panelPage(1));
   CHECK(label(panel, CHOOSE + BISCUIT, L"Meet Biscuit") &&
         !IsWindowEnabled(GetDlgItem(panel, INVITE + BISCUIT)) &&
         !IsWindowEnabled(GetDlgItem(panel, INVITE)));
+  click(panel, OPEN_GUIDE);
+  CHECK(waitTitle("Guide | Mochi") && shown(panel, GUIDE_NEXT) &&
+        label(panel, GUIDE_PICK, L"Care for Mochi"));
+  for (int i = 0; i < PET_COUNT; i++) {
+    int id = rosterOrder[i];
+    char expected[48];
+    snprintf(expected, sizeof expected, "Guide | %s |", pets[id].name);
+    CHECK(waitTitle(expected) && !shown(panel, CONFIRM_ADOPTION) &&
+          !shown(panel, FIND_PET));
+    for (int coat = 0; coat < COAT_COUNT; coat++)
+      CHECK(shown(panel, GUIDE_COAT + coat));
+    click(panel, GUIDE_NEXT);
+  }
+  CHECK(waitTitle("Guide | Mochi"));
+  press(panel, VK_LEFT);
+  CHECK(waitTitle("Guide | Astra"));
+  press(panel, '2');
+  CHECK(waitTitle("Pegasus | Night"));
+  click(panel, GUIDE_COAT + 2);
+  CHECK(waitTitle("Pegasus | Sunrise"));
+  press(panel, VK_ESCAPE);
+  CHECK(panelPage(1) && waitTitle("Beyond 8/8"));
+  HWND row = GetDlgItem(panel, petRowId(YUKI, 0));
+  PostMessage(row, WM_RBUTTONUP, 0, 0);
+  CHECK(waitTitle("Guide | Yuki") && label(panel, GUIDE_PICK, L"Meet Yuki"));
+  click(panel, GUIDE_PICK);
+  CHECK(waitTitle("Meet Yuki") && shown(panel, CONFIRM_ADOPTION));
+  press(panel, VK_ESCAPE);
+  CHECK(panelPage(1));
+  press(GetDlgItem(panel, petRowId(REX, 0)), VK_F1);
+  CHECK(waitTitle("Guide | Rex"));
+  click(panel, GUIDE_BACK);
+  CHECK(panelPage(1));
+  click(panel, FIND_PET);
+  CHECK(waitTitle("All | 64 matches") && catalogButtons() &&
+        !IsWindowEnabled(GetDlgItem(panel, PET_CLEAR)));
+  click(panel, PET_FILTER);
+  CHECK(waitTitle("Owned | 1 match") &&
+        IsWindowEnabled(GetDlgItem(panel, CHOOSE)) &&
+        !IsWindowEnabled(GetDlgItem(panel, CHOOSE + BISCUIT)));
+  click(panel, PET_FILTER);
+  CHECK(waitTitle("Ready | 63 matches") &&
+        !IsWindowEnabled(GetDlgItem(panel, CHOOSE)));
+  click(panel, PET_FILTER);
+  CHECK(waitTitle("Invited | 0 matches") &&
+        !IsWindowEnabled(GetDlgItem(panel, OPEN_GUIDE)));
+  click(panel, PET_CLEAR);
+  typeFind("RED PANDA");
+  CHECK(waitTitle("1 match | red panda") && catalogButtons() &&
+        IsWindowEnabled(GetDlgItem(panel, petRowId(CIDER, 0))));
+  click(panel, OPEN_GUIDE);
+  CHECK(waitTitle("Guide | Cider") &&
+        !IsWindowEnabled(GetDlgItem(panel, GUIDE_PREV)) &&
+        !IsWindowEnabled(GetDlgItem(panel, GUIDE_NEXT)));
+  click(panel, GUIDE_BACK);
+  CHECK(waitTitle("1 match | red panda") && catalogButtons());
+  puts("PASS all 64 guide cards, coat previews, right-click, keyboard, filters "
+       "and adoption guard");
+  click(panel, CHOOSE + BISCUIT);
+  CHECK(waitTitle("1 match | red panda"));
+  press(panel, VK_RETURN);
+  CHECK(waitTitle("Meet Cider"));
+  press(panel, VK_ESCAPE);
+  CHECK(panelPage(1) && waitTitle("Wild 3/8"));
+  typeFind("PEGASUZ");
+  CHECK(waitTitle("0 matches | pegasuz"));
+  press(panel, VK_BACK);
+  press(panel, 'S');
+  CHECK(waitTitle("1 match | pegasus"));
+  press(panel, VK_ESCAPE);
+  CHECK(waitTitle("All | 64 matches"));
+  press(panel, '8');
+  CHECK(waitTitle("Beyond 8/8") && panelPage(1) &&
+        shown(panel, petRowId(ASTRA, 0)));
   press(panel, VK_ESCAPE);
   CHECK(panelPage(0));
+  puts("PASS 64 native search targets, four filters, typing a species, direct "
+       "adoption preview, hidden row safety and page jumps");
   for (int k = 0; k < PET_COUNT; k++) {
     int i = rosterOrder[k];
     click(panel, PETS);
-    if (i == CLOVER)
-      press(panel, '1' + k);
+    CHECK(showPet(i));
+    if (i == CLOVER || i == TAFFY || i == KIKO || i == FIG)
+      press(panel, '1' + k % ROSTER_ROWS);
     else
-      click(panel, i == SUNNY ? 541 : CHOOSE + i);
+      click(panel, petRowId(i, 0));
     if (i != MOCHI) {
       CHECK(waitTitle("Meet ") && shown(panel, CONFIRM_ADOPTION));
       click(panel, CONFIRM_ADOPTION);
@@ -129,10 +275,14 @@ int main(void) {
     CHECK(waitTitle(pets[i].doing));
     click(panel, PORTRAIT);
   }
-  puts("PASS eight real panel portraits, adoption, keyboard choice, escape and "
+  puts("PASS 64 real panel portraits, adoption, keyboard choice, escape and "
        "every trick");
+  click(panel, PETS);
+  CHECK(showPet(EMBER));
+  click(panel, CHOOSE + EMBER);
+  CHECK(waitTitle("Ember") && panelPage(0));
   click(room, DECORATE);
-  for (int i = 0; i < FURNITURE_COUNT - SCRATCHER; i++)
+  for (int i = 0; i < FURNITURE_PAGE - SCRATCHER; i++)
     CHECK(shown(room, FAVORITES + i));
   click(room, FAVORITES + EMBER);
   click(room, FAVORITES + BISCUIT);
@@ -148,16 +298,32 @@ int main(void) {
   click(panel, PETS);
   CHECK(label(panel, CHOOSE + BISCUIT, L"Switch to Biscuit"));
   for (int i = 0; i < PET_COUNT; i++)
-    if (i != EMBER)
-      click(panel, i == SUNNY ? 542 : INVITE + i);
+    if (i != EMBER) {
+      CHECK(showPet(i));
+      click(panel, petRowId(i, 1));
+    }
+  CHECK(showPet(CLOVER));
   CHECK(label(panel, INVITE + CLOVER, L"Dismiss Clover") && visibleFriends(0));
   click(panel, DONE);
+  click(room, ROOMS);
+  CHECK(label(room, MAP + MC_GUESTS, L"Guests Off"));
+  click(room, MAP + MC_GUESTS);
+  click(room, MAP + MC_GO);
+  CHECK(waitMeal(L"Feed all 3 pets") && visibleFriends(0));
+  click(room, ROOMS);
+  click(room, MAP + MC_SIZE);
+  click(room, MAP + MC_GO);
+  CHECK(waitMeal(L"Feed all 5 pets") && visibleFriends(0));
+  click(panel, FOOD);
+  CHECK(waitMeal(L"Feeding 1 of 5"));
+  puts("PASS cozy and wide guest limits, shared indoor meal and zero stray "
+       "desktop windows");
   click(panel, TRAVEL);
   CHECK(!IsWindowEnabled(GetDlgItem(panel, PETS)));
-  unsigned others = EVERY_PET ^ petBit(EMBER);
+  PetSet others = EVERY_PET ^ petBit(EMBER);
   CHECK(visibleFriends(others) && restored(EMBER, others));
   CHECK(quit() && launch(0) && waitTitle("Ember") && visibleFriends(others));
-  puts("PASS seven independent companion windows, travel lock, saved "
+  puts("PASS 63 independent companion windows, travel lock, saved "
        "invitations "
        "and restart outside");
   HWND dog = guest(BISCUIT);
@@ -184,6 +350,7 @@ int main(void) {
     Sleep(15);
   CHECK(label(panel, TRAVEL, L"Let Out") && quit() && launch(1));
   CHECK(waitTitle("Maple") && visibleFriends(0) &&
+        waitMeal(L"Feed all 5 pets") &&
         restored(MAPLE, EVERY_PET ^ petBit(MAPLE)));
   click(panel, PETS);
   click(panel, SOLO);

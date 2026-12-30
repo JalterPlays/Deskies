@@ -1,0 +1,89 @@
+#pragma once
+#include "decor_names.h"
+
+// A read-only card uses the same live trick, coats, toys and keepsakes as
+// the pet. It never simulates turns, starts a meal or changes a save.
+static void guidePage(const Pet *p, const PanelState *ui) {
+  Species id = ui->guide;
+  const Growth *g = &ui->progress.pets[id];
+  int owned = !!(ui->adopted & petBit(id));
+  int active = p->species == id;
+  char line[80];
+  starSky(124, p->time);
+  uiRound(10, 110, 78, 11, 5, 0x392e5d);
+  uiRound(13, 109, 72, 9, 4, pets[id].accent);
+  uiRound(26, 111, 46, 5, 2, 0x865d80);
+  LifeStage age = owned ? lifeStage(g) : AGE_ADULT;
+  double weight = active                 ? p->care.weight
+                  : owned && ui->members ? ui->members[id].care.weight
+                                         : 0;
+  showcase(id, age, weight, p->time, 1, 27, 2, 1, ui->previewCoat);
+  uiText(97, 35, pets[id].name, 2, 1, INK);
+  uiText(97, 33, pets[id].name, 2, 1, 0xffedc6);
+  uiText(98, 53, pets[id].animal, 1, 0, HILITE);
+  snprintf(line, sizeof line, "Tier %u", petTier[id]);
+  uiText(98, 67, line, 1, 1, 0xbff3d6);
+  snprintf(line, sizeof line, "%02d/%d", petRow(id) + 1, PET_COUNT);
+  uiText(185 - textSpan(line, 1, 0), 67, line, 1, 0, 0xf6d6ff);
+  uiRound(96, 83, 90, 32, 3, 0x493669);
+  uiStar(105, 91, 3, 0xffdb65);
+  uiText(113, 87, "Trick", 1, 0, 0xffd680);
+  uiText(102, 100, pets[id].trick, 1, 1, HILITE);
+  centeredLine(128, talents[id], 1, 1, 0x65395f);
+  for (int c = 0; c < COAT_COUNT; c++) {
+    int k = GC_COAT + c, selected = ui->previewCoat == (unsigned)c;
+    ButtonRect b = rosterRect(k);
+    pageCard(b, k, selected ? 0x94e6c7 : 0xffe3bd, ui);
+    const char *name = coatName[id][c];
+    uiText(b.x + (b.w - textSpan(name, 1, 0)) / 2,
+           b.y + 6 + (ui->pressedRow == k), name, 1, 0, INK);
+    if (selected)
+      uiBox(b.x + 10, b.y + 17, 38, 2, 0x358278);
+  }
+  for (int j = 0; j < 2; j++) {
+    int x = j ? 100 : 9;
+    BondAction a = j ? SPECIAL : SNACK;
+    uiRound(x, 168, 87, 31, 4, j ? 0xe5d5fb : 0xc3f0d4);
+    activityIcon(id, a, x + 14, 184);
+    uiText(x + 26, 172, j ? "Game" : "Snack", 1, 0, j ? 0x6f4176 : 0x296151);
+    const char *name = bondName(id, a);
+    uiText(x + 26, 184, name, 1, textSpan(name, 1, 1) < 59, INK);
+    if (owned && (g->keepsakes & (1u << a)))
+      uiStar(x + 79, 175, 3, 0xcf711b);
+  }
+  uiRound(9, 202, 178, 30, 4, 0xffe2b3);
+  uiIcon(15, 208, ICON_BOX);
+  uiText(38, 206, "Likes", 1, 0, 0x855034);
+  const char *name = finishName[FURNITURE][favoriteOf(id)];
+  uiText(71, 206, name, 1, 1, INK);
+  if (ui->guideRoom && *ui->guideRoom)
+    snprintf(line, sizeof line, "In %s", ui->guideRoom);
+  else
+    snprintf(line, sizeof line, "Try Decorate + F");
+  uiText(38, 218, line, 1, 0, OUTLINE);
+  if (owned)
+    snprintf(line, sizeof line, "%s   %s   Bond %u",
+             active                       ? "Active"
+             : (ui->company & petBit(id)) ? "Invited"
+                                          : "Owned",
+             stageName[age], g->bond);
+  else
+    snprintf(line, sizeof line, "Level %u   %u coins", adoption[id].level,
+             adoption[id].coins);
+  centeredLine(235, line, 1, 0, OUTLINE);
+  progressAction(ui, GC_BACK, "Back", 0xffc9ab);
+  progressAction(ui, GC_PICK,
+                 active  ? "Care"
+                 : owned ? "Switch"
+                         : "Meet",
+                 owned ? 0xa8eed0 : 0xffda82);
+  for (int k = GC_PREV; k <= GC_NEXT; k++) {
+    int enabled = rosterActionable(ui, p->species, k);
+    ButtonRect b = rosterRect(k);
+    pageCard(b, k, enabled ? 0xe7d1fc : 0xe3cdb8, ui);
+    int x = b.x + 11, y = b.y + 11 + (ui->pressedRow == k);
+    for (int i = -4; i <= 4; i++)
+      uiBox(x + (k == GC_PREV ? -1 : 1) * (2 - abs(i)), y + i, 3, 2,
+            enabled ? INK : 0xb08e78);
+  }
+}

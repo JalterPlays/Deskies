@@ -33,10 +33,10 @@ static void adoptionRules(void) {
     assert(!encodeSession(&none, &h, &p));
     assert(!unlockPet(&h, &p, EMBER) && !unlockPet(&h, &p, PET_COUNT));
     assert(unlockPet(&h, &p, (Species)i));
-    assert(h.family.adopted == (1u << i) && p.species == (Species)i);
+    assert(h.family.adopted == petBit((Species)i) && p.species == (Species)i);
     assert(!h.progress.coins && !h.progress.levels);
     reload();
-    assert(h.family.adopted == (1u << i) && p.species == (Species)i);
+    assert(h.family.adopted == petBit((Species)i) && p.species == (Species)i);
     for (int j = 0; j < PET_COUNT; j++) {
       Species id = (Species)j;
       assert(!toggleFriend(&h, &p, id));
@@ -67,7 +67,7 @@ static void adoptionRules(void) {
     }
     assert(h.family.adopted == EVERY_PET);
   }
-  puts("PASS all three starters, 21 paid adoptions, locked invitations, "
+  puts("PASS all three starters, 189 paid adoptions, locked invitations, "
        "levels, balances and reloads");
 }
 static void levelRules(void) {
@@ -314,7 +314,7 @@ static void pagesAndAges(void) {
       }
     }
   }
-  puts("PASS all 48 growth looks, every pose, panel hit targets, keyboard "
+  puts("PASS all 384 growth looks, every pose, panel hit targets, keyboard "
        "focus and purchase visibility");
 }
 int main(void) {

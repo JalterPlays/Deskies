@@ -114,7 +114,7 @@ static void persistence(void) {
     g->bond = 17 + i;
     g->calendar = i * 100;
     g->active = i + .125;
-    g->keepsakes = i + 1;
+    g->keepsakes = (i + 1) & 15;
   }
   SessionRecord saved;
   assert(startBond(&home, &p, CUDDLE));
@@ -125,7 +125,7 @@ static void persistence(void) {
   assert(decodeSession(saved.bytes, SESSION_SIZE, &next, &q) == RECORD_OK);
   assert(!bonding(&q) && q.species == CLOVER);
   for (int i = 0; i < PET_COUNT; i++)
-    assert(next.progress.pets[i].keepsakes == (unsigned)i + 1);
+    assert(next.progress.pets[i].keepsakes == (((unsigned)i + 1) & 15));
   uint8_t v7[HOME_V7_SIZE];
   memcpy(v7, saved.bytes, sizeof v7);
   v7[7] = 7;
@@ -228,7 +228,7 @@ static void animation(void) {
       }
     }
   }
-  puts("PASS distinct snacks and games, readable labels and 8,400 rendered "
+  puts("PASS distinct snacks and games, readable labels and 76,800 rendered "
        "frames at six ages in both directions");
 }
 int main(void) {

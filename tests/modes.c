@@ -1,5 +1,6 @@
 #include "../roaming.h"
 #include "../panel.h"
+#include "v10_fixture.h"
 #include <assert.h>
 #include <stdio.h>
 static Home h;
@@ -90,9 +91,9 @@ static void separate(void) {
     assert(p.species == SUNNY && p.stage == AGE_BABY && p.coat == 0 &&
            h.progress.coins == 36);
   }
-  puts(
-      "PASS separate saves through 42 mode switches, 144 age and coat choices, "
-      "real-time growth isolation, toys, rooms and shared preferences");
+  puts("PASS separate saves through 42 mode switches, 1,152 age and coat "
+       "choices, "
+       "real-time growth isolation, toys, rooms and shared preferences");
 }
 static void damage(void) {
   const int bad[] = {MODE_AT,
@@ -172,10 +173,63 @@ static void upgrade(void) {
   assert(h.progress.pets[EMBER].keepsakes == 15 && h.progress.coins == 148);
   assert(unlockPet(&h, &p, SUNNY) && h.progress.coins == 128);
   restart();
-  assert(h.family.adopted == EVERY_PET && p.species == SUNNY &&
+  assert(h.family.adopted == ((1u << V10_PETS) - 1) && p.species == SUNNY &&
          p.care.weight == 0);
   puts("PASS Free Play before adoption, complete v9 roster migration, "
        "conservative capacity clamp and retriever purchase");
+}
+static void v10(void) {
+  _Static_assert(sizeof previousVersion == HOME_V10_SIZE &&
+                     V10_PROFILE_SIZE == 565,
+                 "v10 save structure");
+  for (int i = 0; i < 2; i++) {
+    uint8_t bytes[HOME_V10_SIZE];
+    memcpy(bytes, previousVersion, sizeof bytes);
+    if (i) {
+      memcpy(bytes, previousVersion + V10_PROFILE_SIZE, V10_PROFILE_SIZE);
+      memcpy(bytes + V10_PROFILE_SIZE, previousVersion, V10_PROFILE_SIZE);
+      memcpy(bytes + sizeof bytes - 4, freePlayChecksum, 4);
+    }
+    emptyProfile(&h, &p, &desk);
+    assert(decodeSession(bytes, sizeof bytes, &h, &p) == RECORD_OK);
+    for (int n = 0; n < 5; n++) {
+      if (h.freePlay) {
+        assert(h.family.adopted == EVERY_PET && p.species == EMBER &&
+               p.coat == 2 && p.stage == AGE_ELDER && h.family.company == 130);
+        assert(h.decor.wall == 2 && h.room.toys.food == 1 && h.indoors);
+        for (int id = 8; id < PET_COUNT; id++)
+          assert(h.progress.pets[id].fixedStage == AGE_ADULT + 1 &&
+                 h.progress.pets[id].bond == 12);
+      } else {
+        assert(h.family.adopted == 255 && h.family.company == 127 &&
+               p.species == SUNNY && p.coat == 2 && p.care.weight == -68.5);
+        assert(h.progress.pets[SUNNY].keepsakes == 13 &&
+               h.progress.pets[SUNNY].active == 37.25 &&
+               h.progress.pets[SUNNY].bond == 44);
+        assert(h.progress.coins == 144 && h.progress.levels == 23);
+        assert(h.decor.count == 4 && h.decor.pieces[3].kind == CAT_TOWER &&
+               h.decor.pieces[3].x == 283);
+        assert(h.room.toys.items[BALL].x == 410 && h.room.toys.food == 2);
+        assert(h.desk.toys.round.total == 8 && !h.indoors);
+        for (int k = 0; k < PET_COUNT; k++)
+          assert(h.desk.toys.round.left[k] ==
+                 (k >= 2 && k < 8 ? k % 3 + 1 : 0));
+      }
+      assert(h.rooms.count == 1 && h.rooms.current == 0 &&
+             !strcmp(h.rooms.slots[0].name, "Living room"));
+      assert(!strcmp(h.prefs.ignored[0], "Reticle.exe") &&
+             h.prefs.display == ALL_SCREENS);
+      Home second;
+      Pet other;
+      assert(otherMode(&h, &p, &second, &other));
+      SessionRecord save;
+      assert(encodeSession(&save, &second, &other));
+      assert(decodeSession(save.bytes, sizeof save, &h, &p) == RECORD_OK);
+    }
+  }
+  puts("PASS v0.12.6 saves, either active mode with all unlocks, coats, pet "
+       "health, half-eaten meals, window preferences, furniture and mode "
+       "changes");
 }
 static void art(void) {
   for (int id = 0; id < PET_COUNT; id++) {
@@ -224,13 +278,14 @@ static void art(void) {
         }
     }
   }
-  puts("PASS 24 distinct coat sprites, 23,040 climb or hang frames and clean "
+  puts("PASS 192 distinct coat sprites, 184,320 climb or hang frames and clean "
        "palette resets");
 }
 int main(void) {
   separate();
   damage();
   upgrade();
+  v10();
   art();
   return 0;
 }

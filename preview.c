@@ -15,7 +15,7 @@ enum {
   ADD_TOWER = 74,
   ADD_BOX = 96,
   SAVE = 124,
-  DOZE = 160,
+  DEMO_DOZE = 160,
   WAKE = 311,
   HIDE = 405,
   BAT = 631,
@@ -49,9 +49,9 @@ static Point cursorPosition(int n) {
       swatchCenter(ADD_BOX + 6, swatchFor(FURNITURE, CARDBOARD)),
       swatchCenter(SAVE - 6, EC_SAVE),
       swatchCenter(SAVE + 6, EC_SAVE),
-      {DOZE - 8, 186, 533},
-      {DOZE + 4, 186, 533},
-      {DOZE + 24, 763, 610},
+      {DEMO_DOZE - 8, 186, 533},
+      {DEMO_DOZE + 4, 186, 533},
+      {DEMO_DOZE + 24, 763, 610},
       {WAKE - 25, 763, 610},
       {WAKE - 6, 880, 543},
       {WAKE + 5, 880, 543},
@@ -77,8 +77,8 @@ static Point cursorPosition(int n) {
 }
 static int pressing(int n, int action) { return n >= action - 4 && n < action; }
 static void pointerArt(Point q, int n) {
-  const int clicks[] = {EDIT, ADD_SOFA, ADD_TOWER, ADD_BOX, SAVE,
-                        DOZE, WAKE,     HIDE,      BAT};
+  const int clicks[] = {EDIT,      ADD_SOFA, ADD_TOWER, ADD_BOX, SAVE,
+                        DEMO_DOZE, WAKE,     HIDE,      BAT};
   for (size_t i = 0; i < sizeof clicks / sizeof clicks[0]; i++) {
     int age = n - clicks[i];
     if (age < 0 || age > 8)
@@ -136,7 +136,7 @@ static void compose(int n, const Home *h, Pet *p, HomeUI ui,
     for (int x = 0; x < W * 2; x++)
       frame[y][x] = canvas[y / 2][x / 2];
   for (int y = 0; y < 2 * HOME_H; y++) {
-    memcpy(&frame[TOP + y][LEFT], homeImage[y], sizeof homeImage[0]);
+    memcpy(&frame[TOP + y][LEFT], homeImage[y], HOME_W * 2 * sizeof(uint32_t));
     if (e->active)
       for (int x = 0; x < 2 * PICKER_W; x++)
         frame[TOP + y][LEFT + HOME_W * 2 + x] = pickerImage[y / 2][x / 2];
@@ -187,7 +187,7 @@ int main(int argc, char **argv) {
       return 1;
     if (e.active) {
       e.elapsed += 1.f / FPS;
-      e.hot = editAt(x, y);
+      e.hot = editAt(&e, x, y);
       e.hover = furnishingAt(&e, u, v);
       e.down = EC_NONE;
       const int actions[] = {ADD_SOFA, ADD_TOWER, ADD_BOX};
@@ -235,10 +235,10 @@ int main(int argc, char **argv) {
       int dangle = target >= 0 && atHangingBall(&h, &p, target, u, v);
       if (target >= 0)
         ui.hint = dangle ? HANGING_BALL : h.decor.pieces[target].kind;
-      if (n == DOZE || n == HIDE || n == BAT) {
-        if (target != (n == DOZE   ? 1
-                       : n == HIDE ? 3
-                                   : 2) ||
+      if (n == DEMO_DOZE || n == HIDE || n == BAT) {
+        if (target != (n == DEMO_DOZE ? 1
+                       : n == HIDE    ? 3
+                                      : 2) ||
             dangle != (n == BAT) || !beginVisit(&h, &p, target, 0, dangle))
           return 1;
         care.notice = NULL;

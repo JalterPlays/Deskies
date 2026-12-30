@@ -1,6 +1,27 @@
 #pragma once
 #include "preview_desktop.h"
 
+// Movies and traces visit all groups. A requested still remains a single
+// frame. Use --page 1..8 before the other arguments for a specific cast.
+static int runPages(int argc, char **argv,
+                    int (*renderPage)(int, char **, int)) {
+  if (argc > 1 && !strcmp(argv[1], "--page")) {
+    if (argc < 3)
+      return 2;
+    int n = atoi(argv[2]);
+    if (n < 1 || n > ROSTER_PAGES)
+      return 2;
+    return renderPage(argc - 2, argv + 2, n - 1);
+  }
+  int count = argc > 1 && argv[1][0] != '-' ? 1 : ROSTER_PAGES;
+  for (int i = 0; i < count; i++) {
+    int result = renderPage(argc, argv, i);
+    if (result)
+      return result;
+  }
+  return 0;
+}
+
 static void plaque(int x, int y, int w, int h, int r, int color) {
   for (int j = 0; j < h; j++) {
     int k = (int)fmaxf(0, r - fminf(j, h - j - 1));

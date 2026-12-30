@@ -51,10 +51,10 @@ static void startGame(int id, int sceneId) {
     Layer item = sceneId == BED_SCENE ? BED : BOWL;
     placeItem(w, toys, p, item);
     toys->items[item].x = 102;
-    p->settle = .38f + .045f * id;
+    p->settle = .38f + .045f * (id % ROSTER_ROWS);
     if (item == BED) {
       p->care.energy = 10;
-      p->nextNap = p->time + .42 + id * .06;
+      p->nextNap = p->time + .42 + (id % ROSTER_ROWS) * .06;
     } else {
       toys->food = 3;
       p->care.hunger = 83;
@@ -69,7 +69,7 @@ static void startGame(int id, int sceneId) {
     q->x = 116;
     q->y = GROUND - 34;
     q->nextClimb = 999;
-    h->family.greetAt = p->time + 1.02 + id * .1;
+    h->family.greetAt = p->time + 1.02 + (id % ROSTER_ROWS) * .1;
   }
 }
 static void playFrame(int id, int sceneId, int n) {
@@ -78,7 +78,7 @@ static void playFrame(int id, int sceneId, int n) {
   Pet *p = &game->p;
   World *w = &h->desk.world;
   Toys *toys = &h->desk.toys;
-  int local = n - 10 - id;
+  int local = n - 10 - id % ROSTER_ROWS;
   float t = local / (float)FPS;
   if (sceneId == CLIMB_SCENE) {
     if (!local && !startClimb(w, p))
@@ -148,7 +148,7 @@ static void playFrame(int id, int sceneId, int n) {
 // Each card is a tiny desktop with a different time of day, a taskbar and
 // one Notes window whose visible border follows the simulation geometry.
 static void miniature(int id, int x, int y, float t) {
-  static const int hues[PET_COUNT][4] = {
+  static const int hues[ROSTER_ROWS][4] = {
       {0x4284b8, 0xffdeac, 0x518ba3, 0x335679},
       {0xbe6b94, 0xffd58f, 0xcd8492, 0x714c78},
       {0x477eb7, 0xabeace, 0x478792, 0x265c65},
@@ -157,7 +157,7 @@ static void miniature(int id, int x, int y, float t) {
       {0x34458f, 0x91e8ec, 0x5c83b0, 0x2a417a},
       {0x372663, 0xef9cbb, 0x9058a0, 0x432760},
       {0x5054a0, 0xffd793, 0xb78494, 0x485781}};
-  const int *c = hues[id];
+  const int *c = hues[id % ROSTER_ROWS];
   int sx = x + 95 - 13 * (id % 4), sy = y + 32 + (id % 2) * 11;
   for (int j = 0; j < 86; j++)
     bar(x, y + j, CARD_W, 1, blend(c[0], c[1], (j / 3 * 3) / 86.f));
@@ -280,7 +280,7 @@ static void drawGame(int id, int sceneId, int n) {
   if (w->count)
     notes(x + w->windows[0].x, y + w->windows[0].y, pets[id].accent,
           game->seen           ? 3
-          : p->support == NOTE ? (n >= 60 + id ? 2 : 1)
+          : p->support == NOTE ? (n >= 60 + id % ROSTER_ROWS ? 2 : 1)
                                : 0);
   for (int k = 0; k < LAYER_COUNT; k++) {
     Layer layer = order[k];
@@ -291,7 +291,7 @@ static void drawGame(int id, int sceneId, int n) {
     layerOrigin(toys, p, layer, 1, &dx, &dy);
     stampActor(x, y, dx, dy);
   }
-  if (sceneId == CURSOR_SCENE && n >= 10 + id)
+  if (sceneId == CURSOR_SCENE && n >= 10 + id % ROSTER_ROWS)
     arrowIcon(x + (int)game->x, y + (int)game->y);
   if (sceneId == FRIEND_SCENE) {
     Pet *q = &game->h.family.members[buddy(id)];
@@ -299,7 +299,8 @@ static void drawGame(int id, int sceneId, int n) {
     stampActor(x, y, (int)q->x - 24, (int)q->y - 47);
   }
 }
-int main(int argc, char **argv) {
+static int runPage(int argc, char **argv, int page) {
+  int firstPet = page * ROSTER_ROWS;
   int trace = argc > 1 && !strcmp(argv[1], "--trace");
   int still = argc > 2 ? atoi(argv[2]) : -1;
   int first = argc > 2 ? atoi(argv[1]) : 0;
@@ -308,14 +309,14 @@ int main(int argc, char **argv) {
   srand(100);
   setStage();
   for (int c = first; c < SCENES; c++) {
-    for (int i = 0; i < PET_COUNT; i++)
+    for (int i = firstPet; i < firstPet + ROSTER_ROWS; i++)
       startGame(i, c);
     for (int n = 0; n < scenes[c].seconds * FPS; n++) {
-      for (int i = 0; i < PET_COUNT; i++)
+      for (int i = firstPet; i < firstPet + ROSTER_ROWS; i++)
         playFrame(i, c, n);
       if (!trace && (still < 0 || still == n)) {
         cardTitle(scenes[c].title, n);
-        for (int i = 0; i < PET_COUNT; i++)
+        for (int i = firstPet; i < firstPet + ROSTER_ROWS; i++)
           drawGame(i, c, n);
         enlargeBoard();
         writeBoard();
@@ -323,7 +324,7 @@ int main(int argc, char **argv) {
           return 0;
       }
     }
-    for (int i = 0; i < PET_COUNT; i++) {
+    for (int i = firstPet; i < firstPet + ROSTER_ROWS; i++) {
       if (!games[i].done) {
         fprintf(stderr,
                 "%s did not finish '%s' (seen %d, activity %d, at %.1f %.1f)\n",
@@ -334,7 +335,11 @@ int main(int argc, char **argv) {
     }
   }
   if (trace)
-    puts("PASS 56 desktop scenes, including all eight pets riding moving "
-         "ledges, falling, playing, eating, napping and greeting");
+    printf("PASS group %d, 56 desktop scenes, including all eight pets riding "
+           "moving "
+           "ledges, falling, playing, eating, napping and greeting\n",
+           page + 1);
   return 0;
 }
+
+int main(int argc, char **argv) { return runPages(argc, argv, runPage); }

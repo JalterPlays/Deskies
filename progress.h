@@ -64,10 +64,30 @@ typedef struct {
 } Progress;
 static const struct {
   unsigned level, coins;
-} adoption[PET_COUNT] = {[MOCHI] = {2, 20},   [BISCUIT] = {2, 20},
-                         [CLOVER] = {2, 20},  [MAPLE] = {4, 50},
-                         [BAMBOO] = {6, 80},  [PICKLES] = {8, 120},
-                         [EMBER] = {12, 180}, [SUNNY] = {2, 20}};
+} adoption[PET_COUNT] = {
+    [MOCHI] = {2, 20},   [BISCUIT] = {2, 20}, [CLOVER] = {2, 20},
+    [MAPLE] = {4, 50},   [BAMBOO] = {6, 80},  [PICKLES] = {8, 120},
+    [EMBER] = {12, 180}, [SUNNY] = {2, 20},   [MISO] = {2, 20},
+    [SKYE] = {3, 25},    [NUGGET] = {2, 15},  [TAFFY] = {3, 25},
+    [DAISY] = {4, 35},   [WOOLLY] = {4, 40},  [PIP] = {5, 50},
+    [PUDDLE] = {3, 30},  [CIDER] = {6, 65},   [BANDIT] = {5, 55},
+    [PEBBLE] = {5, 55},  [CHAI] = {7, 85},    [MANGO] = {5, 60},
+    [KIKO] = {6, 75},    [COCO] = {7, 90},    [ATLAS] = {9, 115},
+    [QUILL] = {4, 40},   [NOODLE] = {5, 50},  [BOBA] = {7, 85},
+    [SPROUT] = {3, 30},  [FIG] = {8, 110},    [SOL] = {14, 200},
+    [NOVA] = {16, 230},  [GALE] = {18, 250},  [PIPPA] = {2, 15},
+    [PEPPER] = {2, 20},  [LULU] = {3, 30},    [DOT] = {3, 25},
+    [WAFFLE] = {3, 25},  [FIFI] = {4, 35},    [SUKI] = {3, 30},
+    [BEAN] = {2, 20},    [LEO] = {7, 95},     [ZUZU] = {7, 90},
+    [DASH] = {8, 100},   [NELLY] = {9, 115},  [HONEY] = {6, 70},
+    [FLINT] = {8, 110},  [MISTY] = {6, 70},   [ZIGGY] = {5, 60},
+    [KIWI] = {6, 70},    [ROO] = {7, 80},     [WALNUT] = {3, 30},
+    [FERN] = {5, 55},    [PETAL] = {4, 45},   [DOZE] = {6, 75},
+    [CHURRO] = {4, 40},  [NIBLET] = {2, 15},  [SHELLY] = {4, 50},
+    [TANGO] = {7, 95},   [HOOT] = {7, 95},    [PEARL] = {6, 85},
+    [REX] = {10, 140},   [ONYX] = {9, 115},   [YUKI] = {20, 275},
+    [ASTRA] = {22, 300},
+};
 
 static inline int firstWithPet(Growth *g, BondAction action) {
   if (!bondAvailable(g->bond, action) || (g->keepsakes & (1u << action)))
@@ -91,7 +111,7 @@ static inline LifeStage lifeStage(const Growth *g) {
     i--;
   return (LifeStage)i;
 }
-static inline void advanceGrowth(Progress *r, unsigned owned, unsigned active,
+static inline void advanceGrowth(Progress *r, PetSet owned, PetSet active,
                                  uint64_t now, double dt) {
   // Do not count a backward clock change twice, or apply any elapsed time
   // from a previous profile to a newly adopted pet.
@@ -99,26 +119,26 @@ static inline void advanceGrowth(Progress *r, unsigned owned, unsigned active,
   if (now > r->lastClock)
     r->lastClock = now;
   for (int i = 0; i < PET_COUNT; i++) {
-    if (!(owned & (1u << i)))
+    if (!(owned & petBit((Species)i)))
       continue;
     Growth *g = &r->pets[i];
     g->calendar += passed < ELDER_SECONDS - g->calendar
                        ? (unsigned)passed
                        : ELDER_SECONDS - g->calendar;
-    if (dt > 0 && (active & (1u << i))) {
+    if (dt > 0 && (active & petBit((Species)i))) {
       g->active += dt;
       if (g->active > ELDER_SECONDS)
         g->active = ELDER_SECONDS;
     }
   }
 }
-static inline int starCount(unsigned stars) {
+static inline int starCount(PetSet stars) {
   int n = 0;
   for (; stars; stars &= stars - 1)
     n++;
   return n;
 }
-static inline int canAdopt(const Progress *r, unsigned owned, Species id) {
+static inline int canAdopt(const Progress *r, PetSet owned, Species id) {
   if (!isPet(id) || (owned & petBit(id)))
     return 0;
   if (!owned)

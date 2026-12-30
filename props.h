@@ -5,7 +5,324 @@ static const Layer order[] = {BED, CAT, BOWL, BALL, LASER};
 
 // Like the pet, each object is a small 48x48 transparent layer. Draw the
 // front bolster over sleeping paws so the cat sits inside the cushion.
+// Front and back share a trim color, even when the front has to be
+// composited on the pet layer during a nap.
+static const char fabric[][3] = {
+    {'k', 'n', 'l'}, {'t', 'i', 'W'}, {'v', 'p', 'w'}, {'J', 'D', 'I'},
+    {'g', 'm', 'G'}, {'v', 'u', 'y'}, {'j', 'p', 'w'}, {'j', 'h', 'o'},
+    {'J', 'D', 'T'}, {'j', 'h', 'l'}, {'D', 'I', 'W'}, {'k', 'n', 'w'},
+    {'n', 'o', 'y'}, {'k', 'n', 'l'}, {'e', 't', 'r'}, {'J', 'v', 'V'}};
+_Static_assert(sizeof fabric / sizeof *fabric == STYLE_COUNT - 4,
+               "Trim for each cushion");
+static void cushionFront(int style) {
+  const char *c = fabric[style - 4];
+  for (int i = -22; i <= 22; i++) {
+    int u = 23 + i, y = 39 - (abs(i) > 16 ? (abs(i) - 16) / 2 : 0);
+    for (int v = 0; v < 8; v++)
+      ink(u, y + v,
+          !v || v == 7 || abs(i) == 22 ? '#'
+          : v == 1                     ? c[2]
+          : v >= 5                     ? c[0]
+                                       : c[1]);
+    if (i % 5 == 0 && i > -20 && i < 20) {
+      ink(u, y + 3, c[2]);
+      ink(u + 1, y + 3, c[2]);
+      ink(u + 1, y + 4, c[2]);
+    }
+  }
+  switch (style) {
+  case 4:
+    draw(20, 39, "..w.w..", ".w.w.w.", "#kykyk#", "#yykyy#", ".#####.");
+    break;
+  case 5:
+    draw(20, 39, ".W.W.W.", "..WWW..", "WWWTWWW", "..WWW..", ".W.W.W.");
+    break;
+  case 6:
+    oval(23, 41, 4, 4, 'v');
+    oval(23, 41, 3, 3, 'i');
+    oval(23, 40, 2, 2, 'W');
+    break;
+  case 7:
+    draw(20, 38, "..TTTTT", "..T...T", "..T...T", ".TT..TT", "TTT.TTT",
+         ".T...T.");
+    break;
+  case 8:
+    draw(19, 39, ".GG...GG.", ".mGG.GGm.", "...GyG...", "...LGL...");
+    break;
+  case 9:
+    draw(19, 38, "...yyy...", "..yTTTy..", ".yTrTTTy.", "..yTTTy..",
+         "...yyy...");
+    break;
+  case 10:
+    draw(20, 38, "..www..", "wwbbpww", "wpbybpw", ".wpbpw.", ".ww.ww.");
+    break;
+  case 11:
+    draw(20, 38, ".#####.", "#hwwhh#", "#wwhhw#", "#######", "..wc...",
+         "..wc...");
+    break;
+  case 12:
+    draw(20, 39, "T.....T", "TT...TT", ".TThTT.", "..ThT..", "...T...");
+    break;
+  case 13:
+    draw(20, 39, "..y.y..", ".yyyyy.", ".yywyy.", "..yyy..", "..y.y..");
+    break;
+  case 14:
+    draw(18, 38, "..##...##..", ".#T#...#h#.", ".###.w.###.", "....WWW....",
+         "..#mmmmm#..");
+    break;
+  case 15:
+    for (int j = 0; j < 9; j++)
+      draw(6 + j * 4, 40, "k.", "k.", "k.", "n.", "k.");
+    break;
+  case 16:
+    draw(20, 39, "n..n..n", ".nn.nn.", "..ny...", "n..n..n", ".nn.nn.");
+    break;
+  case 17:
+    draw(19, 39, "nwwwwwlln", "wwwwwwwll", "wwkwwwkww", "wwww#wwww");
+    break;
+  case 18:
+    draw(19, 38, "....r....", "...rWr...", "r.r...r.r", ".r.....r.",
+         "....r....");
+    break;
+  case 19:
+    draw(19, 38, ".yy....yy", "yy..w....", "yy.www...", "yy..w....",
+         ".yyy.....");
+    break;
+  }
+}
+static void cushionBack(int style) {
+  const char *c = fabric[style - 4];
+  switch (style) {
+  case 4:
+    oval(23, 32, 21, 13, '#');
+    oval(23, 32, 20, 12, 'n');
+    oval(23, 32, 18, 10, 'l');
+    for (int y = 24; y < 34; y += 3)
+      for (int x = 11 + y % 2 * 3; x < 37; x += 6)
+        draw(x, y, "nnnn", "...k");
+    break;
+  case 5:
+    for (int j = 0; j < 2; j++) {
+      int u = 9 + j * 28;
+      oval(u, 24, 6, 6, '#');
+      oval(u, 24, 5, 5, 'w');
+      oval(u, 24, 3, 3, 'b');
+    }
+    oval(23, 32, 19, 14, '#');
+    oval(23, 32, 18, 13, 'W');
+    for (int i = 0; i < 2; i++) {
+      oval(15 + i * 16, 26, 1, 2, '#');
+      oval(12 + i * 22, 29, 2, 1, 'p');
+    }
+    draw(20, 27, "..###..", "...#...", "..#.#..");
+    break;
+  case 6:
+    for (int j = -3; j <= 3; j++) {
+      int x = 23 + j * 5, y = 25 + abs(j) * 3;
+      oval(x, y, 6, 10, '#');
+      oval(x, y, 5, 9, 'p');
+      oval(x - 1, y - 2, 3, 6, 'b');
+      oval(x - 1, y - 3, 1, 4, 'w');
+    }
+    break;
+  case 7:
+    for (int j = 0; j < 6; j++)
+      oval(23, 33, 20 - j, 16 - j, j == 0 || j == 5 ? '#' : j < 3 ? 'T' : 'I');
+    oval(23, 32, 16, 9, 'J');
+    for (int j = 0; j < 2; j++) {
+      int x = 7 + j * 32;
+      oval(x, 32, 7, 9, '#');
+      oval(x, 32, 6, 8, 'D');
+      oval(x, 32, 4, 6, 'I');
+      draw(x - 2, 29, "..T..", ".TT..", "..T..", ".TT..", "TTT..", ".T...");
+    }
+    break;
+  case 8:
+    for (int i = -2; i <= 2; i++) {
+      int x = 23 + i * 8, y = 30 + abs(i) * 2;
+      oval(x, y, 7, 12, '#');
+      oval(x, y, 6, 11, i % 2 ? 'm' : 'G');
+      for (int j = 0; j < 11; j++)
+        ink(x + i * (11 - j) / 6, y - 8 + j, 'L');
+    }
+    break;
+  case 9:
+    for (int x = -19; x <= 19; x++) {
+      int y = 19 + abs(abs(x) - 18) % 18;
+      if (y >= 28)
+        y = 28 - (y - 28);
+      for (int v = y; v < 36; v++)
+        ink(23 + x, v,
+            v == y || abs(x) == 19 ? '#'
+            : v == y + 1           ? 'w'
+            : v > 29               ? 'F'
+                                   : 'y');
+    }
+    for (int j = -1; j <= 1; j++) {
+      oval(23 + j * 18, 19, 3, 3, '#');
+      oval(23 + j * 18, 19, 2, 2, 'H');
+    }
+    oval(23, 26, 3, 4, 'v');
+    oval(23, 26, 2, 3, 'T');
+    ink(22, 25, 'w');
+    break;
+  case 10:
+    for (int j = 0; j < 5; j++) {
+      int x = 23 + roundf(14 * sinf(j * 1.25664f)),
+          y = 32 - roundf(9 * cosf(j * 1.25664f));
+      oval(x, y, 9, 8, '#');
+      oval(x, y, 8, 7, 'p');
+      oval(x, y - 1, 7, 6, 'b');
+      oval(x - 2, y - 3, 4, 2, 'w');
+    }
+    oval(23, 32, 5, 5, 'o');
+    oval(23, 32, 4, 4, 'y');
+    break;
+  case 11:
+    oval(23, 31, 22, 15, '#');
+    oval(23, 31, 21, 14, 'j');
+    oval(23, 29, 19, 12, 'h');
+    for (int j = 0; j < 4; j++)
+      oval(8 + j * 10, 21 + abs(j * 2 - 3) * 2, 3, 3, 'w');
+    oval(23, 34, 20, 6, '#');
+    oval(23, 34, 19, 5, 'f');
+    break;
+  case 12: // two grips and a little directional pad
+    oval(23, 29, 20, 10, '#');
+    oval(23, 29, 19, 9, 'I');
+    for (int s = -1; s <= 1; s += 2) {
+      int x = 23 + s * 13;
+      oval(x, 31, 10, 12, '#');
+      oval(x, 30, 9, 11, 'D');
+      oval(x, 28, 8, 9, 'I');
+      oval(x, 26, 7, 6, 'J');
+    }
+    draw(6, 23, "...TTT...", "...TTT...", "TTTrrrTTT", "TTTrrrTTT", "...TTT...",
+         "...TTT...");
+    draw(32, 22, "...yyy...", "...yly...", ".mm...hh.", ".rr...pp.",
+         "...III...", "...VVV...");
+    draw(19, 23, "...yy...", "........", "TTT..VVi");
+    break;
+  case 13:
+    draw(22, 12, "######", "#TTT#.", "#TT#..", "###...", "#.....");
+    for (int i = -21; i <= 21; i++) {
+      int y = 16 + abs(i) / 2;
+      for (int j = y; j < 38; j++)
+        ink(23 + i, j,
+            j == y || abs(i) == 21 ? '#'
+            : (i + 21) / 6 % 2     ? 'w'
+                                   : 'h');
+    }
+    for (int j = 0; j < 7; j++) {
+      oval(5 + 6 * j, 28, 3, 4, '#');
+      oval(5 + 6 * j, 27, 3, 4, j % 2 ? 'c' : 'h');
+    }
+    oval(23, 35, 9, 6, '#');
+    oval(23, 35, 8, 5, 'J');
+    break;
+  case 14:
+    for (int j = -1; j <= 1; j += 2) {
+      int x = 23 + j * 18;
+      oval(x, 31, 5, 7, '#');
+      oval(x, 30, 4, 6, 't');
+      oval(x, 29, 2, 4, 'r');
+    }
+    oval(23, 31, 19, 16, '#');
+    oval(23, 31, 18, 15, 'I');
+    oval(23, 30, 17, 14, 'W');
+    oval(23, 31, 14, 12, '#');
+    oval(23, 31, 13, 11, 'J');
+    oval(24, 31, 11, 10, 'D');
+    oval(17, 25, 3, 2, 'W');
+    oval(21, 22, 1, 1, 'r');
+    draw(30, 25, ".w.", "www", ".w.");
+    break;
+  case 15:
+    for (int i = 0; i < 3; i++) {
+      int r = 21 - i * 5, x = 23 + (i == 1 ? 2 : 0), y = 32 - i * 5;
+      oval(x, y, r, 7, '#');
+      oval(x, y, r - 1, 6, 'p');
+      oval(x, y - 1, r - 2, 5, 'w');
+      for (int j = -r + 4; j <= r - 4; j += 5)
+        draw(x + j, y - 2 + (j + r) % 3, j % 2 ? "Tm" : i % 2 ? "yh" : "Vp");
+    }
+    oval(23, 16, 5, 4, '#');
+    oval(23, 16, 4, 3, 'h');
+    oval(21, 15, 1, 1, 'w');
+    draw(23, 11, "...gG", "..gG.", ".g...", "g....");
+    break;
+  case 16:
+    for (int i = -2; i <= 2; i++) {
+      int x = 23 + 5 * i, y = 20 + abs(i) * 2;
+      oval(x, y, 4, 8, '#');
+      oval(x, y, 3, 7, 'g');
+      oval(x, y, 1, 6, 'G');
+    }
+    oval(23, 34, 20, 12, '#');
+    oval(23, 34, 19, 11, 'o');
+    oval(23, 33, 18, 10, 'y');
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < 5; j++)
+        draw(7 + j * 7 + i % 2 * 3, 25 + i * 4, "n..n", ".nn.", "..o.");
+    break;
+  case 17:
+    for (int i = 0; i < 15; i++) {
+      int x = 23 + roundf(17 * cosf(i * .41888f)),
+          y = 32 + roundf(12 * sinf(i * .41888f));
+      oval(x, y, 6, 6, '#');
+      oval(x, y, 5, 5, 'k');
+      oval(x, y - 1, 4, 4, 'n');
+    }
+    oval(23, 32, 16, 11, '#');
+    oval(23, 32, 15, 10, 'o');
+    for (int j = -1; j <= 1; j += 2) {
+      oval(23 + j * 11, 22, 5, 4, '#');
+      oval(23 + j * 11, 22, 4, 3, 'l');
+      oval(23 + j * 11, 22, 2, 2, 'p');
+      oval(23 + j * 6, 28, 2, 2, '#');
+      ink(22 + j * 6, 27, 'w');
+    }
+    draw(20, 28, ".c...c.", "cc###cc", "ccw#ccc", "cc###cc");
+    break;
+  case 18:
+    draw(19, 15, "...#....", "#.#m#..#", "r#rmrm#r", "..#m#...", "..#r#...",
+         "..#r#...", "..#r#...");
+    oval(23, 33, 21, 13, '#');
+    oval(23, 32, 20, 12, 'e');
+    oval(23, 31, 19, 11, 't');
+    oval(23, 28, 16, 6, 'T');
+    for (int i = -1; i <= 1; i += 2) {
+      oval(23 + i * 11, 30, 2, 2, '#');
+      ink(22 + i * 11, 29, 'w');
+      oval(23 + i * 14, 33, 3, 1, 'p');
+    }
+    draw(19, 30, ".#......#", "..######.", "...wwww..");
+    break;
+  case 19:
+    for (int i = 0; i < 20; i++) {
+      int x = 23 + (19 - i) * (19 - i) / 32, w = 2 + i * 3 / 4;
+      for (int j = -w; j <= w; j++)
+        ink(x + j, 14 + i, !i || abs(j) == w ? '#' : j < w - 4 ? 'v' : 'J');
+    }
+    draw(21, 19, "..y..", ".yyy.", "yywyy", ".yyy.", "..y..");
+    oval(23, 33, 23, 6, '#');
+    oval(23, 32, 22, 5, 'J');
+    oval(23, 31, 20, 4, 'u');
+    oval(23, 29, 17, 3, 'y');
+    draw(20, 27, "#######", "#wwwww#", "#wvvvw#", "#wwwww#", "#######");
+    break;
+  }
+  oval(23, 37, 22, 8, '#');
+  oval(23, 37, 21, 7, c[0]);
+  oval(23, 37, 20, 6, c[2]);
+  oval(23, 38, 18, 5, 'c');
+  oval(23, 37, 16, 3, 'w');
+}
 static void bolster(int style) {
+  if (style >= 4) {
+    cushionFront(style);
+    return;
+  }
   if (style) {
     char outer = style == 1 ? 'j' : style == 2 ? 'g' : 'e';
     char fill = style == 1 ? 'h' : style == 2 ? 'm' : 't';
@@ -53,6 +370,11 @@ static void bolster(int style) {
     draw(10 + 8 * i + (i >= 2 ? 2 : 0), 42, "ii");
 }
 static void bedArt(int style) {
+  if (style >= 4) {
+    cushionBack(style);
+    cushionFront(style);
+    return;
+  }
   if (style) {
     if (style == 1) {
       oval(23, 32, 19, 11, '#');

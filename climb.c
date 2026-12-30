@@ -9,8 +9,8 @@ static World wall = {.area = {0, 0, 180, 1600, 0},
                      .windows = {{75, 120, 156, 1500, 2}}};
 static uint32_t reel[TILE_H * 2][TILE_W * 4];
 static Pet cast[PET_COUNT];
-static void card(int i) {
-  Species id = rosterOrder[i];
+static void card(int i, int page) {
+  Species id = rosterOrder[page * ROSTER_ROWS + i];
   Pet p = cast[id];
   int accent = pets[id].accent;
   uiBox(0, 0, TILE_W, TILE_H, 0x2f2348);
@@ -60,25 +60,28 @@ static void card(int i) {
            TILE_W * 4);
 }
 int main(void) {
-  for (int i = 0; i < PET_COUNT; i++)
-    cast[i] = (Pet){.species = (Species)i,
-                    .activity = CLIMB,
-                    .route = {.window = wall.windows[0], .side = 1},
-                    .dir = 1,
-                    .time = 1,
-                    .x = 60,
-                    .y = 1484,
-                    .care = INITIAL_CARE,
-                    .stage = i == CLOVER ? AGE_BABY : AGE_ADULT};
-  for (int frame = 0; frame < CLIMB_FPS * 6; frame++) {
-    for (int i = 0; i < PET_COUNT; i++) {
-      assert(cast[i].activity == CLIMB);
-      card(i);
-      for (int k = 0; k < 5; k++)
-        step(&wall, &cast[i], 1.f / (5 * CLIMB_FPS));
+  for (int page = 0; page < ROSTER_PAGES; page++) {
+    for (int i = 0; i < PET_COUNT; i++)
+      cast[i] = (Pet){.species = (Species)i,
+                      .activity = CLIMB,
+                      .route = {.window = wall.windows[0], .side = 1},
+                      .dir = 1,
+                      .time = 1,
+                      .x = 60,
+                      .y = 1484,
+                      .care = INITIAL_CARE,
+                      .stage = i == CLOVER ? AGE_BABY : AGE_ADULT};
+    for (int frame = 0; frame < CLIMB_FPS * 6; frame++) {
+      for (int i = 0; i < ROSTER_ROWS; i++) {
+        Species id = rosterOrder[page * ROSTER_ROWS + i];
+        assert(cast[id].activity == CLIMB);
+        card(i, page);
+        for (int k = 0; k < 5; k++)
+          step(&wall, &cast[id], 1.f / (5 * CLIMB_FPS));
+      }
+      if (fwrite(reel, sizeof reel, 1, stdout) != 1)
+        return 1;
     }
-    if (fwrite(reel, sizeof reel, 1, stdout) != 1)
-      return 1;
   }
   return 0;
 }

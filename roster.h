@@ -1,33 +1,50 @@
 #pragma once
 // Use the same heads as the full-size sprites, including each animal's
 // ear flicks, markings and expression. No second portrait asset to maintain.
+static const char *rosterBreed(Species id) {
+  if (id == SUNNY)
+    return "Golden";
+  if (id == PEPPER)
+    return "Fold";
+  if (id == COCO)
+    return "Chimp";
+  return pets[id].animal;
+}
 static void roster(const Pet *p, const PanelState *ui) {
   uiBox(2, 27, 192, 15, 0x544483);
-  uiText(10, 31, "Pets", 1, 1, 0xffedc6);
+  unsigned page = ui->rosterPage % ROSTER_PAGES;
   char header[20];
+  snprintf(header, sizeof header, "%s %u/%d", collection[page], page + 1,
+           ROSTER_PAGES);
+  uiText(6, 31, header, 1, 0, 0xffedc6);
   snprintf(header, sizeof header, "Lv %u", ui->progress.levels + 1);
   if (ui->freePlay)
-    uiText(62, 31, "Free Play", 1, 1, 0xbff8dd);
+    uiText(79, 31, "Free Play", 1, 1, 0xbff8dd);
   else {
-    uiText(55, 31, header, 1, 1, 0xbff8dd);
-    smallCoin(96, 29);
+    uiText(76, 31, header, 1, 0, 0xbff8dd);
+    smallCoin(107, 29);
     snprintf(header, sizeof header, "%u", ui->progress.coins);
-    uiText(112, 31, header, 1, 0, 0xffedc6);
+    uiText(121, 31, header, 1, 0, 0xffedc6);
   }
-  uiText(155, 31, "Invite", 1, 0, HILITE);
-  int count = 0;
+  int count = starCount(ui->company);
+  if (ui->indoors && ui->guestsOn && count)
+    snprintf(header, sizeof header, "%d here", starCount(ui->roomGuests));
+  else
+    snprintf(header, sizeof header, count ? "%d in" : "Invite", count);
+  uiText(172 - textSpan(header, 1, 0) / 2, 31, header, 1, 0, HILITE);
   for (int i = 0; i < PET_COUNT; i++) {
+    if (petPage((Species)i) != (int)page)
+      continue;
     const Personality *a = &pets[i];
     int k = RC_CHOOSE + i, add = RC_INVITE + i;
     ButtonRect r = rosterRect(k), b = rosterRect(add);
     int active = p->species == (Species)i,
-        adopted = ui->adopted & petBit((Species)i);
+        adopted = !!(ui->adopted & petBit((Species)i));
     int invited = (ui->company & petBit((Species)i)) != 0;
-    count += invited;
+    int here = ui->indoors && (ui->roomGuests & petBit((Species)i));
     int y = r.y + (ui->pressedRow == k);
-    pageCard(r, k, active ? 0xffdea0 : 0xffefd5, ui);
+    pageCard(r, k, active ? 0xffdea0 : here ? 0xd6f8ed : 0xffefd5, ui);
     uiRound(r.x + 3, y + 2, 34, 19, 3, a->accent);
-    memset(pixels, 0, sizeof pixels);
     paintAs((Species)i, p->time, ROAM);
     paintCoat(ui->progress.pets[i].coat);
     brush.stage = lifeStage(&ui->progress.pets[i]);
@@ -38,15 +55,14 @@ static void roster(const Pet *p, const PanelState *ui) {
     Face mood = ui->hotRow == k || ui->hotRow == add ? SMILE
                 : fmod(p->time + .53 * i, 3.9) < .11 ? DREAM
                                                      : BRIGHT;
-    face(22, i == CLOVER || i == EMBER ? 3 : 2, mood);
-    uiSprite(r.x + 4, y + 1, 6, 1, 32, 20, 1);
-    paintAs(MOCHI, 0, ROAM);
-    uiText(r.x + 39, y + 3, a->name, 1, 1, INK);
-    char breed[28];
-    snprintf(breed, sizeof breed, "T%u %s", petTier[i],
-             i == SUNNY ? "Golden" : a->animal);
-    uiText(r.x + 39, y + 12, breed, 1, 0, OUTLINE);
-    char cost[12];
+    miniFace((Species)i, mood, r.x + 4, y + 1, 32, 20);
+    uiText(r.x + 38, y + 3, a->name, 1, 1, INK);
+    char tier[8];
+    snprintf(tier, sizeof tier, "T%u", petTier[i]);
+    uiRound(r.x + 82, y + 2, 13, 10, 2, a->accent);
+    uiText(r.x + 83, y + 3, tier, 1, 0, INK);
+    uiText(r.x + 38, y + 12, rosterBreed((Species)i), 1, 0, OUTLINE);
+    char cost[20];
     int ready = canAdopt(&ui->progress, ui->adopted, (Species)i);
     int level = ui->progress.levels + 1 < adoption[i].level;
     snprintf(cost, sizeof cost, level ? "Lv %u" : "%u",
@@ -90,6 +106,11 @@ static void roster(const Pet *p, const PanelState *ui) {
       }
       uiBox(x - 1, v - 1, 2, 2, HILITE);
     } else {
+      if (here) {
+        for (int j = 0; j < 5; j++)
+          uiBox(x - j, v - 9 + j, 2 * j + 1, 1, 0x593448);
+        uiBox(x - 4, v - 4, 9, 2, 0x593448);
+      }
       uiBox(x - 6, v - 1, 13, 3, INK);
       if (!invited)
         uiBox(x - 1, v - 6, 3, 13, INK);
@@ -103,9 +124,14 @@ static void roster(const Pet *p, const PanelState *ui) {
            b.y + 7 + (ui->pressedRow == k), label, 1, 1,
            k == RC_SOLO && !count ? 0x886452 : INK);
   }
-  char info[18];
-  snprintf(info, sizeof info, count ? "%d invited" : "+ to invite", count);
-  uiText((PANEL_W - textSpan(info, 1, 0)) / 2, 253, info, 1, 0, INK);
-  const char *line = ui->indoors ? "on Let Out" : "on desktop";
-  uiText((PANEL_W - textSpan(line, 1, 0)) / 2, 264, line, 1, 0, OUTLINE);
+  for (int k = RC_PREV; k <= RC_NEXT; k++) {
+    ButtonRect b = rosterRect(k);
+    pageCard(b, k, 0xdec6fd, ui);
+    int x = b.x + (b.w - 3) / 2, y = b.y + 10 + (ui->pressedRow == k),
+        sign = k == RC_PREV ? -1 : 1;
+    for (int i = -4; i <= 4; i++)
+      uiBox(x + sign * (2 - abs(i)), y + i, 3, 2, INK);
+  }
+  progressAction(ui, RC_INDEX, "Find", 0xffdd92);
+  progressAction(ui, RC_GUIDE, "Guide", 0xccecff);
 }

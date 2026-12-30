@@ -34,8 +34,13 @@ static void sideAge(int x, int y, int blink) {
     }
   }
 }
+#include "wild_climb.h"
 static void sideHead(const Pet *p, int x, int y, int flick) {
   Species id = p->species;
+  if (id >= MISO) {
+    wildSideHead(p, x, y, flick);
+    return;
+  }
   Coat a = coats[id];
   int shade = brush.size > 0 ? 1 : 0;
   if (id == MOCHI || id == BISCUIT || id == MAPLE) {
@@ -152,6 +157,13 @@ static void grip(int x, int y, int at, int tip, int rear) {
     paw(at - 1, tip + 3);
     return;
   }
+  if (id >= MISO && (hooves(id) || wingedBiped(id))) {
+    limb(x, y, at - 2, tip, 'o');
+    oval(at, tip, 3, 3, '#');
+    oval(at, tip, 2, 2, wingedBiped(id) && !rear ? '3' : '6');
+    ink(at + 1, tip, wingedBiped(id) ? '1' : '#');
+    return;
+  }
   char fur = (id == BAMBOO || id == MAPLE) ? 'K' : c.fur;
   limb(x, y, at - 2, tip, 'o');
   oval(at, tip, 3, 3, '#');
@@ -167,6 +179,10 @@ static void climbPose(Pet p) {
     phase = -phase;
   float step = sinf(phase), reach = cosf(phase);
   int pulling = p.activity == MANTLE || p.activity == TOWER_PULL;
+  if (serpent(p.species)) {
+    snakeClimb(p, step, reach, pulling);
+    return;
+  }
   int lift = pulling ? 3 : 0, flick = (int)roundf(reach);
   int x = 23, y = 31, head = 14, rx = 10, ry = 11;
   int high = 24 + roundf(step * 4), heel = 39 - roundf(step * 3);
@@ -244,8 +260,23 @@ static void climbPose(Pet p) {
     heel = 38 + roundf(step * 2);
     tail(19, y + 3, 9, 44, 6, 36 + sway);
     break;
-  default:
+  default: {
+    ClimbPose q = newClimbs[p.species];
+    int bob = roundf(reach * q.bob);
+    y = 31 + bob;
+    head = 14 + bob / 2;
+    rx = q.width;
+    ry = q.height;
+    high = 25 + roundf(q.front * step);
+    heel = 38 + roundf(q.rear * step);
+    x -= (q.width > 10) + (brush.size > 0);
+    if (p.species == SPROUT || p.species == WOOLLY || p.species == PIP)
+      toe = roundf(4 * fmaxf(0, reach));
+    if (p.species == KIKO || p.species == MANGO || isApe(p.species))
+      back = roundf(fmaxf(0, -reach) * 5);
+    tail(x - 4, y + 4, 5, 43, 6, 25 + sway);
     break;
+  }
   }
   // Leave room to brace the paws even with a round belly.
   if (brush.size == 2 && (p.species == BAMBOO || p.species == PICKLES))
@@ -254,16 +285,22 @@ static void climbPose(Pet p) {
               : p.species == MAPLE                           ? 14
               : (p.species == MOCHI || p.species == BISCUIT) ? 13
                                                              : 12;
+  if (p.species >= MISO)
+    crown = p.species == FIG ? 15 : 13;
   head = (int)fmaxf(crown, head - lift);
   y -= lift;
   high -= lift * 2;
   heel -= lift;
-  if (p.species != PICKLES) {
+  if (wingedBiped(p.species)) {
+    wildWing(x - 6, y, -1, step, 1);
+    paw(x + 3, heel + 3);
+  } else if (p.species != PICKLES) {
     grip(x + 5, y - 3, back ? 36 : 34, 25 - roundf(3 * step) - lift, 0);
     grip(x + 4, y + 4, toe && p.species != CLOVER ? 36 : 34,
          39 + (p.species == CLOVER ? roundf(4 * step) : sway) - lift, 1);
   } else {
     limb(x - 6, y - 5, x - 13 - flick, y - 3 + sway, 'o');
+    limb(x + 1, y + 5, x + 1, heel, 's');
     paw(x + 1, heel + 4);
   }
   // The chest bridges the movement of the head and the tucked haunches.
@@ -280,6 +317,8 @@ static void climbPose(Pet p) {
   if (p.species == EMBER) {
     dragonWing(x - 3, y, 1);
   }
+  if (hasBackWings(p.species))
+    wildWing(x - 5, y, -1, step, 1);
   grip(x + 4, y + 4, 36 - toe, heel, 1);
   scarf(x + 1, head + 6);
   // Rock back slightly when reaching high. Keep the nose and smile
@@ -294,6 +333,10 @@ static void climbPose(Pet p) {
 static void hangPose(Pet p) {
   float cycle = pawPhase(&p);
   int sway = roundf(sinf(cycle) * 2);
+  if (serpent(p.species)) {
+    snakeHang(p, sway);
+    return;
+  }
   int swing = p.species == CLOVER ? -abs(sway) : sway;
   int x = 24 + sway, y = 34 - abs(sway) / 2;
   if (p.species == EMBER)

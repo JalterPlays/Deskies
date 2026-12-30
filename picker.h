@@ -63,18 +63,24 @@ static void pickerSwatch(const RoomEditor *e, EditControl c) {
     for (int i = 0; i < d->count; i++)
       copies += d->pieces[i].kind == id;
   int selected = row == FURNITURE ? copies > 0 : chosenStyle(d, row) == id;
+  int favorite = row == FURNITURE && id == favoriteOf(e->species);
   int hot = c == e->hot || c == e->focus;
   ButtonRect b = editButton(c);
   int x = b.x - HOME_W, y = b.y + (e->down == c);
-  panel(x, y, b.w, b.h, 3, selected ? 0x245555 : hot ? 0x704672 : 0xbb8770);
+  panel(x, y, b.w, b.h, 3,
+        favorite   ? 0x8a4759
+        : selected ? 0x245555
+        : hot      ? 0x704672
+                   : 0xbb8770);
   panel(x + 1, y + 1, b.w - 2, b.h - 3, 2,
         selected ? 0x59d6a9
         : hot    ? 0xffb783
                  : 0xffddae);
   panel(x + 2, y + 2, b.w - 4, b.h - 5, 1,
-        selected ? 0xb3f1ce
-        : hot    ? 0xfffbee
-                 : 0xffedcf);
+        favorite && !hot && !selected ? 0xffd586
+        : selected                    ? 0xb3f1ce
+        : hot                         ? 0xfffbee
+                                      : 0xffedcf);
   if (row == RUG && id == 0)
     roomText(x + 13, y + 10, "Off", 0, INK);
   for (int j = 0; j < SH; j++)
@@ -84,6 +90,10 @@ static void pickerSwatch(const RoomEditor *e, EditControl c) {
         dot(x + (b.w - SW) / 2 + i, y + 3 + j, pixel);
     }
   if (row == FURNITURE) {
+    if (favorite) {
+      panel(x, y, 9, 9, 2, 0x8b3d4a);
+      glint(x + 4, y + 4, 3);
+    }
     int badge = x + b.w - 10;
     panel(badge, y, 10, 11, 2, selected ? 0x234853 : 0x674052);
     panel(badge + 1, y + 1, 8, 8, 1, selected ? 0x308473 : 0xb86758);
@@ -131,8 +141,13 @@ static void pickerAction(const RoomEditor *e, EditControl c) {
     for (int i = 4; i < b.w - 3; i += 3)
       rect(x + i, y + 3, 2, 1, 0x62378d);
 }
+#include "detail_picker.h"
+#include "yard_picker.h"
+#include "item_picker.h"
 static inline void renderPicker(const RoomEditor *e) {
   makeSamples();
+  if (e->page == YARD_PAGE)
+    yardSamples();
   rect(0, 0, PICKER_W, HOME_H, INK);
   rect(0, 2, PICKER_W - 2, HOME_H - 5, 0xda9072);
   rect(0, 2, PICKER_W - 2, HOME_H - 7, PAPER);
@@ -140,16 +155,24 @@ static inline void renderPicker(const RoomEditor *e) {
   rect(0, 4, PICKER_W - 2, 19, 0xffae80);
   rect(0, 23, PICKER_W - 2, 2, 0xe87863);
   rect(0, 25, PICKER_W - 2, 2, INK);
-  // Palette with a thumb hole and four dabs of paint.
-  disc(17, 13, 9, INK);
-  disc(17, 13, 8, 0xffebae);
-  disc(22, 16, 3, INK);
-  disc(22, 16, 2, 0xffae80);
-  disc(19, 8, 2, 0xc4699c);
-  disc(13, 10, 2, 0x69ae90);
-  disc(12, 16, 2, 0xf48969);
-  disc(17, 18, 2, 0x7581b0);
-  roomText(32, 9, "DECORATE", 1, INK);
+  catalogButton(e);
+  static const char *const titles[EDITOR_PAGES] = {
+      "Classic", "Nature", "Studio", "Arcade",
+      "Haven",   "Items",  "Yards",  "Details"};
+  char book[24];
+  snprintf(book, sizeof book, "%s %d/%d", titles[e->page], e->page + 1,
+           EDITOR_PAGES);
+  roomText(98 - textSpan(book, 1, 1) / 2, 9, book, 1, INK);
+  for (int i = 0; i < 2; i++) {
+    EditControl c = i ? EC_NEXT : EC_PREV;
+    ButtonRect b = editButton(c);
+    int x = b.x - HOME_W, y = b.y + (e->down == c), sign = i ? 1 : -1;
+    panel(x, y, b.w, b.h, 3, INK);
+    panel(x + 1, y + 1, b.w - 2, b.h - 3, 2,
+          e->hot == c || e->focus == c ? HILITE : 0xffde9a);
+    for (int j = -4; j <= 4; j++)
+      rect(x + 10 + sign * (2 - abs(j)), y + 8 + j, 2, 2, INK);
+  }
   memset(pixels, 0, sizeof pixels);
   paintAs(e->species, e->elapsed, ROAM);
   paintCoat(e->coat);
@@ -162,53 +185,85 @@ static inline void renderPicker(const RoomEditor *e) {
     for (int i = 0; i < 32; i++)
       if (pixels[j][i])
         dot(169 + i, 2 + j, pixels[j][i]);
-  for (int row = 0; row < DECOR_ROWS; row++) {
-    int y = 30 + 37 * (row + (row > FURNITURE));
-    const Decor *d = &e->draft.decor;
-    const char *name = finishName[row][chosenStyle(d, row)];
-    char counter[24];
-    if (row == FURNITURE) {
-      snprintf(counter, sizeof counter, "%s%d of %d",
-               d->count < MAX_PIECES ? "Add   " : "Full   ", d->count,
-               MAX_PIECES);
-      name = counter;
-      roomText(10, y + 37, "Favorites", 1, INK);
-      EditControl choice = e->hot ? e->hot : e->focus;
-      int highlighted =
-          swatchRow(choice) == FURNITURE && swatchOption(choice) >= SCRATCHER
-              ? swatchOption(choice)
-              : favoriteOf(e->species);
-      const char *pet =
-          highlighted == KENNEL ? "Dogs" : pets[highlighted - SCRATCHER].name;
-      const char *piece = finishName[FURNITURE][highlighted];
-      char label[42];
-      snprintf(label, sizeof label, "%s - %s", pet, piece);
-      if (textSpan(label, 1, 0) > 125)
-        snprintf(label, sizeof label, "%s", piece);
-      roomText(PICKER_W - 10 - textSpan(label, 1, 0), y + 37, label, 0,
-               0x70415d);
+  EditControl choice = e->hot ? e->hot : e->focus;
+  if (e->page == DETAILS_PAGE)
+    detailPicker(e, choice);
+  else if (e->page == LIBRARY_PAGE)
+    itemPicker(e, choice);
+  else if (e->page == YARD_PAGE)
+    yardPicker(e, choice);
+  else
+    for (int row = 0; row < DECOR_ROWS; row++) {
+      int y = 30 + 37 * (row + (row > FURNITURE));
+      const Decor *d = &e->draft.decor;
+      const char *name = finishName[row][chosenStyle(d, row)];
+      if (swatchRow(choice) == row)
+        name = finishName[row][swatchOption(choice)];
+      char counter[24];
+      if (row == FURNITURE) {
+        snprintf(counter, sizeof counter, "%s%d of %d",
+                 d->count < pieceLimit(d) ? "Add   " : "Full   ", d->count,
+                 pieceLimit(d));
+        name = counter;
+        int id = favoriteOf(e->species), page = id / FURNITURE_PAGE;
+        const char *piece = finishName[FURNITURE][id];
+        int v = y + 36 + (e->down == EC_FIND);
+        panel(8, v, 193, 12, 2, choice == EC_FIND ? 0xffc57e : 0xffdf9f);
+        panel(9, v + 1, 11, 10, 2, 0x8b3d4a);
+        glint(14, v + 5, 3);
+        char label[42];
+        snprintf(label, sizeof label, "%s's pick", pets[e->species].name);
+        roomText(23, v + 2, label, 1, INK);
+        roomText(187 - textSpan(piece, 1, 0), v + 2, piece, 0, 0x70415d);
+        if (page != e->page) {
+          int s = page > e->page ? 1 : -1;
+          for (int j = -3; j <= 3; j++)
+            rect(194 + s * (1 - abs(j)), v + 5 + j, 2, 2, INK);
+        }
+      }
+      roomText(10, y,
+               d->yard && row == WALL       ? "Bench"
+               : d->yard && row == FLOORING ? "Seat trim"
+                                            : groupName[row],
+               1, INK);
+      roomText(PICKER_W - 10 - textSpan(name, 1, 0), y, name, 0, 0x70415d);
+      for (int i = 0; i < swatchesOnPage(row); i++)
+        pickerSwatch(e, swatchFor(row, e->page * swatchesOnPage(row) + i));
     }
-    roomText(10, y, groupName[row], 1, INK);
-    roomText(PICKER_W - 10 - textSpan(name, 1, 0), y, name, 0, 0x70415d);
-    for (int i = 0; i < styleCount(row); i++)
-      pickerSwatch(e, swatchFor(row, i));
-  }
   const Decor *d = &e->draft.decor;
   int hasSelection = (unsigned)e->selected < d->count;
-  EditControl choice = e->hot ? e->hot : e->focus;
-  const char *tip = e->readOnly ? "Read only"
-                    : e->error  ? "Save failed. Retry."
-                    : e->fullUntil > e->elapsed
-                        ? (hasSelection ? "Full. Remove one"
-                                        : "Full. Select a piece to remove")
-                    : e->moving >= MOVE_UNIT ? "Slide along wall"
-                    : e->moving == MOVE_RUG  ? "Slide across the floor"
-                    : e->moving              ? "Drop on the sill or floor"
-                    : swatchRow(choice) == FURNITURE
-                        ? finishName[FURNITURE][swatchOption(choice)]
-                    : hasSelection
-                        ? finishName[FURNITURE][d->pieces[e->selected].kind]
-                        : "Click to add. Drag to move.";
+  const char *tip =
+      e->readOnly ? "Read only"
+      : e->error  ? "Save failed. Retry."
+      : e->fullUntil > e->elapsed
+          ? (hasSelection ? "Full. Remove one"
+                          : "Full. Select a piece to remove")
+      : e->moving >= MOVE_UNIT
+          ? (d->yard ? "Slide along back" : "Slide along wall")
+      : e->moving == MOVE_RUG ? "Slide across the floor"
+      : e->moving             ? (d->yard   ? (d->wide ? "Use bench, loft or lawn"
+                                                      : "Use the bench or lawn")
+                                 : d->wide ? "Use sill, loft or floor"
+                                           : "Drop on the sill or floor")
+      : choice == EC_LIBRARY  ? (e->page == LIBRARY_PAGE ? "Back to decorating"
+                                                         : "All items   Ctrl F")
+      : choice == EC_FIND     ? "Find favorite"
+      : choice == EC_PREV     ? "Previous page"
+      : choice == EC_NEXT     ? "Next page"
+      : swatchRow(choice) == FURNITURE
+          ? finishName[FURNITURE][swatchOption(choice)]
+      : hasSelection ? finishName[FURNITURE][d->pieces[e->selected].kind]
+      : e->page == LIBRARY_PAGE
+          ? (choice == EC_QUICK_PICK
+                 ? finishName[FURNITURE][favoriteOf(e->species)]
+             : e->typing ? "Type a name or activity."
+                         : "Click a piece to add it.")
+      : e->page == YARD_PAGE
+          ? (choice >= EC_YARD && choice < EC_YARD_END ? yardChoice(choice)
+             : d->yard ? "Indoors restores your room"
+                       : "Pick a yard to go outside")
+      : e->page == DETAILS_PAGE ? "View changes the scenery."
+                                : "Click to add. Drag to move.";
   int mid = hasSelection ? 11 : (PICKER_W - textSpan(tip, 1, 0)) / 2;
   roomText(mid, 261, tip, 0,
            e->error || e->readOnly || e->fullUntil > e->elapsed ? 0xa3364a

@@ -127,6 +127,7 @@ typedef struct {
   uintptr_t destination; // A toy can direct a jump to a particular surface.
   Box base;
   int dir, held, paused, waking;
+  int loftTrip; // A short indoor descent to the floor before a ladder climb.
   Activity activity;
   float elapsed, napFor, cooldown, settle;
   Pointer pointer;
@@ -403,10 +404,39 @@ typedef struct {
   int strokes, towerCycles;
 } ClimbGait;
 static const ClimbGait climbGaits[PET_COUNT] = {
-    [MOCHI] = {47, 1.95f, .32f, 2, 3},  [BISCUIT] = {43, 2.35f, .35f, 2, 4},
-    [CLOVER] = {50, 1.58f, .93f, 1, 2}, [MAPLE] = {56, 2.22f, .44f, 2, 4},
-    [BAMBOO] = {37, 1.22f, .72f, 1, 2}, [PICKLES] = {42, 1.78f, .51f, 2, 3},
-    [EMBER] = {60, 1.85f, .6f, 1, 3},   [SUNNY] = {49, 1.68f, .42f, 2, 3}};
+    [MOCHI] = {47, 1.95f, .32f, 2, 3},   [BISCUIT] = {43, 2.35f, .35f, 2, 4},
+    [CLOVER] = {50, 1.58f, .93f, 1, 2},  [MAPLE] = {56, 2.22f, .44f, 2, 4},
+    [BAMBOO] = {37, 1.22f, .72f, 1, 2},  [PICKLES] = {42, 1.78f, .51f, 2, 3},
+    [EMBER] = {60, 1.85f, .6f, 1, 3},    [SUNNY] = {49, 1.68f, .42f, 2, 3},
+    [MISO] = {45, 1.84f, 0.37f, 2, 3},   [SKYE] = {53, 2.08f, 0.52f, 2, 4},
+    [NUGGET] = {40, 2.65f, 0.54f, 1, 4}, [TAFFY] = {38, 1.65f, 0.54f, 2, 3},
+    [DAISY] = {36, 1.32f, 0.69f, 1, 2},  [WOOLLY] = {40, 1.47f, 0.82f, 1, 2},
+    [PIP] = {58, 1.85f, 0.84f, 1, 3},    [PUDDLE] = {43, 2.2f, 0.48f, 2, 4},
+    [CIDER] = {52, 1.77f, 0.55f, 2, 3},  [BANDIT] = {49, 2.26f, 0.34f, 2, 4},
+    [PEBBLE] = {48, 1.59f, 0.63f, 1, 3}, [CHAI] = {33, 1.14f, 0.49f, 2, 2},
+    [MANGO] = {62, 2.11f, 0.54f, 2, 4},  [KIKO] = {65, 1.79f, 0.81f, 1, 3},
+    [COCO] = {59, 1.66f, 0.58f, 2, 3},   [ATLAS] = {45, 1.25f, 0.67f, 2, 2},
+    [QUILL] = {37, 2.39f, 0.32f, 2, 4},  [NOODLE] = {43, 1.19f, 0.77f, 1, 2},
+    [BOBA] = {41, 1.86f, 0.64f, 1, 3},   [SPROUT] = {56, 1.53f, 0.95f, 1, 2},
+    [FIG] = {57, 2.48f, 0.55f, 1, 4},    [SOL] = {65, 1.75f, 0.63f, 1, 3},
+    [NOVA] = {57, 1.55f, 0.76f, 1, 3},   [GALE] = {63, 1.39f, 0.65f, 1, 2},
+    [PIPPA] = {50, 1.89f, 0.42f, 2, 3},  [PEPPER] = {41, 1.73f, 0.46f, 2, 3},
+    [LULU] = {39, 1.44f, 0.51f, 2, 2},   [DOT] = {55, 2.23f, 0.46f, 2, 4},
+    [WAFFLE] = {43, 2.42f, 0.38f, 2, 4}, [FIFI] = {49, 1.81f, 0.62f, 2, 3},
+    [SUKI] = {51, 1.99f, 0.56f, 2, 3},   [BEAN] = {37, 1.98f, 0.45f, 2, 3},
+    [LEO] = {48, 1.46f, 0.59f, 2, 2},    [ZUZU] = {57, 1.8f, 0.71f, 2, 3},
+    [DASH] = {62, 2.38f, 0.56f, 2, 4},   [NELLY] = {34, 1.19f, 0.52f, 2, 2},
+    [HONEY] = {40, 1.35f, 0.65f, 2, 2},  [FLINT] = {37, 1.31f, 0.57f, 2, 2},
+    [MISTY] = {35, 1.28f, 0.53f, 2, 2},  [ZIGGY] = {52, 1.86f, 0.75f, 1, 3},
+    [KIWI] = {42, 1.32f, 0.54f, 2, 2},   [ROO] = {56, 1.55f, 0.92f, 1, 2},
+    [WALNUT] = {64, 2.45f, 0.39f, 2, 4}, [FERN] = {54, 1.62f, 0.87f, 1, 3},
+    [PETAL] = {44, 1.78f, 0.46f, 2, 3},  [DOZE] = {32, 1.02f, 0.72f, 2, 2},
+    [CHURRO] = {56, 2.46f, 0.42f, 2, 4}, [NIBLET] = {42, 2.59f, 0.42f, 2, 4},
+    [SHELLY] = {35, 1.21f, 0.45f, 2, 2}, [TANGO] = {61, 2.08f, 0.56f, 1, 3},
+    [HOOT] = {54, 1.52f, 0.54f, 1, 3},   [PEARL] = {41, 1.55f, 0.82f, 1, 2},
+    [REX] = {44, 1.5f, 0.65f, 2, 3},     [ONYX] = {51, 1.27f, 0.72f, 1, 2},
+    [YUKI] = {66, 1.94f, 0.59f, 2, 3},   [ASTRA] = {65, 1.57f, 0.62f, 1, 3},
+};
 #define TOWER_TIME 1.5f
 static inline float pawPhase(const Pet *p) {
   ClimbGait gait = climbGaits[p->species];

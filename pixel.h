@@ -109,6 +109,14 @@ static void limb(int x, int y, int tx, int ty, char c) {
            j ? c : '#');
   oval(x, y, 3, 3, c);
 }
+// Seated paw contacts are fixed by the floor. Short lower legs behind
+// the belly keep both feet attached on the two slimmest body shapes.
+static void seatedLegs(int left, int right, int bottom) {
+  if (brush.size < 0) {
+    limb(left + 2, bottom - 10, left, bottom - 4, 's');
+    limb(right - 2, bottom - 10, right, bottom - 4, 's');
+  }
+}
 static void paw(int x, int y) {
   if (brush.id != MOCHI) {
     petFeet(x, y);
@@ -216,7 +224,11 @@ static void aimFace(int x, int y, Face mood, int glanceX, int glanceY) {
             x + glanceX +
             ((mood == LOOK_UP || mood == HUNT) ? (brush.id == MOCHI ? 2 : 1)
                                                : 0);
-        int rim = y + (mood == LOOK_UP ? 8 : 10) + glanceY - 2;
+        int rim =
+            y + (mood == LOOK_UP ? 8 : 10) + glanceY - 2 -
+            (brush.id == SPROUT
+                 ? 4
+                 : brush.id == TAFFY || brush.id == DAISY || brush.id == KIKO);
         for (int side = -1; side <= 1; side += 2)
           draw(eye + side * 6 - 4, rim, "..KKKKK..", ".Kl....K.", "K.......K",
                "K.......K", "K.......K", "K.......K", "K.......K", ".K.....K.",
@@ -271,7 +283,7 @@ static void bowPose(Pet p) {
     for (int k = 0; k <= n; k++)
       oval(x + k * 2, 41, 3, 3, '#');
     for (int k = 0; k <= n; k++)
-      oval(x + k * 2, 41, 2, 2, 'o');
+      oval(x + k * 2, 41, 2, 2, coats[p.species].fur);
     paw(x + n * 2, 46 - j);
   }
   scarf(26 + n / 2, 28 + n);
@@ -281,8 +293,28 @@ static void bowPose(Pet p) {
     paw(44, 44);
   }
 }
+#include "wild_motion.h"
+#include "stride.h"
 #include "climbing.h"
 static void jumpPose(int flying, float progress, float crouch) {
+  if (serpent(brush.id)) {
+    snakeJump(progress, crouch);
+    return;
+  }
+  if (brush.id == PEARL) {
+    sealPose(flying, progress * 6.2831853f, 1, roundf(crouch * 4), 0,
+             progress < .5f ? LOOK_UP : BRIGHT);
+    return;
+  }
+  if (brush.id == ROO || brush.id == REX) {
+    hopper(flying, roundf(2 * sinf(progress * 6.2831853f)),
+           roundf(3 * sinf(progress * 3.14159f) - 4 * crouch), 0, 2, LOOK_UP);
+    return;
+  }
+  if (wingedBiped(brush.id)) {
+    birdLeap(flying, progress, crouch);
+    return;
+  }
   float stretch = flying ? sinf(3.141593f * progress) : 0;
   int reach = roundf(stretch * 10), dip = roundf(5 * crouch);
   int y = 35 + dip - reach / 2;
@@ -301,6 +333,8 @@ static void jumpPose(int flying, float progress, float crouch) {
   paw(14 - reach * 3 / 4, rear);
   limb(27, y + 2, 29 + reach + reach / 3, paws - 3, 'o');
   paw(29 + reach + reach / 3, paws);
+  if (hasBackWings(brush.id))
+    wildWing(20, y, -1, sinf(brush.phase * 9), flying);
   scarf(head, y - 7);
   face(head, y - 25 + dip / 2,
        crouch > .65f     ? DREAM
@@ -361,7 +395,10 @@ static void hidePose(Pet p) {
       t = roundf(3 * sinf(p.elapsed * 3.6f));
   int x = 24 + t, y = 16 + rise;
   if (depth < .33f) {
-    body(24, 42 + rise, 12, 9);
+    if (serpent(p.species))
+      snakeCurve(22, 47, 23, 39 + rise, x, y + 15, 6, 5);
+    else
+      body(24, 42 + rise, 12, 9);
     scarf(x, 34 + rise);
   }
   int blink = p.elapsed > 2.46f && p.elapsed < 2.61f;
@@ -371,7 +408,7 @@ static void hidePose(Pet p) {
                                           : HUNT;
   aimFace(x, y, expression, t > 0 ? 0 : -2, 0);
   memset(pixels[47], 0, sizeof pixels[47]);
-  if (depth < .54f) {
+  if (depth < .54f && !serpent(p.species)) {
     int tuck = roundf(clamp((depth - .36f) * 31, 0, 6));
     paw(15, 47 + tuck);
     paw(32, 47 + tuck);
@@ -399,6 +436,26 @@ static void danglePose(Pet p) {
   paw(tx, ty);
 }
 static void standing(Pet p) {
+  if (p.species == PEARL) {
+    sealMove(p);
+    return;
+  }
+  if (p.species == ROO || p.species == REX) {
+    hopperMove(p);
+    return;
+  }
+  if (p.species == SHELLY) {
+    tortoiseMove(p);
+    return;
+  }
+  if (wingedBiped(p.species)) {
+    birdPose(p, 0, BRIGHT);
+    return;
+  }
+  if (isApe(p.species) || p.species == MANGO) {
+    primatePose(p);
+    return;
+  }
   int air = !p.support, run = !air && p.vx != 0 && !p.held;
   int looking = p.activity == TRACK && !run && !air && !p.held;
   int hunt = p.activity == CHASE || p.activity == SWAT ||
@@ -411,25 +468,35 @@ static void standing(Pet p) {
   int bob = run ? (f % 4 == 2) : sinf(p.time * 3.8f) > 0;
   if (p.species == CLOVER && run)
     bob += (int)roundf(4 * fabsf(sinf(gait * 7)));
+  if (p.species == SPROUT && run)
+    bob += roundf(5 * fabsf(sinf(gait * 6)));
   if (p.hello > 0)
     bob += roundf(2 * sinf(p.hello * 6));
   int young = p.stage == AGE_BABY ? 2 : p.stage == AGE_TEEN ? 1 : 0;
   int y = 35 + young - bob - (air ? 2 : 0) + (hunt ? 1 : 0);
+  int longBack = p.species == WAFFLE || p.species == CHURRO;
+  if (longBack)
+    y += 3;
+  if (p.species == NIBLET)
+    y += 2;
   int swish = (int)roundf(sinf(p.time * 5) * 2);
   tail(16, y, 2, y + 3, 6 + swish, y - (hunt ? 7 : looking ? 9 : 14) - swish);
   int rear = 46 - (air ? 3 : run && a > 0 ? 2 : 0);
   int front = 46 - (air ? 3 : run && a < 0 ? 2 : 0);
   int back = 17 + a - brush.size, fore = 27 - a + brush.size;
+  back -= longBack * 3;
+  fore += longBack * 3;
   limb(16 - brush.size, y + 2, back, rear - 3, 's');
   limb(25 + brush.size, y + 2, fore, front - 3, 's');
   paw(back, rear);
   paw(fore, front);
-  body(21, y, 12 - young, 8 - young / 2);
+  body(21, y, 12 - young - 2 * (p.species == NIBLET), 8 - young / 2);
   int belly = brush.size;
   int chest = belly ? 6 - young / 2 + belly : 6;
-  oval(27 - abs(belly), y + 1, 5 + (belly > 0 ? 2 * belly : belly), chest, 'w');
+  oval(27 - abs(belly), y + 1, 5 + (belly > 0 ? 2 * belly : belly), chest,
+       p.species >= PIPPA ? '5' : 'w');
   for (int i = -1; i <= 1; i += 2) {
-    int x = (i < 0 ? 15 : 28) + (a + brush.size) * i;
+    int x = (i < 0 ? 15 : 28) + (a + brush.size + longBack * 3) * i;
     int foot = 46 - (run && a * i < 0 ? 3 : 0) - (air ? 3 : 0);
     if (i > 0 && p.activity == BAT_BALL) {
       int reach = (int)roundf(8 * clamp(1 - p.elapsed * 2.8f, 0, 1));
@@ -452,7 +519,12 @@ static void standing(Pet p) {
           : run || air || hunt ? 30
           : looking            ? 29
                                : 25;
-  scarf(x, y - 7);
+  if (hasBackWings(p.species))
+    wildWing(21, y, -1, sinf(p.time * (air ? 9 : 3)), air);
+  if (longBack)
+    x += 2;
+  if (p.species != HONEY)
+    scarf(x, y - 7);
   Face mood = p.love > 0 ? SMILE
               : hunt     ? HUNT
               : looking && p.care.energy <= TIRED_AT && p.elapsed > .38f &&
@@ -462,7 +534,10 @@ static void standing(Pet p) {
               : air                         ? LOOK_UP
               : fmodf(p.time, 3.7f) < .12f  ? DREAM
                                             : BRIGHT;
-  face(x, y - 25, mood);
+  if (p.species == HONEY)
+    longNeck(x - 3, y, 0, hunt ? 2 : 0, mood);
+  else
+    face(x, y - 25, mood);
 }
 // Three small bites, timed to the changing kibble in the bowl.
 static void eatPose(Pet p) {
@@ -497,20 +572,42 @@ static void faceDirection(int dir) {
 }
 #include "poses.h"
 #include "bond_art.h"
+#include "play_pose.h"
 static inline void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
   paintPet(&p, p.activity);
   if (p.activity == BONDING)
     friendshipPose(p);
   else if (p.held) {
-    if (p.species == PICKLES)
+    if (serpent(p.species))
+      snakePose(p);
+    else if (p.species == PICKLES)
       waddle(p);
     else
       standing(p);
-  } else if (p.activity == TRICK)
-    trickPose(p);
-  else if (p.activity == BOX_HIDE || p.activity == BOX_POP)
+  } else if (p.activity == BOX_HIDE || p.activity == BOX_POP)
     hidePose(p);
+  else if (p.activity == CRAWL_UNDER ||
+           (p.activity == CRAWL_CORNER && p.elapsed >= .34f))
+    hangPose(p);
+  else if (p.activity == CLIMB || p.activity == CRAWL_DOWN ||
+           p.activity == CRAWL_CORNER || p.activity == CRAWL_OVER ||
+           (p.activity == MANTLE && p.elapsed < PULL_TIME * .42f) ||
+           p.activity == TOWER_SCRAMBLE ||
+           (p.activity == TOWER_PULL && p.visit.progress < .51f))
+    climbPose(p);
+  else if (p.activity == TOWER_SPRING || p.activity == TANK_JUMP ||
+           p.activity == FURNITURE_JUMP || p.activity == VISIT_LAND ||
+           p.activity == VISIT_RETURN)
+    jumpPose(1, p.visit.progress, 0);
+  else if (p.activity == SCREEN_JUMP)
+    jumpPose(1, flightProgress(&p), 0);
+  else if (p.activity == FAVORITE_PLAY && p.visit.kind >= HAY_BALE)
+    newPlayPose(p);
+  else if (serpent(p.species))
+    snakePose(p);
+  else if (p.activity == TRICK)
+    trickPose(p);
   else if (p.activity == FAVORITE_PLAY) {
     if (p.visit.kind == SCRATCHER)
       scratchPose(p);
@@ -522,29 +619,18 @@ static inline void render(Pet p) {
     danglePose(p);
   else if (p.activity == WATCH_FISH || p.activity == TOWER_PERCH)
     seated(p);
-  else if (p.activity == TOWER_SCRAMBLE ||
-           (p.activity == TOWER_PULL && p.visit.progress < .51f))
-    climbPose(p);
-  else if (p.activity == TOWER_SPRING || p.activity == TANK_JUMP ||
-           p.activity == FURNITURE_JUMP || p.activity == VISIT_LAND ||
-           p.activity == VISIT_RETURN)
-    jumpPose(1, p.visit.progress, 0);
-  else if (p.activity == EAT)
-    eatPose(p);
-  else if (sleeping(&p) || (p.activity == SOFA_WAKE && p.elapsed < .26f) ||
-           (p.activity == STRETCH && p.elapsed < .26f && p.waking))
+  else if (p.activity == EAT) {
+    if (p.species == PEARL)
+      sealMove(p);
+    else if (wingedBiped(p.species))
+      birdPose(p, roundf(10 * sinf(fmodf(p.elapsed, .61f) * 5.15f)), DREAM);
+    else
+      eatPose(p);
+  } else if (sleeping(&p) || (p.activity == SOFA_WAKE && p.elapsed < .26f) ||
+             (p.activity == STRETCH && p.elapsed < .26f && p.waking))
     sleepPose(p);
   else if (p.activity == STRETCH || p.activity == SOFA_WAKE)
     bowPose(p);
-  else if (p.activity == SCREEN_JUMP)
-    jumpPose(1, flightProgress(&p), 0);
-  else if (p.activity == CRAWL_UNDER ||
-           (p.activity == CRAWL_CORNER && p.elapsed >= .34f))
-    hangPose(p);
-  else if (p.activity == CLIMB || p.activity == CRAWL_DOWN ||
-           p.activity == CRAWL_CORNER || p.activity == CRAWL_OVER ||
-           (p.activity == MANTLE && p.elapsed < PULL_TIME * .42f))
-    climbPose(p);
   else if (p.species == PICKLES)
     waddle(p);
   else

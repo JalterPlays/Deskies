@@ -1,6 +1,7 @@
 #pragma once
 #include "home.h"
 #include "save.h"
+#include "room_save.h"
 
 // Bytes 0..91 retain care, both play areas and the destination from v2.
 // v3 had a single style at 94 and centre at 100. v4 stores a count at 94,
@@ -16,21 +17,58 @@
 // Old profiles start at the usual weight, regardless of their last meal.
 // In v10 each mode has a profile. Keep the seven legacy slots at their
 // original offsets. The retriever lives entirely after the v9 payload.
-_Static_assert(SUNNY == 7 && PET_COUNT == 8,
+// Version 11 extends each of the two profiles independently. The low
+// mask byte and all eight legacy records stay at their original offsets.
+_Static_assert(SUNNY == 7 && MISO == 8 && PET_COUNT == 64,
                "Review saved roster sizes before adding a pet");
+static inline int savedPets(int version) {
+  return version < 10 ? ORIGINAL_PETS : version == 10 ? V10_PETS : PET_COUNT;
+}
+static inline int extendedPet(int i) {
+  return NEW_PET_AT + NEW_PET_SIZE * (i - V10_PETS);
+}
 static inline int careAt(int i) {
+  if (i >= V10_PETS)
+    return extendedPet(i);
   return i == SUNNY ? RETRIEVER_CARE : 128 + 24 * i;
 }
 static inline int growthAt(int i) {
+  if (i >= V10_PETS)
+    return extendedPet(i) + 24;
   return i == SUNNY ? RETRIEVER_GROWTH : PROGRESS_AT + 16 + 16 * i;
 }
 static inline int weightAt(int i) {
+  if (i >= V10_PETS)
+    return extendedPet(i) + 40;
   return i == SUNNY ? RETRIEVER_WEIGHT : WEIGHTS_AT + 8 * i;
 }
 static inline int heartsAt(int i) {
+  if (i >= V10_PETS)
+    return extendedPet(i) + 48;
   return i == SUNNY ? RETRIEVER_HEARTS : KEEPSAKES_AT + i;
 }
-static inline int validProgress(const Progress *r, unsigned owned) {
+static inline int coatAt(int i) {
+  return i < V10_PETS ? COATS_AT + i : extendedPet(i) + 49;
+}
+static inline int stageAt(int i) {
+  return i < V10_PETS ? STAGES_AT + i : extendedPet(i) + 50;
+}
+static inline int mealAt(int i) {
+  return i < V10_PETS ? MEALS_AT + 1 + i : extendedPet(i) + 51;
+}
+static inline void putMask(uint8_t *d, int lo, int hi, PetSet mask) {
+  d[lo] = (uint8_t)mask;
+  for (int j = 0; j < MASK_HIGH_BYTES; j++)
+    d[hi + j] = (uint8_t)(mask >> (8 * (j + 1)));
+}
+static inline PetSet takeMask(const uint8_t *d, int lo, int hi) {
+  PetSet result = d[lo];
+  if (d[7] >= 11)
+    for (int j = 0; j < MASK_HIGH_BYTES; j++)
+      result |= (PetSet)d[hi + j] << (8 * (j + 1));
+  return result;
+}
+static inline int validProgress(const Progress *r, PetSet owned) {
   if (r->coins > MAX_COINS || r->levels >= MAX_LEVEL ||
       r->stars >= (1u << GOAL_COUNT) ||
       starCount(r->stars) >= STARS_PER_LEVEL ||
@@ -44,14 +82,14 @@ static inline int validProgress(const Progress *r, unsigned owned) {
         g->calendar > ELDER_SECONDS || g->bond > MAX_BOND ||
         g->keepsakes >= (1u << bondTier(beforeReward)) ||
         !isfinite(g->active) || g->active < 0 || g->active > ELDER_SECONDS ||
-        (!(owned & (1u << i)) &&
+        (!(owned & petBit((Species)i)) &&
          (g->calendar || g->bond || g->active || g->coat || g->fixedStage)))
       return 0;
   }
   return 1;
 }
 static inline int encodeProgress(uint8_t *profile, const Progress *r,
-                                 unsigned owned) {
+                                 PetSet owned) {
   if (!validProgress(r, owned))
     return 0;
   uint8_t *d = profile + PROGRESS_AT;
@@ -69,7 +107,7 @@ static inline int encodeProgress(uint8_t *profile, const Progress *r,
   return 1;
 }
 static inline int decodeProgress(const uint8_t *profile, Progress *r,
-                                 unsigned owned) {
+                                 PetSet owned) {
   const uint8_t *d = profile + PROGRESS_AT;
   if (d[6] > 1 || d[7])
     return 0;
@@ -78,7 +116,7 @@ static inline int decodeProgress(const uint8_t *profile, Progress *r,
   r->stars = d[5];
   r->lastClock = take32(d + 8) | ((uint64_t)take32(d + 12) << 32);
   for (int i = 0; i < PET_COUNT; i++) {
-    if (i >= ORIGINAL_PETS && profile[7] < 10)
+    if (i >= savedPets(profile[7]))
       break;
     const uint8_t *a = profile + growthAt(i);
     r->pets[i] = (Growth){.calendar = take32(a),
@@ -87,7 +125,7 @@ static inline int decodeProgress(const uint8_t *profile, Progress *r,
   }
   return validProgress(r, owned);
 }
-static inline int modeValid(const Progress *r, unsigned adopted, int freePlay) {
+static inline int modeValid(const Progress *r, PetSet adopted, int freePlay) {
   if (freePlay && (adopted != EVERY_PET || r->coins || r->levels || r->stars))
     return 0;
   for (int i = 0; i < PET_COUNT; i++) {
@@ -98,15 +136,16 @@ static inline int modeValid(const Progress *r, unsigned adopted, int freePlay) {
   }
   return 1;
 }
-static inline int validMeal(const MealRound *r, unsigned present, int outdoors,
+static inline int validMeal(const MealRound *r, PetSet present, int allowed,
                             int bowl) {
   int count = waitingForFood(r);
   if (!count)
     return !r->total;
-  if (!outdoors || !bowl || r->total < count || r->total > PET_COUNT)
+  if (!allowed || !bowl || r->total < count || r->total > PET_COUNT)
     return 0;
   for (int i = 0; i < PET_COUNT; i++)
-    if (r->left[i] > BOWL_BITES || (r->left[i] && !(present & (1u << i))))
+    if (r->left[i] > BOWL_BITES ||
+        (r->left[i] && !(present & petBit((Species)i))))
       return 0;
   return 1;
 }
@@ -122,40 +161,37 @@ static inline int encodeProfile(uint8_t *d, const Home *h, const Pet *p) {
     d[PROGRESS_AT + 6] = !!h->behind;
     return 1;
   }
-  const Decor *style = &h->decor;
-  if (!validDecor(style) || !encodePet(d, SESSION_VERSION, p) ||
+  if (!encodePet(d, SESSION_VERSION, p) ||
       !encodeLayout(d + 32, &h->desk.world, &h->desk.toys) ||
-      !encodeLayout(d + 60, &h->room.world, &h->room.toys))
+      !encodeRooms(d, h))
     return 0;
   put32(d + 88, h->trip.active ? !h->indoors : h->indoors);
-  d[92] = style->wall;
-  d[93] = style->flooring;
-  d[94] = style->count;
-  d[95] = style->cushion;
-  d[96] = style->rug;
-  put32(d + 104, style->rugX);
-  for (int i = 0; i < style->count; i++) {
-    d[100 + i] = style->pieces[i].kind;
-    put32(d + 108 + i * 4, style->pieces[i].x);
-  }
   if (!isPet(p->species))
     return 0;
   const Family *f = &h->family;
-  unsigned adopted = f->adopted;
+  PetSet adopted = f->adopted;
   if (!(adopted & petBit(p->species)) || (adopted & ~EVERY_PET) ||
       (f->company & ~adopted) || (f->company & petBit(p->species)))
     return 0;
-  const MealRound *r = &h->desk.toys.round;
-  if (!validMeal(r, f->company | petBit(p->species), !d[88],
-                 h->desk.toys.items[BOWL].visible))
+  // The single queue belongs to the bowl in the party's current space.
+  // Trips and room changes disperse the queue before switching layouts.
+  const Toys *table = h->indoors ? &h->room.toys : &h->desk.toys;
+  const Toys *away = h->indoors ? &h->desk.toys : &h->room.toys;
+  const MealRound *r = &table->round;
+  int allowed = !h->trip.active && (!h->indoors || h->rooms.guests);
+  if (away->round.total || waitingForFood(&away->round) ||
+      (h->indoors && r->total > WIDE_GUESTS + 1) ||
+      !validMeal(r, activeParty(h) | petBit(p->species), allowed,
+                 table->items[BOWL].visible))
     return 0;
   d[MEALS_AT] = r->total;
-  memcpy(d + MEALS_AT + 1, r->left, PET_COUNT);
+  for (int i = 0; i < PET_COUNT; i++)
+    d[mealAt(i)] = r->left[i];
   d[124] = p->species;
-  d[125] = adopted;
-  d[126] = f->company;
+  putMask(d, 125, ADOPTED_HI, adopted);
+  putMask(d, 126, INVITED_HI, f->company);
   for (int i = 0; i < PET_COUNT; i++) {
-    if (!(adopted & (1u << i)))
+    if (!(adopted & petBit((Species)i)))
       continue;
     Care c = i == d[124] ? p->care : f->members[i].care;
     if (!validWeight(c.weight))
@@ -179,8 +215,8 @@ static inline int encodeProfile(uint8_t *d, const Home *h, const Pet *p) {
   for (int i = 0; i < PET_COUNT; i++) {
     const Growth *g = &h->progress.pets[i];
     d[heartsAt(i)] = g->keepsakes;
-    d[COATS_AT + i] = g->coat;
-    d[STAGES_AT + i] = g->fixedStage;
+    d[coatAt(i)] = g->coat;
+    d[stageAt(i)] = g->fixedStage;
   }
   return 1;
 }
@@ -196,53 +232,25 @@ static inline int encodeSession(SessionRecord *out, const Home *h,
   put32(d + SESSION_CHECK, checksumBytes(d, SESSION_CHECK));
   return 1;
 }
-static inline int decodeDecor(const uint8_t *d, Decor *look) {
-  if (d[7] == 2) {
-    *look = originalDecor();
-    return 1;
-  }
-  if (d[97] || d[98] || d[99] || take32(d + 104) > RUG_MAX)
-    return 0;
-  *look = (Decor){.wall = d[92],
-                  .flooring = d[93],
-                  .cushion = d[95],
-                  .rug = d[96],
-                  .rugX = (int)take32(d + 104)};
-  if (d[7] == 3) {
-    if (d[94] >= 4 || take32(d + 100) > FURN_MAX)
-      return 0;
-    look->count = 1;
-    look->pieces[0] = (Piece){d[94], (int)take32(d + 100)};
-  } else {
-    look->count = d[94];
-    for (int i = 0; i < MAX_PIECES; i++) {
-      uint32_t x = take32(d + 108 + i * 4);
-      if ((d[7] == 4 && d[100 + i] >= 4) || (d[7] == 5 && d[100 + i] >= 6) ||
-          x > FURN_MAX || (i >= look->count && (x || d[100 + i])))
-        return 0;
-      look->pieces[i] = (Piece){d[100 + i], (int)x};
-    }
-  }
-  return validDecor(look);
-}
 static inline int decodeFamily(const uint8_t *d, Family *f, Species *active) {
   unsigned lead = d[7] >= 6 ? d[124] : MOCHI;
-  unsigned adopted = d[7] >= 6 ? d[125] : 1;
-  unsigned invited = d[7] >= 6 ? d[126] : 0;
+  PetSet adopted = d[7] >= 6 ? takeMask(d, 125, ADOPTED_HI) : 1;
+  PetSet invited = d[7] >= 6 ? takeMask(d, 126, INVITED_HI) : 0;
   if ((d[7] < 10 &&
        (lead >= ORIGINAL_PETS || adopted >= (1u << ORIGINAL_PETS))) ||
-      lead >= PET_COUNT || (d[7] == 6 && !(adopted & 1)) ||
-      !(adopted & (1u << lead)) || (adopted & ~EVERY_PET) ||
-      (invited & ~adopted) || (invited & (1u << lead)) || (d[7] >= 6 && d[127]))
+      lead >= (unsigned)savedPets(d[7]) || (d[7] == 6 && !(adopted & 1)) ||
+      !(adopted & petBit((Species)lead)) || (adopted & ~EVERY_PET) ||
+      (invited & ~adopted) || (invited & petBit((Species)lead)) ||
+      (d[7] >= 6 && d[127]))
     return 0;
   *active = (Species)lead;
   *f = (Family){.adopted = adopted, .company = invited, .greetAt = 3};
   for (unsigned i = 0; i < PET_COUNT; i++) {
     Care c = INITIAL_CARE;
-    int saved = i < ORIGINAL_PETS || d[7] >= 10;
+    int saved = i < (unsigned)savedPets(d[7]);
     if (d[7] >= 6 && saved) {
       const uint8_t *a = d + careAt(i);
-      if (i == lead || !(adopted & (1u << i))) {
+      if (i == lead || !(adopted & petBit((Species)i))) {
         for (int j = 0; j < 24; j++)
           if (a[j])
             return 0;
@@ -257,7 +265,8 @@ static inline int decodeFamily(const uint8_t *d, Family *f, Species *active) {
     }
     if (d[7] >= 9 && saved) {
       c.weight = takeLevel(d + weightAt(i));
-      if (!validWeight(c.weight) || (!(adopted & (1u << i)) && c.weight))
+      if (!validWeight(c.weight) ||
+          (!(adopted & petBit((Species)i)) && c.weight))
         return 0;
     }
     limitEnergy(&c);
@@ -268,13 +277,13 @@ static inline int decodeFamily(const uint8_t *d, Family *f, Species *active) {
 static inline int decodeProfile(const uint8_t *d, Home *h, Pet *p) {
   if (memcmp(d, "Deskies", 7) || take32(d + 88) > 1)
     return 0;
-  if (d[7] == SESSION_VERSION) {
+  if (d[7] >= 10) {
     if (d[MODE_AT] > 1 || d[PICKER_AT + 1] || d[PROGRESS_AT + 6] > 1)
       return 0;
     if (d[PICKER_AT]) {
       if (d[PICKER_AT] != 1)
         return 0;
-      for (int i = 8; i < PROFILE_SIZE; i++)
+      for (int i = 8; i < (d[7] == 10 ? V10_PROFILE_SIZE : PROFILE_SIZE); i++)
         if (i != PICKER_AT && i != PROGRESS_AT + 6 && d[i])
           return 0;
       h->behind = d[PROGRESS_AT + 6];
@@ -282,20 +291,19 @@ static inline int decodeProfile(const uint8_t *d, Home *h, Pet *p) {
       return 1;
     }
   }
-  Decor look;
-  Toys desktop, room;
+  Toys desktop;
   Family family;
   Species active;
   Progress progress = {0};
-  if (!decodeFamily(d, &family, &active) || !decodeDecor(d, &look) ||
+  if (!decodeFamily(d, &family, &active) || !decodeRooms(d, h) ||
       (d[7] >= 7 && !decodeProgress(d, &progress, family.adopted)))
     return 0;
   if (d[7] >= 8) {
-    for (int i = 0; i < (d[7] >= 10 ? PET_COUNT : ORIGINAL_PETS); i++) {
+    for (int i = 0; i < savedPets(d[7]); i++) {
       progress.pets[i].keepsakes = d[heartsAt(i)];
       if (d[7] >= 10) {
-        progress.pets[i].coat = d[COATS_AT + i];
-        progress.pets[i].fixedStage = d[STAGES_AT + i];
+        progress.pets[i].coat = d[coatAt(i)];
+        progress.pets[i].fixedStage = d[stageAt(i)];
       }
     }
     if (d[KEEPSAKES_AT + ORIGINAL_PETS] ||
@@ -303,16 +311,35 @@ static inline int decodeProfile(const uint8_t *d, Home *h, Pet *p) {
       return 0;
   }
   h->freePlay = d[7] >= 10 && d[MODE_AT];
-  if (!modeValid(&progress, family.adopted, h->freePlay))
+  // An older Free Play game owns every legacy pet. New ones join as
+  // adults with all four actions open. Never grant them in Progression.
+  if (d[7] == 10 && h->freePlay) {
+    if (family.adopted != ((1u << V10_PETS) - 1))
+      return 0;
+    family.adopted = EVERY_PET;
+    for (int i = V10_PETS; i < PET_COUNT; i++)
+      progress.pets[i] =
+          (Growth){.bond = bondAt[SPECIAL], .fixedStage = AGE_ADULT + 1};
+  }
+  if (!modeValid(&progress, family.adopted, h->freePlay) ||
+      !validPins(&h->rooms, family.adopted))
     return 0;
-  if (!decodeLayout(d + 32, &h->desk.world, &desktop) ||
-      !decodeLayout(d + 60, &h->room.world, &room) || !decodePet(d, p))
+  if (!decodeLayout(d + 32, &h->desk.world, &desktop) || !decodePet(d, p))
     return 0;
   if (d[7] >= 10) {
-    desktop.round.total = d[MEALS_AT];
-    memcpy(desktop.round.left, d + MEALS_AT + 1, PET_COUNT);
-    if (!validMeal(&desktop.round, family.company | petBit(active), !d[88],
-                   desktop.items[BOWL].visible))
+    Toys *table = d[88] ? &h->room.toys : &desktop;
+    PetSet guests = d[88] ? indoorParty(&h->rooms, family.company,
+                                        h->rooms.current, h->decor.wide)
+                          : family.company;
+    MealRound *r = &table->round;
+    r->total = d[MEALS_AT];
+    if (r->total > (d[88] ? WIDE_GUESTS + 1 : savedPets(d[7])))
+      return 0;
+    for (int i = 0; i < savedPets(d[7]); i++)
+      r->left[i] = d[mealAt(i)];
+    if (!validMeal(r, guests | petBit(active),
+                   !d[88] || (d[7] >= 11 && h->rooms.guests),
+                   table->items[BOWL].visible))
       return 0;
   }
   h->family = family;
@@ -322,9 +349,7 @@ static inline int decodeProfile(const uint8_t *d, Home *h, Pet *p) {
   p->care.weight = family.members[active].care.weight;
   limitEnergy(&p->care);
   growPets(h, p, 0, 0);
-  h->decor = look;
   h->desk.toys = desktop;
-  h->room.toys = room;
   h->indoors = d[88];
   return 1;
 }
@@ -345,7 +370,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
     RecordStatus result = restoreRecord(d, n, &h->desk.world, p, &h->desk.toys);
     if (result == RECORD_OK) {
       h->indoors = 0;
-      h->decor = originalDecor();
+      furnishRoom(h);
       h->progress = (Progress){0};
       h->behind = h->freePlay = 0;
       h->inactive = (SavedProfile){0};
@@ -363,6 +388,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
                     : d[7] == 7               ? HOME_V7_SIZE
                     : d[7] == 8               ? HOME_V8_SIZE
                     : d[7] == 9               ? HOME_V9_SIZE
+                    : d[7] == 10              ? HOME_V10_SIZE
                     : d[7] == SESSION_VERSION ? SESSION_SIZE
                                               : 0;
   if (n != expected || take32(d + 88) > 1 ||
@@ -373,27 +399,31 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
   emptyProfile(&next, &lead, &h->desk.world);
   if (!decodeProfile(d, &next, &lead))
     return RECORD_INVALID;
-  if (d[7] == SESSION_VERSION) {
-    const uint8_t *second = d + PROFILE_SIZE;
+  if (d[7] >= 10) {
+    int size = d[7] == 10 ? V10_PROFILE_SIZE : PROFILE_SIZE;
+    const uint8_t *second = d + size;
     if (second[0]) {
       Home other;
       Pet guest;
       emptyProfile(&other, &guest, &h->desk.world);
-      if (second[7] != SESSION_VERSION ||
-          !decodeProfile(second, &other, &guest) ||
+      if (second[7] != d[7] || !decodeProfile(second, &other, &guest) ||
           other.freePlay == next.freePlay || !other.family.adopted)
         return RECORD_INVALID;
-      memcpy(next.inactive.bytes, second, PROFILE_SIZE);
+      if (d[7] == 10) {
+        if (!encodeProfile(next.inactive.bytes, &other, &guest))
+          return RECORD_INVALID;
+      } else
+        memcpy(next.inactive.bytes, second, PROFILE_SIZE);
     } else {
       if (!next.family.adopted)
         return RECORD_INVALID;
-      for (int i = 0; i < PROFILE_SIZE; i++)
+      for (int i = 0; i < size; i++)
         if (second[i])
           return RECORD_INVALID;
     }
     next.prefs.display =
-        take32(d + DISPLAY_AT) | (uint64_t)take32(d + DISPLAY_AT + 4) << 32;
-    memcpy(next.prefs.ignored, d + IGNORED_AT, sizeof next.prefs.ignored);
+        take32(d + 2 * size) | (uint64_t)take32(d + 2 * size + 4) << 32;
+    memcpy(next.prefs.ignored, d + 2 * size + 8, sizeof next.prefs.ignored);
     if (!validPrefs(&next.prefs))
       return RECORD_INVALID;
   }

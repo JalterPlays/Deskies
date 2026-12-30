@@ -53,6 +53,7 @@ static void activityIcon(Species id, BondAction k, int x, int y) {
       fleck(10, 18, 'y');
       break;
     default:
+      wildGameProp(id, 12, 12);
       break;
     }
   uiSprite(x - 11, y - 11, 1, 1, 22, 22, 1);

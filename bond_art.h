@@ -37,6 +37,7 @@ static void plushHeart(int x, int y, int hug) {
   draw(x - 6, y - 5, ".WW", "Wb.", "W..");
   draw(x + 1, y + 1, "..p", ".p.", "p..");
 }
+#include "treats.h"
 static void favoriteSnack(Species id, int x, int y) {
   switch (id) {
   case SUNNY:
@@ -88,6 +89,7 @@ static void favoriteSnack(Species id, int x, int y) {
          "#jjjjj##.....", ".#####.......");
     break;
   default:
+    wildSnack(id, x, y);
     break;
   }
 }
@@ -95,9 +97,14 @@ static void favoriteSnack(Species id, int x, int y) {
 // head. Arms are drawn after the objects so the paws visibly hold them.
 static void sitTogether(Pet p, int x, int dip, int lean, Face mood,
                         int glance) {
+  if (serpent(p.species)) {
+    snakeSeat(x + lean, 9 + dip, 0, mood, glance);
+    return;
+  }
   int sway = roundf(3 * sinf(5 * p.elapsed));
   int y = 9 + dip + (p.stage == AGE_BABY);
   tail(x - 5, 39, 3, 46, 5, 32 - sway);
+  seatedLegs(x - 6, x + 6, 46);
   body(x - 1, 34 + dip / 2, 11, 10);
   oval(x + 2, 36 + dip / 2, 6 + brush.size, 7 + brush.size / 2, 'w');
   paw(x - 6, 46);
@@ -114,6 +121,12 @@ static void highFive(Pet p) {
       y = 40 - roundf(18 * lift + smack * 4) + bob;
   sitTogether(p, 18, bob + roundf(2 * smack), roundf(lift),
               u > 0 ? SMILE : BRIGHT, 0);
+  if (serpent(p.species)) {
+    snakeCurve(20, 40, 37, 46, x, y, 4, 2);
+    if (smack > .2f)
+      fleck(x + 3, y - 4, 'y');
+    return;
+  }
   limb(13, 34, 14, 39, 'o');
   paw(14, 42);
   limb(24, 35, x - 1, y + 2, 'o');
@@ -153,11 +166,14 @@ static void snuggle(Pet p) {
               hold > .25f ? DREAM : SMILE, 0);
   int x = 23 + lean;
   plushHeart(x, y, pulse > .6f);
-  for (int i = -1; i <= 1; i += 2) {
-    int tx = x + i * (10 - roundf(4 * hold));
-    limb(22 + i * 9, 34, tx, y, 'o');
-    paw(tx, y + 3);
-  }
+  if (serpent(p.species))
+    snakeCurve(13, 36, 21, 46, 32, y + 1, 4, 2);
+  else
+    for (int i = -1; i <= 1; i += 2) {
+      int tx = x + i * (10 - roundf(4 * hold));
+      limb(22 + i * 9, 34, tx, y, 'o');
+      paw(tx, y + 3);
+    }
   for (int i = 0; i < 3; i++) {
     float f = (u - .05f - i * .21f) * 2.2f;
     if (f > 0 && f < 1)
@@ -177,19 +193,24 @@ static void shareSnack(Pet p) {
               0);
   if (bites < 3) {
     favoriteSnack(p.species, 23, y);
-    for (int i = -1; i <= 1; i += 2) {
-      int x = 23 + i * 8;
-      limb(22 + i * 9, 35, x, y + 1, 'o');
-      paw(x, y + 4);
-    }
+    if (serpent(p.species))
+      snakeCurve(12, 39, 18, 44, 23, y + 5, 4, 2);
+    else
+      for (int i = -1; i <= 1; i += 2) {
+        int x = 23 + i * 8;
+        limb(22 + i * 9, 35, x, y + 1, 'o');
+        paw(x, y + 4);
+      }
     if (nibble > .6f) {
       fleck(39, 21, 'y');
       for (int j = 0; j < 3; j++)
         ink(36 + 3 * j, 28 + j * 2 + roundf(7 * nibble), j == 2 ? 'o' : 'y');
     }
   } else {
-    paw(14, 40);
-    paw(30, 40);
+    if (!serpent(p.species)) {
+      paw(14, 40);
+      paw(30, 40);
+    }
     tinyHeart(39, 11, 'h');
   }
 }
@@ -286,6 +307,7 @@ static void starPuff(int n, float u) {
     }
   }
 }
+#include "wild_games.h"
 static void specialPlay(Pet p) {
   // The round follows the actual animation, even if all three taps arrived
   // in the same frame. At rest the last object stays where it landed.
@@ -321,6 +343,11 @@ static void specialPlay(Pet p) {
     if (arc > .2f)
       draw(33, 16 - raise / 2, "..######", "..#....#", "..#....#", "..#..###",
            "###..###", "###.....");
+    return;
+  }
+  if (serpent(p.species)) {
+    snakeCurve(10, 37, 28, 46, 34, 35 - raise / 2, 4, 2);
+    wildGame(p, n, u);
     return;
   }
   limb(12, 33, 13, 39, 'o');
@@ -388,6 +415,7 @@ static void specialPlay(Pet p) {
     starPuff(n, u);
     break;
   default:
+    wildGame(p, n, u);
     break;
   }
 }

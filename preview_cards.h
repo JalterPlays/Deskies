@@ -4,7 +4,9 @@
 
 enum { CARD_W = 142, CARD_H = 142 };
 static int cardX(int i) { return 89 + petRow((Species)i) % 4 * 154; }
-static int cardY(int i) { return petRow((Species)i) < 4 ? 40 : 220; }
+static int cardY(int i) {
+  return petRow((Species)i) % ROSTER_ROWS < 4 ? 40 : 220;
+}
 
 static void cardTitle(const char *title, int n) {
   desktopSky(n / (float)FPS);

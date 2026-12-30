@@ -24,6 +24,18 @@ typedef struct {
 } Surface;
 enum { VIEW_COUNT = LAYER_COUNT + PET_COUNT };
 static Surface views[VIEW_COUNT];
+static int createLayer(HINSTANCE instance, int k);
+static void releaseLayer(Surface *v) {
+  if (v->hwnd && IsWindow(v->hwnd))
+    DestroyWindow(v->hwnd);
+  if (v->dc && v->old)
+    SelectObject(v->dc, v->old);
+  if (v->bitmap)
+    DeleteObject(v->bitmap);
+  if (v->dc)
+    DeleteDC(v->dc);
+  *v = (Surface){0};
+}
 // Raise the pet and its real toys in front of the other Deskies.
 static int viewAt(int pos) {
   return pos < PET_COUNT ? LAYER_COUNT + pos : (int)order[pos - PET_COUNT];
@@ -69,7 +81,8 @@ enum Command {
   CMD_CLIMB_HOME,
   CMD_CLIMB_PANEL,
   CMD_CLIMB_SCREEN,
-  CMD_CROSS
+  CMD_CROSS,
+  CMD_LOFT
 };
 
 static int desktopSurface(HWND h) {
@@ -120,6 +133,14 @@ static void paintLayer(int k) {
       v->lastSize != n || memcmp(v->previous, pixels, sizeof pixels) != 0;
   if (!changed && v->last.x == x && v->last.y == y)
     return;
+  // Pure movement keeps the existing bitmap. Avoid uploading unchanged
+  // 32-bit pixels for every step of every pet.
+  if (!changed && SetWindowPos(v->hwnd, NULL, x, y, 0, 0,
+                               SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE |
+                                   SWP_NOOWNERZORDER)) {
+    v->last = at;
+    return;
+  }
   if (changed)
     for (int i = 0; i < n; i++)
       for (int j = 0; j < n; j++)
@@ -199,17 +220,49 @@ static void stackDeskies(int changed) {
 static void paintAll(void) {
   refreshHome(0);
   int restack = 0;
+  // Keep the main pet, toys and new arrivals responsive on a crowded
+  // desktop. A slow compositor may take the whole frame for a few windows.
+  // Carry on at the next guest on the next paint, without skipping anyone's
+  // physics, care, first appearance, removal or turn at a shared toy.
+  static unsigned first;
+  int limit = !home.indoors && starCount(home.family.company) > 8, deferred = 0;
+  LARGE_INTEGER frequency = {0}, start = {0};
+  if (limit)
+    QueryPerformanceFrequency(&frequency);
+  unsigned offset = first;
   for (int i = 0; i < VIEW_COUNT; i++) {
-    int k = viewAt(i);
+    int k = i < LAYER_COUNT
+                ? (int)order[i]
+                : LAYER_COUNT + (int)((i - LAYER_COUNT + offset) % PET_COUNT);
+    if (limit && i == LAYER_COUNT)
+      QueryPerformanceCounter(&start);
     Surface *v = &views[k];
     int visible =
-        !house.editor.active &&
+        !planningHome() &&
         (k >= LAYER_COUNT
-             ? guestVisible(&home, k - LAYER_COUNT)
+             ? !home.indoors && guestVisible(&home, k - LAYER_COUNT)
              : (home.trip.active && k == CAT) ||
                    (!home.indoors && visibleLayer(&home.desk.toys, (Layer)k)));
-    if (visible)
+    // A dormant pet needs no OS window, graphics context or bitmap.
+    // Allocate guests on their first actual trip to the desktop.
+    if (visible && !v->hwnd && !createLayer(GetModuleHandle(NULL), k)) {
+      releaseLayer(v);
+      continue;
+    }
+    if (visible) {
+      int guest = k - LAYER_COUNT;
+      if (deferred && v->shown && home.family.borrower != guest + 1)
+        continue;
       paintLayer(k);
+      if (limit && guest >= 0 && !deferred) {
+        LARGE_INTEGER end;
+        QueryPerformanceCounter(&end);
+        if (end.QuadPart - start.QuadPart > frequency.QuadPart / 100) {
+          deferred = 1;
+          first = (guest + 1) % PET_COUNT;
+        }
+      }
+    }
     if (visible != v->shown) {
       ShowWindow(v->hwnd, visible ? SW_SHOWNOACTIVATE : SW_HIDE);
       v->shown = visible;
@@ -305,8 +358,12 @@ static void syncSpace(void) {
   controls.ui.indoors = home.indoors;
   controls.ui.travelling = home.trip.active;
   controls.ui.company = home.family.company;
+  controls.ui.guestsOn = home.rooms.guests;
+  controls.ui.roomGuests = home.indoors ? activeParty(&home) : 0;
   controls.ui.adopted = home.family.adopted;
   controls.ui.members = home.family.members;
+  if (controls.ui.page == GUIDE_PAGE)
+    controls.ui.guideRoom = favoriteRoom(&home, controls.ui.guide);
   controls.ui.progress = home.progress;
   controls.ui.behind = home.behind;
   controls.ui.freePlay = home.freePlay;
@@ -318,7 +375,8 @@ static void syncSpace(void) {
     controls.ui.rewardUntil = 0;
   }
   if (home.trip.active &&
-      (controls.ui.page == PETS_PAGE || controls.ui.page == OFFER_PAGE ||
+      (controls.ui.page == PETS_PAGE || controls.ui.page == INDEX_PAGE ||
+       controls.ui.page == GUIDE_PAGE || controls.ui.page == OFFER_PAGE ||
        controls.ui.page == BOND_PAGE || controls.ui.page == BOND_PLAY_PAGE ||
        controls.ui.page >= WEIGHT_PAGE || controls.ui.page == SETTINGS_PAGE))
     controls.ui.page = CARE_PAGE;
@@ -348,10 +406,31 @@ static int decorate(EditControl action) {
   controls.ui.noticeUntil = p.time + 2.2;
   return 1;
 }
-static void invite(int index, int dangle) {
-  if (drag.hwnd || menu || quitting || house.editor.active)
+static void changeRoom(MapControl k) {
+  if (drag.hwnd || menu || quitting || home.trip.active || house.editor.active)
     return;
-  if (beginVisit(&home, &p, index, 0, dangle)) {
+  RoomMenu cursor = house.map;
+  Home candidate = home;
+  Pet pet = p;
+  if (mapApply(&cursor, &candidate, &pet, k)) {
+    if (saves.readOnly || !saveSession(&saves, &candidate, &pet)) {
+      house.map.error = MAP_FAILED;
+      return;
+    }
+    home = candidate;
+    p = pet;
+    syncSpace();
+    nextSave = p.time + 60;
+    controls.ui.notice = "Home saved!";
+    controls.ui.noticeUntil = p.time + 2.2;
+  }
+  house.map = cursor;
+}
+static void invite(int index, int dangle) {
+  if (drag.hwnd || menu || quitting || planningHome())
+    return;
+  if (index == LOFT_REQUEST ? useLoft(&home, &p)
+                            : beginVisit(&home, &p, index, 0, dangle)) {
     controls.ui.notice = NULL;
     house.savedUntil = 0;
     house.ui.hint = 0;
@@ -362,7 +441,10 @@ static void invite(int index, int dangle) {
 }
 static void travel(void) {
   if (!home.family.adopted || drag.hwnd || menu || quitting ||
-      home.trip.active || house.editor.active)
+      home.trip.active || planningHome())
+    return;
+  // Select the return room before measuring its current window and sill.
+  if (!home.indoors && !visitPinnedRoom(&home, &p))
     return;
   scan();
   openHome();
@@ -381,7 +463,7 @@ static void travel(void) {
 static void fromProgress(int k) {
   PanelState *ui = &controls.ui;
   if (!progressButton(ui, k) || !friendshipEnabled(ui, &p, k) ||
-      house.editor.active || quitting || menu || drag.hwnd ||
+      planningHome() || quitting || menu || drag.hwnd ||
       !canChangePet(&home, &p))
     return;
   ui->saveError = 0;
@@ -467,12 +549,46 @@ static void fromProgress(int k) {
   refreshPanel(0, 1);
 }
 static void fromRoster(int k) {
+  PanelState *ui = &controls.ui;
+  if (k == RC_GUIDE || (k >= GC_PREV && k < RC_COUNT && k != GC_PICK)) {
+    if (k == RC_GUIDE ? openGuide(ui, p.species, ui->focusRow)
+                      : browseGuide(ui, p.species, k)) {
+      ui->guideRoom = favoriteRoom(&home, ui->guide);
+      refreshPanel(0, 1);
+    }
+    return;
+  }
+  if (k == GC_PICK) {
+    if (!rosterActionable(ui, p.species, k))
+      return;
+    k = RC_CHOOSE + (int)ui->guide;
+  }
+  if (k == RC_INDEX || k == RC_CLEAR || k == RC_FILTER) {
+    if (!rosterActionable(ui, p.species, k))
+      return;
+    if (k == RC_FILTER)
+      ui->filter = (ui->filter + 1) % PET_FILTERS;
+    else
+      clearPetQuery(ui);
+    if (k == RC_INDEX)
+      ui->page = ui->page == PETS_PAGE ? INDEX_PAGE : PETS_PAGE;
+    refreshPanel(0, 1);
+    return;
+  }
+  if (k == RC_PREV || k == RC_NEXT) {
+    ui->page = PETS_PAGE;
+    controls.ui.rosterPage =
+        (controls.ui.rosterPage + ROSTER_PAGES + (k == RC_NEXT ? 1 : -1)) %
+        ROSTER_PAGES;
+    refreshPanel(0, 1);
+    return;
+  }
   if (k == RC_BACK) {
     controls.ui.page = CARE_PAGE;
     refreshPanel(0, 1);
     return;
   }
-  if (house.editor.active || quitting || menu || drag.hwnd ||
+  if (planningHome() || quitting || menu || drag.hwnd ||
       !canChangePet(&home, &p) ||
       !rosterEnabled(k, p.species, home.family.company, home.family.adopted))
     return;
@@ -483,6 +599,8 @@ static void fromRoster(int k) {
       return;
   } else {
     Species id = (Species)(k - RC_CHOOSE);
+    if (ui->page == INDEX_PAGE || ui->page == GUIDE_PAGE)
+      ui->rosterPage = petPage(id);
     if (!(home.family.adopted & petBit(id))) {
       controls.ui.offer = id;
       controls.ui.page = OFFER_PAGE;
@@ -512,7 +630,7 @@ static void showUpdates(void) {
   }
   if (quitting || drag.hwnd || menu)
     return;
-  if (house.editor.active) {
+  if (planningHome()) {
     openHome();
     return;
   }
@@ -532,7 +650,7 @@ static void fromUpdates(int k) {
   else if (k == UC_NOTES || info->status == UPDATE_RESTORE_FAILED)
     openRelease(controls.hwnd, &info->release);
   else if (updateVerified(info->status)) {
-    if (house.editor.active || home.trip.active) {
+    if (planningHome() || home.trip.active) {
       MessageBoxW(controls.hwnd,
                   L"Finish the room edit or jump before restarting Deskies.",
                   L"Deskies - Still playing", MB_OK);
@@ -581,7 +699,7 @@ static void fromPanel(Control k) {
       requestQuit();
     return;
   }
-  if (house.editor.active) {
+  if (planningHome()) {
     openHome();
     return;
   }
@@ -620,6 +738,8 @@ static void fromPanel(Control k) {
   if (k == UI_PETS || k == UI_SETTINGS || k == UI_GOALS) {
     controls.ui.saveError = 0;
     controls.ui.settingError = NULL;
+    if (k == UI_PETS)
+      controls.ui.rosterPage = petPage(p.species);
     controls.ui.page = k == UI_PETS       ? PETS_PAGE
                        : k == UI_SETTINGS ? SETTINGS_PAGE
                        : home.freePlay    ? STYLE_PAGE
@@ -668,6 +788,10 @@ static void command(int action, Layer k) {
     travel();
     return;
   }
+  if (action == CMD_LOFT) {
+    invite(LOFT_REQUEST, 0);
+    return;
+  }
   if (action == CMD_FAVORITE) {
     invite(nextOfKind(&home, favoriteOf(p.species)), 0);
     return;
@@ -680,8 +804,10 @@ static void command(int action, Layer k) {
     showUpdates();
     return;
   }
-  if (action == CMD_PETS)
+  if (action == CMD_PETS) {
+    controls.ui.rosterPage = petPage(p.species);
     controls.ui.page = PETS_PAGE;
+  }
   if (action == CMD_SETTINGS) {
     controls.ui.page = SETTINGS_PAGE;
     controls.ui.settingError = NULL;
@@ -775,8 +901,13 @@ static void showMenu(HWND h, Layer k, POINT q) {
             : grounded;
     AppendMenu(m, canNap, CMD_NAP, sleeping(&p) ? L"Wake up" : L"Take a nap");
     AppendMenu(m, onFurniture ? MF_GRAYED : grounded, CMD_STRETCH, L"Stretch");
-    AppendMenu(m, routeForCommand(CMD_CLIMB).side ? MF_ENABLED : MF_GRAYED,
-               CMD_CLIMB, L"Climb window");
+    if (!home.indoors)
+      AppendMenu(m, routeForCommand(CMD_CLIMB).side ? MF_ENABLED : MF_GRAYED,
+                 CMD_CLIMB, L"Climb window");
+    else if (home.decor.wide)
+      AppendMenu(
+          m, climbingLoft(&p) || p.loftTrip ? MF_GRAYED : MF_ENABLED, CMD_LOFT,
+          p.support == LOFT_ID ? L"Jump down from loft" : L"Climb to loft");
     if (home.indoors && firstOfKind(&home.decor, CAT_TOWER) >= 0) {
       AppendMenu(m, 0, CMD_TOWER, L"Climb cat tower");
       AppendMenu(m, 0, CMD_DANGLE, L"Bat hanging ball");
@@ -907,8 +1038,7 @@ static int mousePosition(HWND h, POINT *q) {
   return 1;
 }
 static void mouseInput(HWND h, Layer k, UINT msg) {
-  if (house.editor.active || home.trip.active ||
-      home.indoors != (h == house.hwnd))
+  if (planningHome() || home.trip.active || home.indoors != (h == house.hwnd))
     return;
   if (k == LAYER_COUNT) {
     if (drag.hwnd != h)
@@ -973,7 +1103,7 @@ static void tickScene(void) {
     refreshPanel(0, 1);
   }
   if (now >= nextDisplayCheck && !drag.hwnd && !home.trip.active &&
-      !house.editor.active)
+      !planningHome())
     refreshDisplays();
   if (!home.family.adopted) {
     p.time += dt;
@@ -983,10 +1113,13 @@ static void tickScene(void) {
     refreshPanel(dt, 0);
     return;
   }
-  if (updateGrowth(house.editor.active ? 0 : dt) && !saves.readOnly)
+  if (updateGrowth(planningHome() ? 0 : dt) && !saves.readOnly)
     checkpoint();
-  if (house.editor.active) {
-    editorTick(dt);
+  if (planningHome()) {
+    if (house.map.page)
+      mapTick(dt);
+    else
+      editorTick(dt);
     paintAll();
     return;
   }
@@ -1042,11 +1175,18 @@ static void tickScene(void) {
           watch && visible && !overPanel &&
               (home.indoors ? inside : !overHome && !pointerBlocked(at)),
           at.x, at.y);
+  unsigned previousRoom = home.rooms.current;
   double elapsed = dt;
   while (dt > 0) {
     float d = fminf(.008f, dt);
     completedGoal(advanceSpace(&home, &p, d));
     dt -= d;
+  }
+  if (previousRoom != home.rooms.current) {
+    syncSpace();
+    if (!saves.readOnly)
+      checkpoint();
+    refreshHome(1);
   }
   paintAll();
   if (!drag.hwnd && p.time >= nextSave && !saves.readOnly)
@@ -1059,7 +1199,7 @@ static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
     int id = view - LAYER_COUNT;
     if (msg == WM_MOUSEACTIVATE)
       return MA_NOACTIVATE;
-    if (guestVisible(&home, id)) {
+    if (!home.indoors && guestVisible(&home, id)) {
       if (msg == WM_CLOSE) {
         fromRoster(RC_INVITE + id);
         return 0;
@@ -1184,12 +1324,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
       return 1;
     }
   } else if (existingInstance) {
-    // Launching again brings back the existing session without a second pet.
-    HWND room = FindWindow(L"DeskiesHome", NULL);
-    HWND existing =
-        room && IsWindowVisible(GetDlgItem(room, PICKER_ID + EC_SAVE))
-            ? room
-            : FindWindow(L"DeskiesPanel", NULL);
+    // Let the running copy choose its active page. A minimized planner
+    // may have a draft even when none of its child controls are visible.
+    HWND existing = FindWindow(L"DeskiesHome", NULL);
+    if (!existing)
+      existing = FindWindow(L"DeskiesPanel", NULL);
     if (existing)
       PostMessage(existing, WM_APP + 1, 0, 0);
     CloseHandle(lock);
@@ -1231,8 +1370,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
       !registerDeskiesClass(instance, L"DeskiesItem", events, hand) ||
       !registerDeskiesClass(instance, L"DeskiesFriend", events, hand))
     return 1;
-  for (int i = 0; i < VIEW_COUNT; i++)
-    if (!createLayer(instance, viewAt(i)))
+  for (int i = 0; i < LAYER_COUNT; i++)
+    if (!createLayer(instance, (int)order[i]))
       return 1;
   syncSpace();
   controls.rosterAction = fromRoster;
@@ -1242,7 +1381,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
     return 1;
   if (!createPanel(instance, &home.desk.world, &p, &space->toys, fromPanel) ||
       !createHomeWindow(instance, &home, &p, travel, mouseInput, decorate,
-                        invite))
+                        changeRoom, invite))
     return 1;
   scan();
   if (saves.readOnly)
@@ -1259,14 +1398,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   closeUpdater();
   DestroyWindow(house.hwnd);
   destroyPanel();
-  for (int i = 0; i < VIEW_COUNT; i++) {
-    Surface *v = &views[i];
-    if (IsWindow(v->hwnd))
-      DestroyWindow(v->hwnd);
-    SelectObject(v->dc, v->old);
-    DeleteObject(v->bitmap);
-    DeleteDC(v->dc);
-  }
+  for (int i = 0; i < VIEW_COUNT; i++)
+    releaseLayer(&views[i]);
   if (controls.smallIcon)
     DestroyIcon(controls.smallIcon);
   if (controls.icon)
