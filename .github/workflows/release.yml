@@ -1,0 +1,90 @@
+name: Release Deskies
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'JalterPlays/Deskies' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test release rules
+        run: python3 -m unittest discover -s tests -p 'test_release.py' -v
+      - name: Set the version for the app and Windows file properties
+        id: version
+        run: |
+          tag=$(python3 scripts/release.py stamp "$GITHUB_RUN_NUMBER")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Building Deskies $tag"
+      - name: Install Zig 0.13.0
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/zig" --no-deps --only-binary=:all: --require-hashes -r scripts/zig.txt
+          echo "ZIG=$RUNNER_TEMP/zig/ziglang/zig" >> "$GITHUB_ENV"
+      - name: Test the simulation and build the Windows x64 update
+        run: make -j3 test soak release build/updates.exe build/update-fixture.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: deskies-${{ github.run_attempt }}
+          path: |
+            build/Deskies.exe
+            build/Deskies.exe.sha256
+            build/updates.exe
+            build/update-fixture.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: build
+      - name: Check the version, failed downloads, rollback and a real restart
+        working-directory: build
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          $info = (Get-Item .\Deskies.exe).VersionInfo
+          if ("v$($info.ProductVersion)" -cne $env:TAG) { throw "Wrong Deskies version" }
+          .\updates.exe
+
+  publish:
+    needs: [build, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: deskies-stable
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: build
+      - name: Verify both draft uploads and publish the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: python3 -I scripts/release.py publish "$TAG"
