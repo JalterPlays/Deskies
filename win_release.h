@@ -4,7 +4,8 @@
 #include <windows.h>
 #include <winhttp.h>
 
-#define RELEASE_PATH L"/JalterPlays/Deskies/releases"
+#define DESKIES_REPO L"/JalterPlays/Deskies"
+#define RELEASE_PATH DESKIES_REPO L"/releases"
 #define RELEASE_URL L"https://github.com" RELEASE_PATH
 #define LATEST_RELEASE RELEASE_URL L"/latest"
 
@@ -141,16 +142,33 @@ static inline int readAsset(HINTERNET request, uint8_t *bytes, DWORD limit,
   }
   return 0;
 }
-static inline int releaseAsset(const Release *version, int checksum,
-                               uint8_t *bytes, DWORD limit, DWORD *length,
-                               volatile LONG *percent) {
+// Some releases carry their Windows build in dist/ on the release tag.
+// Only a missing checksum (404) selects conventional GitHub attachments.
+// Never mix sources, retry an invalid hash elsewhere, or read from main.
+typedef enum { TAGGED_BUILD, RELEASE_ATTACHMENT } ReleaseSource;
+static inline int releaseAsset(const Release *version, ReleaseSource *source,
+                               int checksum, uint8_t *bytes, DWORD limit,
+                               DWORD *length, volatile LONG *percent) {
   WCHAR path[160], url[8192], tag[sizeof version->tag];
   tagToWide(version, tag);
-  swprintf(path, ARRAYSIZE(path), RELEASE_PATH L"/download/%ls/Deskies.exe%ls",
-           tag, checksum ? L".sha256" : L"");
+  const WCHAR *ext = checksum ? L".sha256" : L"";
   HttpGet g = {0};
-  int ok = startGet(&g, L"github.com", path);
-  if (ok && g.code != 200) {
+  int ok = 0;
+  if (*source == TAGGED_BUILD) {
+    swprintf(path, ARRAYSIZE(path),
+             DESKIES_REPO L"/refs/tags/%ls/dist/Deskies.exe%ls", tag, ext);
+    ok = startGet(&g, L"raw.githubusercontent.com", path);
+    if (ok && checksum && g.code == 404) {
+      finishGet(&g);
+      *source = RELEASE_ATTACHMENT;
+    }
+  }
+  if (*source == RELEASE_ATTACHMENT) {
+    swprintf(path, ARRAYSIZE(path),
+             RELEASE_PATH L"/download/%ls/Deskies.exe%ls", tag, ext);
+    ok = startGet(&g, L"github.com", path);
+  }
+  if (ok && *source == RELEASE_ATTACHMENT && g.code != 200) {
     const WCHAR *assetPath = NULL;
     const WCHAR *host =
         redirectTo(&g, url, sizeof url) ? assetHost(url, &assetPath) : NULL;

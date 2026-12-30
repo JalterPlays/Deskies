@@ -20,19 +20,26 @@ static struct {
 static UpdateStatus downloadRelease(UpdateJob *job) {
   uint8_t text[128], expected[SHA_BYTES];
   DWORD length = 0;
+  ReleaseSource source = TAGGED_BUILD;
   if (!newerThanThisBuild(job->release))
     return UPDATE_UNVERIFIED;
-  if (!releaseAsset(&job->release, 1, text, sizeof text, &length, NULL))
+  if (!releaseAsset(&job->release, &source, 1, text, sizeof text, &length,
+                    NULL))
     return UPDATE_INTERRUPTED;
   if (!parseChecksum(text, length, expected))
     return UPDATE_UNVERIFIED;
   job->bytes = HeapAlloc(GetProcessHeap(), 0, MAX_UPDATE_SIZE);
   if (!job->bytes ||
-      !releaseAsset(&job->release, 0, job->bytes, MAX_UPDATE_SIZE, &job->length,
-                    &job->percent))
+      !releaseAsset(&job->release, &source, 0, job->bytes, MAX_UPDATE_SIZE,
+                    &job->length, &job->percent))
     return UPDATE_INTERRUPTED;
-  return matchesChecksum(job->bytes, job->length, expected) ? UPDATE_READY
-                                                            : UPDATE_UNVERIFIED;
+  if (!matchesChecksum(job->bytes, job->length, expected))
+    return UPDATE_UNVERIFIED;
+  // A player may choose Later and keep this download for the whole session.
+  uint8_t *exact = HeapReAlloc(GetProcessHeap(), 0, job->bytes, job->length);
+  if (exact)
+    job->bytes = exact;
+  return UPDATE_READY;
 }
 // This worker owns only memory and short-lived HTTP handles, never windows,
 // save data or files on disk. Quitting doesn't wait for a stalled connection.

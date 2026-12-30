@@ -2,7 +2,7 @@
 
 Seven pixel-art companions for quiet moments on a Windows desktop. Keep a pet in **Deskies Home** or choose **Let Out** to let it run across the desktop, climb other windows and meet its friends.
 
-[**Download Deskies.exe for Windows x64**](https://github.com/JalterPlays/Deskies/releases/latest/download/Deskies.exe) · [Release notes and checksums](https://github.com/JalterPlays/Deskies/releases/latest)
+[**Download Deskies 0.12.0 for Windows x64**](https://raw.githubusercontent.com/JalterPlays/Deskies/refs/tags/v0.12.0/dist/Deskies.exe) · [Release notes and checksums](https://github.com/JalterPlays/Deskies/releases/latest)
 
 ![Mochi, Biscuit, Clover, Maple, Bamboo, Pickles and Ember show their tricks, run, nap and stretch](docs/lineup.gif)
 
@@ -226,10 +226,12 @@ The **35-second Mochi walkthrough** uses the app’s editor, artwork, simulation
 
 1. Bump the three version numbers in `version.h`. The UI and Windows version resource both use this file.
 2. Run `make test`, `make release`, `make smoke-updates` and `make smoke`. Check the result on Windows before wide distribution.
-3. Push the tested source and create a draft GitHub Release from that commit. Use the exact numeric tag `vMAJOR.MINOR.PATCH`, for example `v0.12.0`. Upload both `build/Deskies.exe` and `build/Deskies.exe.sha256` without renaming them.
-4. Verify both assets and publish as the latest stable release. A branch push alone won’t trigger the updater. Use a new version for every change. Drafts and prereleases stay off the stable channel.
+3. Push the tested source and prepare a GitHub Release. Use the exact numeric tag `vMAJOR.MINOR.PATCH`, for example `v0.12.0`. Keep the executable and checksum names unchanged. Two publishing methods are supported.
+   - **Tagged build** (used by 0.12.0). Create a detached worktree at the source commit. Place `Deskies.exe` and `Deskies.exe.sha256` in its `dist/` folder, add those two files with `git add -f` and commit. Tag that commit and push just the tag. Link both files from the release notes using `https://raw.githubusercontent.com/JalterPlays/Deskies/refs/tags/<tag>/dist/<filename>`. This keeps built files off `main`.
+   - **Release attachments**. Tag the tested source commit and attach both files to its draft GitHub Release. The updater looks for attachments if the tagged checksum returns HTTP 404.
+4. Verify the download links and publish as the latest stable release. Update the versioned download link above. A branch push alone won’t trigger the updater. Use a new version for every change. Drafts and prereleases stay off the stable channel.
 
-The app reads the GitHub `releases/latest` redirect and accepts only numeric Deskies tags. It downloads the two assets from that specific release over HTTPS, with a 16 MiB executable limit. GitHub hosts both files. The checksum detects a wrong or damaged download. It does not authenticate the publisher independently of GitHub. The public release must be accessible without credentials.
+The app reads the GitHub `releases/latest` redirect and accepts only numeric Deskies tags. It fetches both files from the same version and source over HTTPS, with a 16 MiB executable limit. It never downloads executable code from a moving branch. GitHub hosts both files. The checksum detects a wrong or damaged download. It does not authenticate the publisher independently of GitHub. The public release must be accessible without credentials.
 
 ## Project layout
 

@@ -34,8 +34,9 @@ static int testLatest(Release *release) {
     return 0;
   return releaseFromTag(mode == 'O' ? DESKIES_TAG : target, release);
 }
-static int testAsset(const Release *version, int checksum, uint8_t *data,
-                     DWORD limit, DWORD *length, volatile LONG *percent) {
+static int testAsset(const Release *version, ReleaseSource *source,
+                     int checksum, uint8_t *data, DWORD limit, DWORD *length,
+                     volatile LONG *percent) {
   static int attempt;
   if (checksum)
     ++attempt;
