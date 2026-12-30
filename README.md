@@ -1,8 +1,8 @@
-# Deskies 0.12.0
+# Deskies
 
 Seven pixel-art companions for quiet moments on a Windows desktop. Keep a pet in **Deskies Home** or choose **Let Out** to let it run across the desktop, climb other windows and meet its friends.
 
-[**Download Deskies 0.12.0 for Windows x64**](https://raw.githubusercontent.com/JalterPlays/Deskies/refs/tags/v0.12.0/dist/Deskies.exe) · [Release notes and checksums](https://github.com/JalterPlays/Deskies/releases/latest)
+[**Download Deskies for Windows x64**](https://github.com/JalterPlays/Deskies/releases/latest) · [Build history](https://github.com/JalterPlays/Deskies/actions/workflows/release.yml)
 
 ![Mochi, Biscuit, Clover, Maple, Bamboo, Pickles and Ember show their tricks, run, nap and stretch](docs/lineup.gif)
 
@@ -222,14 +222,17 @@ The **17-second lineup** showcases the actual sprite renderer. The **56-second H
 
 The **35-second Mochi walkthrough** uses the app’s editor, artwork, simulation and save format. Its 875 frames show a scripted pointer adding three pieces to the nightstand, saving, napping and waking, two peeks from the box and three swipes at the hanging ball. The Windows tests separately launch fresh processes and read back real files.
 
-### Publishing the next Windows build
+### Publishing a Windows update
 
-1. Bump the three version numbers in `version.h`. The UI and Windows version resource both use this file.
-2. Run `make test`, `make release`, `make smoke-updates` and `make smoke`. Check the result on Windows before wide distribution.
-3. Push the tested source and prepare a GitHub Release. Use the exact numeric tag `vMAJOR.MINOR.PATCH`, for example `v0.12.0`. Keep the executable and checksum names unchanged. Two publishing methods are supported.
-   - **Tagged build** (used by 0.12.0). Create a detached worktree at the source commit. Place `Deskies.exe` and `Deskies.exe.sha256` in its `dist/` folder, add those two files with `git add -f` and commit. Tag that commit and push just the tag. Link both files from the release notes using `https://raw.githubusercontent.com/JalterPlays/Deskies/refs/tags/<tag>/dist/<filename>`. This keeps built files off `main`.
-   - **Release attachments**. Tag the tested source commit and attach both files to its draft GitHub Release. The updater looks for attachments if the tagged checksum returns HTTP 404.
-4. Verify the download links and publish as the latest stable release. Update the versioned download link above. A branch push alone won’t trigger the updater. Use a new version for every change. Drafts and prereleases stay off the stable channel.
+Every push to `main` starts [Release Deskies](https://github.com/JalterPlays/Deskies/actions/workflows/release.yml). Use a feature branch for unfinished work. A push with several commits builds one release at the last commit. Tags and pull requests do not publish builds.
+
+1. The runner adds the workflow run number to the base patch in `version.h`. Run 1 on base 0.12.0 produces `v0.12.1`. The panel, Windows file properties and release tag get the same version. Only the build checkout changes. There is no version commit to push back to `main`.
+2. Linux runs the release tests, simulation and day-long replay, builds with Zig 0.13.0 and creates the checksum. A Windows runner checks the version and exercises a simulated update, including rollback and a real restart of this build.
+3. Only the publishing job has write access. It uploads `Deskies.exe` and `Deskies.exe.sha256` to a draft, checks GitHub’s size and SHA-256 for both, then publishes. Older runs finishing late cannot replace a newer version as latest. Existing installations check at launch or from **Updates**.
+
+For a failed build, open its run in Actions and choose **Re-run all jobs**. A retry keeps the same version, can resume an interrupted draft and leaves a published release untouched. Failed pushes can leave gaps in patch numbers. Keep the workflow filename stable so its counter continues. To reproduce a release version in a fresh checkout, run `python3 scripts/release.py stamp NUMBER` once using its Actions run number before `make release`.
+
+The original `v0.12.0` carries the files under `dist/` on its tag. Leave that folder off `main` so the updater selects the standard release attachments for newer builds.
 
 The app reads the GitHub `releases/latest` redirect and accepts only numeric Deskies tags. It fetches both files from the same version and source over HTTPS, with a 16 MiB executable limit. It never downloads executable code from a moving branch. GitHub hosts both files. The checksum detects a wrong or damaged download. It does not authenticate the publisher independently of GitHub. The public release must be accessible without credentials.
 
