@@ -35,6 +35,7 @@ typedef enum {
   UI_SETTINGS,
   UI_BOND,
   UI_WEIGHT,
+  UI_TOGETHER,
   UI_COUNT
 } Control;
 typedef struct {
@@ -43,14 +44,14 @@ typedef struct {
 static const ButtonRect buttons[UI_COUNT] = {
     [UI_FEED] = {11, 186, 84, 27},    [UI_BALL] = {101, 186, 84, 27},
     [UI_BED] = {11, 218, 84, 27},     [UI_LASER] = {101, 218, 84, 27},
-    [UI_CLEAR] = {101, 166, 84, 16},  [UI_PET] = {6, 27, 61, 54},
+    [UI_CLEAR] = {132, 166, 53, 16},  [UI_PET] = {6, 27, 61, 54},
     [UI_MINIMIZE] = {149, 5, 18, 17}, [UI_CLOSE] = {171, 5, 18, 17},
-    [UI_SAVE_QUIT] = {80, 5, 66, 17}, [UI_SET_OUT] = {11, 166, 84, 16},
+    [UI_SAVE_QUIT] = {80, 5, 66, 17}, [UI_SET_OUT] = {11, 166, 53, 16},
     [UI_HOME] = {11, 249, 49, 26},    [UI_TRAVEL] = {117, 249, 68, 26},
     [UI_PETS] = {147, 28, 45, 17},    [UI_TRICK] = {63, 249, 51, 26},
     [UI_UPDATES] = {147, 64, 45, 17}, [UI_GOALS] = {9, 85, 178, 18},
     [UI_SETTINGS] = {6, 5, 20, 17},   [UI_BOND] = {147, 46, 45, 17},
-    [UI_WEIGHT] = {9, 103, 178, 21}};
+    [UI_WEIGHT] = {9, 103, 178, 21},  [UI_TOGETHER] = {67, 166, 62, 16}};
 
 // The pages share a title bar. Disjoint IDs keep controls on a
 // hidden page from issuing commands, even during a page transition.
@@ -70,7 +71,10 @@ typedef enum {
   MODE_PAGE,
   STYLE_PAGE,
   DISPLAY_PAGE,
-  IGNORED_PAGE
+  IGNORED_PAGE,
+  PERFORMANCE_PAGE,
+  LIMIT_PAGE,
+  TOGETHER_PAGE
 } PanelPage;
 enum {
   ROW_NONE,
@@ -124,6 +128,23 @@ enum {
   PC_MORE,
   PC_NEXT,
   PC_BACK,
+  PC_PAIR_FIRST,
+  PC_PAIR_SECOND,
+  PC_PAIR_JOIN,
+  PC_GAME,
+  PC_PAIR_STOP = PC_GAME + PAIR_KINDS - 1,
+  PC_AUTO_PAIRS,
+  PC_PERFORMANCE,
+  PC_RATE,
+  PC_LIMIT = PC_RATE + PERFORMANCE_COUNT,
+  PC_LESS_FIVE,
+  PC_LESS_ONE,
+  PC_PLUS_ONE,
+  PC_PLUS_FIVE,
+  PC_DEFAULT_OUT,
+  PC_ALL_OUT,
+  PC_LIMIT_CANCEL,
+  PC_LIMIT_SAVE,
   PAGE_ROW_COUNT
 };
 static inline int petPage(Species id) { return petRow(id) / ROSTER_ROWS; }
@@ -183,9 +204,21 @@ static inline ButtonRect pageRect(int k) {
   if (k == PC_PETS || k == PC_DONE || k == PC_TO_GOALS)
     return (ButtonRect){k == PC_DONE ? 101 : 9, 247, 86, 26};
   if (k == PC_FRONT || k == PC_BEHIND)
-    return (ButtonRect){k == PC_FRONT ? 9 : 101, 68, 86, 29};
+    return (ButtonRect){k == PC_FRONT ? 9 : 101, 65, 86, 27};
   if (k >= PC_SCREEN && k <= PC_STYLE)
-    return (ButtonRect){9, 102 + (k - PC_SCREEN) * 33, 178, 30};
+    return (ButtonRect){9, 94 + (k - PC_SCREEN) * 24, 178, 23};
+  if (k == PC_PERFORMANCE)
+    return (ButtonRect){9, 190, 178, 23};
+  if (k == PC_LIMIT)
+    return (ButtonRect){9, 214, 178, 23};
+  if (k >= PC_LESS_FIVE && k <= PC_PLUS_FIVE)
+    return (ButtonRect){9 + 45 * (k - PC_LESS_FIVE), 130, 43, 27};
+  if (k == PC_DEFAULT_OUT || k == PC_ALL_OUT)
+    return (ButtonRect){k == PC_DEFAULT_OUT ? 9 : 101, 161, 86, 25};
+  if (k == PC_LIMIT_CANCEL || k == PC_LIMIT_SAVE)
+    return (ButtonRect){k == PC_LIMIT_CANCEL ? 9 : 101, 247, 86, 26};
+  if (k >= PC_RATE && k < PC_LIMIT)
+    return (ButtonRect){9, 68 + (k - PC_RATE) * 50, 178, 46};
   if (k == PC_PROGRESSION || k == PC_FREE)
     return (ButtonRect){9, k == PC_PROGRESSION ? 74 : 154, 178, 74};
   if (k >= PC_COAT && k < PC_STAGE)
@@ -210,6 +243,16 @@ static inline ButtonRect pageRect(int k) {
     return (ButtonRect){9, 52, 178, 189};
   if (k == PC_STOP)
     return (ButtonRect){9, 247, 178, 26};
+  if (k == PC_PAIR_FIRST || k == PC_PAIR_SECOND)
+    return (ButtonRect){k == PC_PAIR_FIRST ? 12 : 108, 49, 76, 62};
+  if (k == PC_PAIR_JOIN)
+    return (ButtonRect){12, 160, 172, 31};
+  if (k >= PC_GAME && k <= PC_PAIR_STOP) {
+    int n = k - PC_GAME;
+    return (ButtonRect){9 + 60 * (n % 3), 135 + 41 * (n / 3), 58, 38};
+  }
+  if (k == PC_AUTO_PAIRS)
+    return (ButtonRect){9, 218, 178, 25};
   return rosterRect(k);
 }
 static inline int updateEnabled(int k, UpdateStatus status) {
@@ -331,6 +374,8 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
     return bondName(p->species, p->bondPlay.kind);
   if (p->activity == TRICK)
     return pets[p->species].doing;
+  if (p->pair.pose)
+    return pairFeeling(p->pair.pose);
   if (p->hello > 0)
     return "Hello, friend!";
   if (t->carrying)
@@ -449,11 +494,15 @@ typedef struct {
   PanelPage page;
   UpdateInfo update;
   int hotRow, pressedRow, focusRow;
-  PetSet adopted, company, roomGuests;
+  PetSet adopted, company, roomGuests, out;
   int guestsOn;
   const Pet *members;
   Progress progress;
   Species offer, guide;
+  PairPanel pair;
+  Performance performance;
+  int maxOut, draftLimit;
+  PanelPage limitFrom;
   PanelPage guideFrom;
   unsigned previewCoat;
   const char *guideRoom;
@@ -473,16 +522,48 @@ typedef struct {
   double noticeUntil;
 } PanelState;
 #include "pet_index.h"
+static inline int panelLimit(const PanelState *ui) {
+  return ui->maxOut ? ui->maxOut : DEFAULT_OUT;
+}
+static inline int atLimit(const PanelState *ui) {
+  return starCount(ui->company) + 1 >= panelLimit(ui);
+}
 static inline int partySize(const PanelState *ui) {
-  return 1 + (ui->travelling
-                  ? 0
-                  : starCount(ui->indoors ? ui->roomGuests : ui->company));
+  int n = 1 + (ui->travelling
+                   ? 0
+                   : starCount(ui->indoors ? ui->roomGuests : ui->company));
+  return n < panelLimit(ui) ? n : panelLimit(ui);
+}
+static inline void openLimit(PanelState *ui) {
+  ui->limitFrom = ui->page;
+  ui->draftLimit = panelLimit(ui);
+  ui->page = LIMIT_PAGE;
+  ui->saveError = 0;
+  ui->settingError = NULL;
+}
+static inline int nextLimit(int n, int k) {
+  if (k == PC_DEFAULT_OUT)
+    return DEFAULT_OUT;
+  if (k == PC_ALL_OUT)
+    return PET_COUNT;
+  static const int step[] = {-5, -1, 1, 5};
+  if (k >= PC_LESS_FIVE && k <= PC_PLUS_FIVE)
+    n += step[k - PC_LESS_FIVE];
+  return n < 1 ? 1 : n > PET_COUNT ? PET_COUNT : n;
 }
 static inline int dinerNumber(const Toys *t) {
   return t->round.total ? 1 + t->round.total - waitingForFood(&t->round) : 0;
 }
 static inline int progressButton(const PanelState *ui, int k) {
   switch (ui->page) {
+  case TOGETHER_PAGE:
+    if (k == PC_DONE || k == PC_PETS || k == PC_AUTO_PAIRS ||
+        k == PC_PAIR_FIRST || k == PC_PAIR_SECOND)
+      return 1;
+    if (k == PC_PAIR_JOIN)
+      return ui->pair.arrival == CAN_INVITE || ui->pair.arrival == GUESTS_OFF ||
+             ui->pair.arrival == PARTY_FULL;
+    return ui->pair.arrival == BOTH_HERE && k >= PC_GAME && k <= PC_PAIR_STOP;
   case START_PAGE:
     return !ui->adopted && ((k >= PC_FIRST && k < PC_BUY) || k == PC_QUICK);
   case OFFER_PAGE:
@@ -498,8 +579,12 @@ static inline int progressButton(const PanelState *ui, int k) {
   case WEIGHT_PAGE:
     return k == PC_MEAL || k == PC_BALL || k == PC_RETURN;
   case SETTINGS_PAGE:
-    return k == PC_FRONT || k == PC_BEHIND || k == PC_RETURN ||
-           (k >= PC_SCREEN && k <= PC_STYLE);
+    return k == PC_FRONT || k == PC_BEHIND || k == PC_RETURN || k == PC_LIMIT ||
+           k == PC_PERFORMANCE || (k >= PC_SCREEN && k <= PC_STYLE);
+  case LIMIT_PAGE:
+    return k >= PC_LESS_FIVE && k <= PC_LIMIT_SAVE;
+  case PERFORMANCE_PAGE:
+    return k == PC_BACK || (k >= PC_RATE && k < PC_LIMIT);
   case MODE_PAGE:
     return k == PC_PROGRESSION || k == PC_FREE || k == PC_BACK;
   case STYLE_PAGE:
@@ -516,8 +601,25 @@ static inline int progressButton(const PanelState *ui, int k) {
     return 0;
   }
 }
+static inline int pairEnabled(const PanelState *ui, int k) {
+  if (ui->travelling)
+    return 0;
+  const PairPanel *s = &ui->pair;
+  if (k == PC_PAIR_FIRST || k == PC_PAIR_SECOND)
+    return s->arrival != NEED_FRIEND;
+  if (k == PC_PAIR_STOP)
+    return s->occupied;
+  if (k >= PC_GAME && k < PC_PAIR_STOP) {
+    PairKind kind = (PairKind)(1 + k - PC_GAME);
+    return kind != s->playing &&
+           (lively(kind) ? s->activeGate : s->quietGate) == PAIR_OK;
+  }
+  return 1;
+}
 static inline int friendshipEnabled(const PanelState *ui, const Pet *pet,
                                     int k) {
+  if (k >= PC_PAIR_FIRST && k <= PC_AUTO_PAIRS)
+    return pairEnabled(ui, k);
   if (k >= PC_BOND && k < PC_TAP)
     return !ui->travelling && !bonding(pet) &&
            (ui->adopted & petBit(pet->species)) &&

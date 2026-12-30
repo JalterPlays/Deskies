@@ -44,6 +44,7 @@ typedef struct {
   unsigned selected, theme;
   unsigned
       design; // Zero for standard themes, otherwise a one-based roster row.
+  unsigned designColumn;
   Species pet;
   int replace, readOnly;
   char input[ROOM_NAME_BYTES];
@@ -57,6 +58,8 @@ static inline unsigned templateRow(const RoomMenu *m) {
   return m->design ? m->design - 1 : m->theme;
 }
 static inline const char *templateLabel(const RoomMenu *m, unsigned i) {
+  if (i >= (unsigned)(m->design ? (int)PET_COUNT : (int)THEME_COUNT))
+    return "";
   return m->design ? petRooms[rosterOrder[i]].name : roomThemes[i].name;
 }
 static inline unsigned mapGroup(const RoomMenu *m) {
@@ -64,7 +67,7 @@ static inline unsigned mapGroup(const RoomMenu *m) {
 }
 static inline unsigned mapGroups(const RoomMenu *m, const Home *h) {
   if (m->page == MAP_ADD && m->design)
-    return PET_COUNT / ROOM_CARDS;
+    return (PET_COUNT + ROOM_CARDS - 1) / ROOM_CARDS;
   unsigned n = m->page == MAP_ADD ? (unsigned)THEME_COUNT : h->rooms.count;
   return (n + ROOM_CARDS - 1) / ROOM_CARDS;
 }
@@ -140,6 +143,8 @@ static inline int onMap(const RoomMenu *m, MapControl k) {
     return 0;
   if (k == MC_OUTSIDE || k == MC_PETS)
     return m->page == MAP_ADD;
+  if (m->page == MAP_ADD && m->design && mapCard(k))
+    return mapIndex(m, k) < PET_COUNT;
   if (mapCard(k) || k == MC_PREV || k == MC_NEXT)
     return m->page == MAP_LIST || m->page == MAP_ADD;
   return m->page == MAP_LIST ? k < MC_CANCEL : k >= MC_CANCEL;
@@ -293,6 +298,7 @@ static inline int mapApply(RoomMenu *m, Home *h, Pet *p, MapControl k) {
   m->error = MAP_CLEAR;
   if (k == MC_PETS) {
     m->design = m->design ? 0 : 1 + petRow(m->pet);
+    m->designColumn = petRow(m->pet) % ROOM_CARDS;
     return 0;
   }
   if (k == MC_OUTSIDE) {
@@ -304,9 +310,10 @@ static inline int mapApply(RoomMenu *m, Home *h, Pet *p, MapControl k) {
   if (k == MC_PREV || k == MC_NEXT) {
     unsigned n = mapGroups(m, h);
     unsigned group = (mapGroup(m) + (k == MC_NEXT ? 1 : n - 1)) % n;
-    if (m->page == MAP_ADD && m->design)
-      m->design = group * ROOM_CARDS + (m->design - 1) % ROOM_CARDS + 1;
-    else if (m->page == MAP_ADD)
+    if (m->page == MAP_ADD && m->design) {
+      unsigned next = group * ROOM_CARDS + m->designColumn;
+      m->design = next < PET_COUNT ? next + 1 : PET_COUNT;
+    } else if (m->page == MAP_ADD)
       m->theme = group * ROOM_CARDS + m->theme % ROOM_CARDS;
     else {
       unsigned pos = group * ROOM_CARDS + m->selected % ROOM_CARDS;
@@ -316,9 +323,10 @@ static inline int mapApply(RoomMenu *m, Home *h, Pet *p, MapControl k) {
   }
   if (mapCard(k)) {
     unsigned i = mapIndex(m, k);
-    if (m->page == MAP_ADD && m->design)
+    if (m->page == MAP_ADD && m->design) {
       m->design = 1 + i;
-    else if (m->page == MAP_ADD)
+      m->designColumn = i % ROOM_CARDS;
+    } else if (m->page == MAP_ADD)
       m->theme = i;
     else if (i < r->count)
       m->selected = i;

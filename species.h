@@ -66,16 +66,22 @@ typedef enum {
   ONYX,
   YUKI,
   ASTRA,
+  YUZU,
   PET_COUNT
 } Species;
-// Roster shortcuts are local to a page. Adoption and invitation are always
-// keyed by species ID, including the top bit of the 64-bit invitation and
-// adoption records.
-enum { ROSTER_ROWS = 8, ROSTER_PAGES = PET_COUNT / ROSTER_ROWS };
-_Static_assert(PET_COUNT <= 64 && PET_COUNT % ROSTER_ROWS == 0,
-               "roster layout");
-typedef uint64_t PetSet;
-#define EVERY_PET (UINT64_MAX >> (64 - PET_COUNT))
+// Keep species IDs stable across adoption, invitations, meals and room pins.
+// GCC and Zig's x64 target both provide a two-word unsigned integer.
+enum {
+  ROSTER_ROWS = 8,
+  ROSTER_PAGES = (PET_COUNT + ROSTER_ROWS - 1) / ROSTER_ROWS
+};
+typedef __uint128_t PetSet;
+_Static_assert(PET_COUNT <= 128, "roster exceeds available bits");
+#define EVERY_PET (~(PetSet)0 >> (128 - PET_COUNT))
+static inline int rosterEnd(int page) {
+  int end = (page + 1) * ROSTER_ROWS;
+  return end < PET_COUNT ? end : PET_COUNT;
+}
 
 typedef struct {
   const char *name, *animal, *trick, *doing, *happy;
@@ -212,6 +218,8 @@ static const Personality pets[PET_COUNT] = {
               1.04f, 29, 0xffabc2},
     [ASTRA] = {"Astra", "Pegasus", "Soar", "Soaring!", "Star trails", 1.22f,
                1.09f, 34, 0xbdc8ff},
+    [YUZU] = {"Yuzu", "Capybara", "Duck taxi", "Duck taxi!", "Duck aboard",
+              .83f, .89f, 44, 0xfbc960},
 };
 
 // Species IDs are permanent. The roster can group new breeds without
@@ -282,16 +290,17 @@ static const unsigned petTier[PET_COUNT] = {
     [ONYX] = 6,
     [YUKI] = 7,
     [ASTRA] = 7,
+    [YUZU] = 5,
 };
 static const Species rosterOrder[PET_COUNT] = {
-    MOCHI,  BISCUIT, SUNNY,  CLOVER, MAPLE,  BAMBOO, PICKLES, EMBER,
-    MISO,   SKYE,    NUGGET, TAFFY,  DAISY,  WOOLLY, PIP,     PUDDLE,
-    CIDER,  BANDIT,  PEBBLE, CHAI,   MANGO,  KIKO,   COCO,    ATLAS,
-    QUILL,  NOODLE,  BOBA,   SPROUT, FIG,    SOL,    NOVA,    GALE,
-    PIPPA,  PEPPER,  LULU,   DOT,    WAFFLE, FIFI,   SUKI,    BEAN,
-    LEO,    ZUZU,    DASH,   NELLY,  HONEY,  FLINT,  MISTY,   ZIGGY,
-    KIWI,   ROO,     WALNUT, FERN,   PETAL,  DOZE,   CHURRO,  NIBLET,
-    SHELLY, TANGO,   HOOT,   PEARL,  REX,    ONYX,   YUKI,    ASTRA};
+    MOCHI,  BISCUIT, SUNNY,  CLOVER, MAPLE,  BAMBOO, PICKLES, EMBER,  MISO,
+    SKYE,   NUGGET,  TAFFY,  DAISY,  WOOLLY, PIP,    PUDDLE,  CIDER,  BANDIT,
+    PEBBLE, CHAI,    MANGO,  KIKO,   COCO,   ATLAS,  QUILL,   NOODLE, BOBA,
+    SPROUT, FIG,     SOL,    NOVA,   GALE,   PIPPA,  PEPPER,  LULU,   DOT,
+    WAFFLE, FIFI,    SUKI,   BEAN,   LEO,    ZUZU,   DASH,    NELLY,  HONEY,
+    FLINT,  MISTY,   ZIGGY,  KIWI,   ROO,    WALNUT, FERN,    PETAL,  DOZE,
+    CHURRO, NIBLET,  SHELLY, TANGO,  HOOT,   PEARL,  REX,     ONYX,   YUKI,
+    ASTRA,  YUZU};
 static inline int petRow(Species id) {
   for (int n = 0; n < PET_COUNT; n++)
     if (rosterOrder[n] == id)
@@ -363,6 +372,7 @@ static const char *const coatName[PET_COUNT][COAT_COUNT] = {
     [ONYX] = {"Royal", "Sand", "Ruby"},
     [YUKI] = {"Shrine", "Moon", "Eclipse"},
     [ASTRA] = {"Cloud", "Night", "Sunrise"},
+    [YUZU] = {"Honey", "Vanilla", "Cinnamon"},
 };
 static inline int isDog(Species id) {
   return id == BISCUIT || id == SUNNY || id == SKYE ||
@@ -372,6 +382,8 @@ static inline int canFly(Species id) {
   return id == EMBER || id == FIG || id == SOL || id == GALE || id == HOOT ||
          id == TANGO || id == ASTRA;
 }
+static inline int campSpecies(Species id) { return id >= PIPPA && id <= ASTRA; }
+static inline int capybara(Species id) { return id == CHAI || id == YUZU; }
 static inline int isBird(Species id) {
   return id == NUGGET || id == PUDDLE || id == SOL || id == HOOT || id == TANGO;
 }
@@ -383,5 +395,15 @@ static inline int hooves(Species id) {
 
 static inline int serpent(Species id) { return id == NOODLE || id == ONYX; }
 static inline int hasBackWings(Species id) { return id == GALE || id == ASTRA; }
-static inline PetSet petBit(Species id) { return UINT64_C(1) << id; }
+static inline PetSet petBit(Species id) { return (PetSet)1 << id; }
 static inline int isPet(int id) { return (unsigned)id < PET_COUNT; }
+
+// Iterate an invitation mask in stable ID order. Call only for a nonempty
+// mask. A party of two should not have to walk the entire collection.
+static inline Species popPet(PetSet *set) {
+  uint64_t low = (uint64_t)*set;
+  int id =
+      low ? __builtin_ctzll(low) : 64 + __builtin_ctzll((uint64_t)(*set >> 64));
+  *set &= *set - 1;
+  return (Species)id;
+}

@@ -1,4 +1,5 @@
 #pragma once
+#include "species.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -6,11 +7,27 @@
 // Store only the executable name. Paths, window titles and process IDs
 // are never written to a profile.
 #define ALL_SCREENS UINT64_MAX
-enum { APP_NAME_BYTES = 256, MAX_IGNORED = 16, APP_ROWS = 5 };
+enum { APP_NAME_BYTES = 256, MAX_IGNORED = 16, APP_ROWS = 5, DEFAULT_OUT = 10 };
+// Zero is also the default for existing saves.
+typedef enum {
+  PERF_GAMING,
+  PERF_SAVER,
+  PERF_SMOOTH,
+  PERFORMANCE_COUNT
+} Performance;
+static const char *const performanceNames[] = {"Gaming", "Low power", "Smooth"};
 typedef struct {
   uint64_t display; // Zero follows the primary work area.
   char ignored[MAX_IGNORED][APP_NAME_BYTES];
+  uint8_t performance;
+  uint8_t manualPairs; // Players can still invite a pet to play when automatic
+                       // pairing is off.
+  uint8_t maxOut; // Total visible pets including the one under player control.
 } DesktopPrefs;
+
+static inline int petLimit(const DesktopPrefs *prefs) {
+  return prefs->maxOut ? prefs->maxOut : DEFAULT_OUT;
+}
 
 static inline int appCount(const DesktopPrefs *prefs) {
   int n = 0;
@@ -45,6 +62,9 @@ static inline int validApp(const char *name) {
   return n && n < APP_NAME_BYTES && strcmp(name, ".") && strcmp(name, "..");
 }
 static inline int validPrefs(const DesktopPrefs *prefs) {
+  if (prefs->maxOut > PET_COUNT || prefs->manualPairs > 1 ||
+      prefs->performance >= PERFORMANCE_COUNT)
+    return 0;
   int last = appCount(prefs);
   for (int i = 0; i < MAX_IGNORED; i++) {
     const char *a = prefs->ignored[i];

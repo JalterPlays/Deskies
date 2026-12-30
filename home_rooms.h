@@ -171,6 +171,7 @@ static inline int mayVisitRoom(const Home *h, const Pet *p) {
 static inline void parkRoom(Home *h, Pet *p) {
   RoomSlot *slot = &h->rooms.slots[h->rooms.current];
   if (h->indoors) {
+    stopPairs(h, p);
     endFriendTurn(h, p->time);
     h->family.placed = h->family.meeting = 0;
     if (h->room.toys.round.total) {
@@ -351,6 +352,8 @@ static inline int resizeRoom(Home *h, Pet *p, int wide) {
     return 0;
   if (!!wide == h->decor.wide)
     return 1;
+  if (h->indoors)
+    stopPairs(h, p);
   if (!wide && h->indoors) {
     stopPlay(&h->room.toys, p);
     drop(p);

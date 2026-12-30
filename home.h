@@ -40,6 +40,7 @@ typedef struct {
 // The current pet's slot is unused until a different pet takes over.
 typedef struct {
   Pet members[PET_COUNT];
+  Social social;
   PetSet adopted, company, placed;
   int nextFriend, meeting;
   double greetAt, until;
@@ -191,6 +192,7 @@ static inline float chooseLanding(const Home *h, RoomView view,
 #define GATHER_TIME .22f
 #define LAND_TIME .23f
 static inline void endFriendTurn(Home *h, double now);
+static inline void stopPairs(Home *h, Pet *lead);
 static inline int visitPinnedRoom(Home *h, Pet *p);
 static inline int startTrip(Home *h, Pet *p, RoomView view, Box panelBounds) {
   Toys *t = &currentSpace(h)->toys;
@@ -198,6 +200,7 @@ static inline int startTrip(Home *h, Pet *p, RoomView view, Box panelBounds) {
     return 0;
   if (!h->indoors && !visitPinnedRoom(h, p))
     return 0;
+  stopPairs(h, p);
   endFriendTurn(h, p->time);
   if (t->round.total) {
     t->round = (MealRound){0};
@@ -330,6 +333,14 @@ static inline void considerGuestVisit(Home *h, const Pet *lead, Pet *q);
 #include "family.h"
 #include "home_play.h"
 #include "home_rooms.h"
+// After a limit change a saved meal may have more diners than spaces.
+// Rotate only at portion boundaries, without dropping saved invitations.
+static inline void finishServing(Home *h, Pet *lead, Toys *t) {
+  int finished = t->round.serving && !t->food;
+  countBites(t);
+  if (finished && starCount(eligibleParty(h)) >= petLimit(&h->prefs))
+    syncParty(h, lead);
+}
 // Report completed interactions once. An automatic routine, a cancelled
 // command or a second bat in one game must not earn another star.
 static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
@@ -340,13 +351,14 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
   Toys *t = &s->toys;
   if (t->round.total)
     serveNext(h, p);
+  updatePairs(h, p, dt);
   if (h->indoors && visiting(p)) {
     advanceObjects(&s->world, &s->toys, dt);
     visitStep(h, p, dt, 0);
     if (h->rooms.guests && h->family.company)
       advanceFriends(h, p, dt);
     if (t->round.total)
-      countBites(t);
+      finishServing(h, p, t);
     if (!p->visit.automatic && p->activity != before &&
         (p->activity == FAVORITE_PLAY || p->activity == WATCH_FISH ||
          p->activity == BAT_DANGLE || p->activity == TOWER_PERCH ||
@@ -356,7 +368,10 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
   }
   Layer manual = t->independent ? CAT : t->focus;
   int food = t->food, hits = t->hits, pounced = t->hasPounced;
-  advance(&s->world, t, p, dt);
+  if (p->pair.pose)
+    advanceObjects(&s->world, t, dt);
+  else
+    advance(&s->world, t, p, dt);
   Goal goal = NO_GOAL;
   if (p->activity == BONDING &&
       p->bondPlay.played >= bondDuration(p->bondPlay.kind)) {
@@ -374,7 +389,7 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
     goal = GOAL_LASER;
   else if (manual == BED && t->inBed && p->activity == NAP)
     goal = GOAL_BED;
-  if (h->indoors) {
+  if (h->indoors && !p->pair.pose) {
     considerSofa(h, p);
     considerFurniture(h, p);
     exploreRooms(h, p);
@@ -384,6 +399,6 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
   if (h->family.company && (!h->indoors || h->rooms.guests))
     advanceFriends(h, p, dt);
   if (t->round.total)
-    countBites(t);
+    finishServing(h, p, t);
   return goal;
 }

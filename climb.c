@@ -61,6 +61,7 @@ static void card(int i, int page) {
 }
 int main(void) {
   for (int page = 0; page < ROSTER_PAGES; page++) {
+    memset(reel, 0, sizeof reel);
     for (int i = 0; i < PET_COUNT; i++)
       cast[i] = (Pet){.species = (Species)i,
                       .activity = CLIMB,
@@ -72,7 +73,8 @@ int main(void) {
                       .care = INITIAL_CARE,
                       .stage = i == CLOVER ? AGE_BABY : AGE_ADULT};
     for (int frame = 0; frame < CLIMB_FPS * 6; frame++) {
-      for (int i = 0; i < ROSTER_ROWS; i++) {
+      for (int i = 0; page * ROSTER_ROWS + i < PET_COUNT && i < ROSTER_ROWS;
+           i++) {
         Species id = rosterOrder[page * ROSTER_ROWS + i];
         assert(cast[id].activity == CLIMB);
         card(i, page);

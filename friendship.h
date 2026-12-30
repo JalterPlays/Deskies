@@ -76,6 +76,7 @@ static const Favorites favorites[PET_COUNT] = {
     [ONYX] = {"Quail egg", "Lanterns", "Light a lantern"},
     [YUKI] = {"Tofu", "Fox fire", "Summon a wisp"},
     [ASTRA] = {"Ambrosia", "Star chart", "Connect the stars"},
+    [YUZU] = {"Cucumber", "Duck train", "Call the ducklings"},
 };
 static inline int bondTier(unsigned points) {
   int i = 0;

@@ -27,6 +27,15 @@ static void littleNote(int x, int y, char c) {
   ink(x - 2, y + 2, c);
   ink(x + 2, y + 1, c);
 }
+static void duckling(int x, int y, int flap) {
+  draw(x - 6, y - 5, ".....####....", "....#wyyy#...", "....#yy#y##..",
+       "#...#yyb#oo#.", "#y##yyyyy##..", ".#yyyyyyy#...", ".#oZZZZZo#...",
+       "..#ooooo#....", "...#####.....");
+  if (flap)
+    draw(x - 5, y - 3, ".#.....", "#Z##...", "#wZZ#..", ".#ZZ#..", "..##...");
+  else
+    draw(x - 4, y - 1, ".###..", "#ZZZ#.", ".#Zo#.", "..##..");
+}
 static void tangerine(int x, int y) {
   tuft(x, y, 5, 'E', 's');
   draw(x - 3, y - 6, ".....###", "....#GG#", "...#LL#.", "..l.##..",
@@ -185,7 +194,7 @@ static void acrobat(Pet p, float t) {
 }
 #include "extra_tricks.h"
 static void wildTrick(Pet p, float t) {
-  if (p.species >= PIPPA) {
+  if (campSpecies(p.species)) {
     extraTrick(p, t);
     return;
   }
@@ -243,6 +252,27 @@ static void wildTrick(Pet p, float t) {
     soapBubble(38, 25 - bob, 2);
     splashDrops(24, 45, t * 3, 'T');
     break;
+  case YUZU: {
+    float carry = clamp((t - .15f) / .7f, 0, 1);
+    int step = roundf(2 * sinf(carry * 37.6991f)), down = abs(step);
+    // Lower the head as the duck hops on and off.
+    int head = 10 + down;
+    body(22, 35, 14, 9);
+    paw(13, 46 - (step > 0 ? step : 0));
+    paw(21, 46 - (step < 0 ? -step : 0));
+    paw(28, 46 - (step < 0 ? -step : 0));
+    paw(34, 46 - (step > 0 ? step : 0));
+    scarf(26, head + 16);
+    face(27, head, t < .18f || t > .88f ? LOOK_UP : SMILE);
+    float u = t < .19f ? t / .19f : t > .81f ? (1 - t) / .19f : 1;
+    int side = t < .5f ? -1 : 1;
+    int x = 26 + roundf((side < 0 ? 19 : 15) * side * (1 - u));
+    int y = roundf((head - 4) + (1 - u) * (1 - u) * 35);
+    duckling(x, y, step > 0 || u < .92f);
+    if (t > .4f && t < .72f)
+      littleNote(7, 19 - roundf(20 * (t - .4f)), 'T');
+    break;
+  }
   case PEBBLE:
   case CHAI:
     spaPose(p, t);

@@ -91,7 +91,7 @@ static void separate(void) {
     assert(p.species == SUNNY && p.stage == AGE_BABY && p.coat == 0 &&
            h.progress.coins == 36);
   }
-  puts("PASS separate saves through 42 mode switches, 1,152 age and coat "
+  puts("PASS separate saves through 42 mode switches, 1,170 age and coat "
        "choices, "
        "real-time growth isolation, toys, rooms and shared preferences");
 }
@@ -278,7 +278,7 @@ static void art(void) {
         }
     }
   }
-  puts("PASS 192 distinct coat sprites, 184,320 climb or hang frames and clean "
+  puts("PASS 195 distinct coat sprites, 187,200 climb or hang frames and clean "
        "palette resets");
 }
 int main(void) {

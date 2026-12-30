@@ -694,6 +694,24 @@ static const Toys *guestTurn(const Family *f, int i) {
   static const Toys idle;
   return f->borrower == i + 1 ? &f->turn : &idle;
 }
+static void stampPairProp(const Home *h, PairProp prop) {
+  if (!prop.kind)
+    return;
+  int s = h->room.world.scale, x, y;
+  pairOrigin(prop, s, &x, &y);
+  renderPairProp(prop);
+  for (int j = 0; j < 48 * s; j++) {
+    if ((unsigned)(y + j) >= ROOM_H)
+      continue;
+    for (int i = 0; i < 48 * s; i++) {
+      uint32_t c = pixels[j / s][i / s];
+      if (!c || (unsigned)(x + i) >= (unsigned)roomWidth(h))
+        continue;
+      uint32_t *dst = &homeImage[ROOM_TOP * 2 + y + j][ROOM_LEFT * 2 + x + i];
+      *dst = over(*dst, c);
+    }
+  }
+}
 static void stampLayer(const Home *h, const Pet *p, const Toys *t, Layer k) {
   int s = h->room.world.scale;
   int x, y;
@@ -855,6 +873,9 @@ static inline void renderHome(const Home *live, const Pet *p, const HomeUI *ui,
           stampLayer(h, &h->family.members[id], guestTurn(&h->family, id), CAT);
     stampLayer(h, p, t, k);
   }
+  if (guests)
+    for (int i = 0; i < MAX_PAIRS; i++)
+      stampPairProp(h, h->family.social.rounds[i].prop);
 }
 
 // Reverse the draw order and ignore transparent pixels and the laser dot.

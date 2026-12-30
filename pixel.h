@@ -494,7 +494,7 @@ static void standing(Pet p) {
   int belly = brush.size;
   int chest = belly ? 6 - young / 2 + belly : 6;
   oval(27 - abs(belly), y + 1, 5 + (belly > 0 ? 2 * belly : belly), chest,
-       p.species >= PIPPA ? '5' : 'w');
+       campSpecies(p.species) ? '5' : 'w');
   for (int i = -1; i <= 1; i += 2) {
     int x = (i < 0 ? 15 : 28) + (a + brush.size + longBack * 3) * i;
     int foot = 46 - (run && a * i < 0 ? 3 : 0) - (air ? 3 : 0);
@@ -573,6 +573,7 @@ static void faceDirection(int dir) {
 #include "poses.h"
 #include "bond_art.h"
 #include "play_pose.h"
+#include "pair_art.h"
 static inline void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
   paintPet(&p, p.activity);
@@ -585,7 +586,9 @@ static inline void render(Pet p) {
       waddle(p);
     else
       standing(p);
-  } else if (p.activity == BOX_HIDE || p.activity == BOX_POP)
+  } else if (p.activity == TOGETHER)
+    playPose(p);
+  else if (p.activity == BOX_HIDE || p.activity == BOX_POP)
     hidePose(p);
   else if (p.activity == CRAWL_UNDER ||
            (p.activity == CRAWL_CORNER && p.elapsed >= .34f))
@@ -642,7 +645,7 @@ static inline void render(Pet p) {
          "#hwhhh#", "#hhhhh#", ".#hhh#.", "..#h#..", "...#...");
   if (!p.held && sleeping(&p) && p.elapsed > .38f) {
     int t = (int)(p.elapsed * 8) % 16;
-    int x = p.dir < 0 ? 5 : 37;
+    int x = (p.pair.pose == CURLED_UP ? p.dir > 0 : p.dir < 0) ? 5 : 37;
     int y = 15 - t / 2;
     draw(x + 1, y + 1, "###", "..#", ".#.", "#..", "###");
     draw(x, y, "www", "..w", ".w.", "w..", "www");

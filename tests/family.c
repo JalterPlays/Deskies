@@ -41,7 +41,7 @@ static void adoptAndSave(void) {
   for (int id = 0; id < PET_COUNT; id++) {
     assert(choosePet(&home, &p, (Species)id));
     assert(!memcmp(&p.care, &values[id], sizeof(Care)));
-    playSolo(&home);
+    playSolo(&home, &p);
     for (int j = 0; j < PET_COUNT; j++)
       assert(toggleFriend(&home, &p, (Species)j) == (j != id));
     SessionRecord save, copy;
@@ -61,7 +61,7 @@ static void adoptAndSave(void) {
       assert(!(loaded.family.company & petBit(lead.species)));
     }
   }
-  puts("PASS adopt and switch all 64 ways, 256 independent fractional "
+  puts("PASS adopt and switch all 65 ways, 260 independent fractional "
        "meters, invitation masks and exact reloads");
   SessionRecord record;
   setup(1, MOCHI);
@@ -118,7 +118,7 @@ static void portraitTests(void) {
         for (int x = b.x; x < b.x + b.w; x++)
           assert(!covered[y][x]++);
     }
-    assert(visible == 2 * ROSTER_ROWS + 6);
+    assert(visible == 2 * (rosterEnd(page) - (int)page * ROSTER_ROWS) + 6);
   }
   static uint32_t portraits[SCREEN_JUMP + 1][PET_COUNT][48][48];
   for (int i = 0; i < PET_COUNT; i++) {
@@ -218,7 +218,7 @@ static void ordinaryPlay(void) {
       waitFor(ROAM);
       assert(!s->toys.carrying && s->toys.hits == 2);
     }
-  puts("PASS all 64 at Home and on desktop, hungry, sleepy and bored "
+  puts("PASS all 65 at Home and on desktop, hungry, sleepy and bored "
        "decisions, eating, bed, stretching, petting, laser, cursor and ball");
 }
 static void fetch(void) {
@@ -405,8 +405,9 @@ static void allFurniture(void) {
       }
     }
   assert(completed == 3 * (FURNITURE_COUNT - 1) * PET_COUNT);
-  puts("PASS 12,288 visits to all interactive pieces and the hanging ball, both "
-       "walls, occupied moves and switching during visits");
+  puts(
+      "PASS 12,480 visits to all interactive pieces and the hanging ball, both "
+      "walls, occupied moves and switching during visits");
 }
 static void roundTrip(void) {
   for (Species id = MOCHI; id < PET_COUNT; id++) {
@@ -482,14 +483,14 @@ static void social(void) {
     SessionRecord data;
     assert(encodeSession(&data, &home, &p));
   }
-  playSolo(&home);
+  playSolo(&home, &p);
   assert(!f->company && !f->placed);
   Pet frozen[PET_COUNT];
   memcpy(frozen, f->members, sizeof frozen);
   tick(1100);
   assert(!memcmp(frozen, f->members, sizeof frozen));
   puts("PASS mutual greeting, happiness, in-place handoff, two minutes with "
-       "all 64 and closed windows, frozen absent pets");
+       "all 65 and closed windows, frozen absent pets");
 }
 static void shareToys(void) {
   for (Layer toy = BED; toy <= BALL; toy++)

@@ -77,6 +77,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(final[:2], ("releases/81", "PATCH"))
             self.assertFalse(final[2]["draft"])
             self.assertEqual(final[2]["make_latest"], expected)
+            self.assertIn(f"/blob/{self.tag}/README.md#play-together)", final[2]["body"])
             for guide in ("field-guide", "home-guide"):
                 self.assertIn(f"/blob/{self.tag}/docs/{guide}.md)", final[2]["body"])
 

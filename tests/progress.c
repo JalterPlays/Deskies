@@ -62,7 +62,7 @@ static void adoptionRules(void) {
       assert(p.species == id && p.stage == AGE_BABY);
       assert(!unlockPet(&h, &p, id) && toggleFriend(&h, &p, (Species)i));
       assert(choosePet(&h, &p, (Species)i));
-      playSolo(&h);
+      playSolo(&h, &p);
       reload();
     }
     assert(h.family.adopted == EVERY_PET);
@@ -266,7 +266,7 @@ static void pagesAndAges(void) {
         render(q);
         assert(brush.id == MOCHI);
       }
-      for (int page = START_PAGE; page <= IGNORED_PAGE; page++) {
+      for (int page = START_PAGE; page <= LIMIT_PAGE; page++) {
         for (int funded = 0; funded < 2; funded++) {
           PanelState ui = {.page = (PanelPage)page,
                            .offer = (Species)i,
@@ -302,9 +302,11 @@ static void pagesAndAges(void) {
           }
           assert(
               count ==
-              (page == START_PAGE                             ? STARTERS + 1
-               : page == SETTINGS_PAGE                        ? 7
-               : page == STYLE_PAGE                           ? 4 + 2 * funded
+              (page == START_PAGE         ? STARTERS + 1
+               : page == SETTINGS_PAGE    ? 9
+               : page == LIMIT_PAGE       ? 8
+               : page == PERFORMANCE_PAGE ? PERFORMANCE_COUNT + 1
+               : page == STYLE_PAGE       ? 4 + 2 * funded
                : page == DISPLAY_PAGE || page == IGNORED_PAGE ? APP_ROWS + 4
                : page == MODE_PAGE || page == GOALS_PAGE || page == WEIGHT_PAGE
                    ? 3
@@ -314,7 +316,7 @@ static void pagesAndAges(void) {
       }
     }
   }
-  puts("PASS all 384 growth looks, every pose, panel hit targets, keyboard "
+  puts("PASS all 390 growth looks, every pose, panel hit targets, keyboard "
        "focus and purchase visibility");
 }
 int main(void) {

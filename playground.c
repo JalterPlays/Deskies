@@ -309,14 +309,14 @@ static int runPage(int argc, char **argv, int page) {
   srand(100);
   setStage();
   for (int c = first; c < SCENES; c++) {
-    for (int i = firstPet; i < firstPet + ROSTER_ROWS; i++)
+    for (int i = firstPet; i < rosterEnd(firstPet / ROSTER_ROWS); i++)
       startGame(i, c);
     for (int n = 0; n < scenes[c].seconds * FPS; n++) {
-      for (int i = firstPet; i < firstPet + ROSTER_ROWS; i++)
+      for (int i = firstPet; i < rosterEnd(firstPet / ROSTER_ROWS); i++)
         playFrame(i, c, n);
       if (!trace && (still < 0 || still == n)) {
         cardTitle(scenes[c].title, n);
-        for (int i = firstPet; i < firstPet + ROSTER_ROWS; i++)
+        for (int i = firstPet; i < rosterEnd(firstPet / ROSTER_ROWS); i++)
           drawGame(i, c, n);
         enlargeBoard();
         writeBoard();
@@ -324,7 +324,7 @@ static int runPage(int argc, char **argv, int page) {
           return 0;
       }
     }
-    for (int i = firstPet; i < firstPet + ROSTER_ROWS; i++) {
+    for (int i = firstPet; i < rosterEnd(firstPet / ROSTER_ROWS); i++) {
       if (!games[i].done) {
         fprintf(stderr,
                 "%s did not finish '%s' (seen %d, activity %d, at %.1f %.1f)\n",

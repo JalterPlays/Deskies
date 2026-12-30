@@ -1,4 +1,5 @@
 #pragma once
+#include "river_card.h"
 // Use the same heads as the full-size sprites, including each animal's
 // ear flicks, markings and expression. No second portrait asset to maintain.
 static const char *rosterBreed(Species id) {
@@ -27,10 +28,15 @@ static void roster(const Pet *p, const PanelState *ui) {
     uiText(121, 31, header, 1, 0, 0xffedc6);
   }
   int count = starCount(ui->company);
+  int full = atLimit(ui);
   if (ui->indoors && ui->guestsOn && count)
-    snprintf(header, sizeof header, "%d here", starCount(ui->roomGuests));
+    snprintf(header, sizeof header, "%d here", partySize(ui));
+  else if (count || full)
+    snprintf(header, sizeof header, "%d/%d",
+             count + 1 > panelLimit(ui) ? panelLimit(ui) : count + 1,
+             panelLimit(ui));
   else
-    snprintf(header, sizeof header, count ? "%d in" : "Invite", count);
+    strcpy(header, "Invite");
   uiText(172 - textSpan(header, 1, 0) / 2, 31, header, 1, 0, HILITE);
   for (int i = 0; i < PET_COUNT; i++) {
     if (petPage((Species)i) != (int)page)
@@ -93,7 +99,14 @@ static void roster(const Pet *p, const PanelState *ui) {
       }
       continue;
     }
-    pageCard(b, add, active ? 0xffdfa3 : invited ? 0xffaeaa : 0xa4efd1, ui);
+    int waiting = invited && !ui->indoors && !(ui->out & petBit((Species)i));
+    pageCard(b, add,
+             active    ? 0xffdfa3
+             : waiting ? 0xe6d5bf
+             : invited ? 0xffaeaa
+             : full    ? 0xffde91
+                       : 0xa4efd1,
+             ui);
     int x = b.x + 15, v = b.y + 12 + (ui->pressedRow == add);
     if (active) {
       uiStar(x, v, 7, INK);
@@ -105,7 +118,13 @@ static void roster(const Pet *p, const PanelState *ui) {
           uiBox(x - radius + 1, v + j, 2 * radius - 1, 1, 0xffb846);
       }
       uiBox(x - 1, v - 1, 2, 2, HILITE);
+    } else if (full && !invited) {
+      uiText(x - textSpan("Max", 1, 1) / 2, v - 5, "Max", 1, 1, INK);
     } else {
+      if (waiting) {
+        for (int j = -1; j <= 1; ++j)
+          uiBox(x + 4 * j - 1, v - 7, 2, 2, OUTLINE);
+      }
       if (here) {
         for (int j = 0; j < 5; j++)
           uiBox(x - j, v - 9 + j, 2 * j + 1, 1, 0x593448);
@@ -116,6 +135,9 @@ static void roster(const Pet *p, const PanelState *ui) {
         uiBox(x - 1, v - 6, 3, 13, INK);
     }
   }
+  if (page == (unsigned)petPage(YUZU) &&
+      rosterEnd(page) == (int)(page * ROSTER_ROWS) + 1)
+    riverNote(p, ui);
   for (int k = RC_SOLO; k <= RC_BACK; k++) {
     ButtonRect b = rosterRect(k);
     const char *label = k == RC_SOLO ? "Solo" : "Done";

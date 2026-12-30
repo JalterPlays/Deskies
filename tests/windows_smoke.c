@@ -280,6 +280,15 @@ int main(void) {
        "care");
   SendMessage(close, BM_CLICK, 0, 0);
   CHECK(visible(panel, FALSE));
+  CHECK(choose(cat, 16, panel, TRUE));
+  CHECK(visible(GetDlgItem(panel, 810), TRUE) &&
+        !IsWindowEnabled(GetDlgItem(panel, 802)));
+  sendKey(panel, VK_ESCAPE);
+  CHECK(visible(feed, TRUE) && visible(GetDlgItem(panel, 810), FALSE));
+  puts(
+      "PASS pet menu opens Together with only one pet and Esc returns to care");
+  SendMessage(close, BM_CLICK, 0, 0);
+  CHECK(visible(panel, FALSE));
   CHECK(choose(cat, 12, panel, TRUE));
   sendKey(panel, VK_TAB);
   CHECK(hasFocus(feed));

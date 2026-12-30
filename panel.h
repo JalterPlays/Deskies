@@ -1,5 +1,6 @@
 #pragma once
 #include "controls.h"
+#include "performance.h"
 #include "icons.h"
 #include "letters.h"
 #include <stdio.h>
@@ -196,12 +197,13 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
   }
   // The portrait responds to the same activity as the pet on the desktop.
   int asleep = sleeping(p);
-  int play = t->focus == BALL || t->focus == LASER;
+  int play = t->focus == BALL || t->focus == LASER || p->pair.pose == CHASER ||
+             p->pair.pose == CATCH_TAP;
   int pressed = ui->pressed == UI_PET;
   int bob = (sinf(p->time * (play ? 7 : 3.8)) > 0) + pressed;
   int chewing = p->activity == EAT && fmodf(p->elapsed, .61f) < .31f;
   Face mood = asleep || chewing || fmod(p->time, 3.8) < .11          ? DREAM
-              : pressed || p->love > 0                               ? SMILE
+              : pressed || p->love > 0 || (p->pair.pose && !play)    ? SMILE
               : (p->activity == STRETCH || p->activity == SOFA_WAKE) ? YAWN
               : p->activity == TOWER_PERCH                           ? SMILE
               : p->activity == TOWER_SCRAMBLE                        ? LOOK_UP
@@ -228,8 +230,14 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
   }
   uiText(69, 36, pets[p->species].name, 2, 1, INK);
   uiText(69, 34, pets[p->species].name, 2, 1, 0xffedc6);
-  uiText(70, 55, stageName[p->stage], 1, 0, INK);
-  uiText(70, 54, stageName[p->stage], 1, 0, 0xbaf6e1);
+  char with[24];
+  const char *subtitle = stageName[p->stage];
+  if (p->pair.pose && isPet(p->pair.partner)) {
+    snprintf(with, sizeof with, "With %s", pets[p->pair.partner].name);
+    subtitle = with;
+  }
+  uiText(70, 55, subtitle, 1, 0, INK);
+  uiText(70, 54, subtitle, 1, 0, 0xbaf6e1);
   const char *status = ui->travelling
                            ? (ui->indoors ? "Heading out!" : "Heading home")
                        : ui->notice && p->time < ui->noticeUntil &&
@@ -350,27 +358,10 @@ static void arrangeButton(Control k, const Toys *t, const PanelState *ui) {
   uiRound(b.x, b.y + d, b.w, b.h - 2, 2, fill);
   const char *label = !set                           ? "Put away"
                       : !ok                          ? "All set"
-                      : setupAction(t) == STOCK_BOWL ? "Stock bowl"
-                                                     : "Set out all";
-  int x = b.x + (b.w - 14 - textSpan(label, 1, 0)) / 2, y = b.y + 3 + d;
-  if (set && ok) {
-    uiBox(x + 4, y, 3, 9, 0x367466);
-    uiBox(x + 1, y + 3, 9, 3, 0x367466);
-    uiBox(x + 5, y + 1, 1, 7, 0x8ddfb8);
-    uiBox(x + 2, y + 4, 7, 1, 0x8ddfb8);
-  } else if (set) {
-    for (int i = 0; i < 4; i++)
-      uiBox(x + i, y + 4 + i, 2, 2, 0x49826d);
-    for (int i = 0; i < 7; i++)
-      uiBox(x + 3 + i, y + 7 - i, 2, 2, 0x49826d);
-  } else if (ok)
-    uiIcon(x, y - 1, ICON_BOX);
-  else {
-    uiRound(x, y + 1, 9, 7, 1, 0xb39580);
-    uiBox(x, y + 3, 9, 1, fill);
-    uiBox(x + 4, y + 4, 1, 2, fill);
-  }
-  uiText(x + 14, y + 1, label, 1, 0, ok ? INK : set ? 0x476852 : 0x9e7969);
+                      : setupAction(t) == STOCK_BOWL ? "Stock"
+                                                     : "Set out";
+  int x = b.x + (b.w - textSpan(label, 1, 0)) / 2;
+  uiText(x, b.y + 4 + d, label, 1, 0, ok ? INK : set ? 0x476852 : 0x946959);
 }
 static void homeButton(Control k, const PanelState *ui, Species id) {
   ButtonRect b = buttons[k];
@@ -441,6 +432,7 @@ static void pageCard(ButtonRect r, int k, int color, const PanelState *ui) {
 #include "index_art.h"
 #include "guide.h"
 #include "update_page.h"
+#include "pair_panel.h"
 static inline void renderPanel(const Pet *p, const Toys *t,
                                const PanelState *ui) {
   memset(panelImage, 0, sizeof panelImage);
@@ -457,12 +449,18 @@ static inline void renderPanel(const Pet *p, const Toys *t,
       offerPage(p, ui);
     else if (ui->page == SETTINGS_PAGE)
       settingsPage(p, ui);
+    else if (ui->page == LIMIT_PAGE)
+      limitPage(p, ui);
+    else if (ui->page == PERFORMANCE_PAGE)
+      performancePage(p, ui);
     else if (ui->page == MODE_PAGE)
       modePage(p, ui);
     else if (ui->page == STYLE_PAGE)
       stylePage(p, ui);
     else if (ui->page == DISPLAY_PAGE || ui->page == IGNORED_PAGE)
       listPage(p, ui);
+    else if (ui->page == TOGETHER_PAGE)
+      togetherPage(p, ui);
     else if (ui->page == WEIGHT_PAGE)
       weightPage(p, t, ui);
     else if (ui->page == BOND_PLAY_PAGE)
@@ -496,6 +494,7 @@ static inline void renderPanel(const Pet *p, const Toys *t,
       meter(ui, i);
     weightLink(p, ui);
     arrangeButton(UI_SET_OUT, t, ui);
+    togetherButton(ui, p);
     arrangeButton(UI_CLEAR, t, ui);
     for (Control k = UI_FEED; k <= UI_LASER; k++)
       toyButton(k, p, t, ui);

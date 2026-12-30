@@ -77,13 +77,14 @@ static void wildTail(int x0, int y0, int x1, int y1, int x2, int y2) {
   float wave = sinf(brush.phase * 6.2f);
   int swish = roundf(wave * 3);
   int curled = brush.pose == NAP || brush.pose == SOFA_NAP;
-  if (id >= PIPPA) {
+  if (campSpecies(id)) {
     extraTail(x0, y0, x1, y1, x2, y2, swish, curled);
     return;
   }
   switch (id) {
   case COCO:
   case ATLAS:
+  case YUZU:
   case CHAI:
   case QUILL:
   case SPROUT:
@@ -212,7 +213,7 @@ static void wildTail(int x0, int y0, int x1, int y1, int x2, int y2) {
 }
 static void wildBody(int x, int y, int rx, int ry) {
   Species id = brush.id;
-  if (id == TAFFY || id == CHAI || id == ATLAS || id == WOOLLY) {
+  if (id == TAFFY || capybara(id) || id == ATLAS || id == WOOLLY) {
     rx++;
     ry++;
   }
@@ -244,7 +245,7 @@ static void wildBody(int x, int y, int rx, int ry) {
   oval(x, y, rx, ry, '#');
   oval(x, y, rx - 1, ry - 1, '2');
   oval(x, y - 1, rx - 1, ry - 2, '1');
-  if (id >= PIPPA) {
+  if (campSpecies(id)) {
     extraFur(x, y, rx, ry);
     return;
   }
@@ -271,7 +272,8 @@ static void wildBody(int x, int y, int rx, int ry) {
     for (int i = -1; i <= 1; i++)
       oval(x + i * 4, y - 2, 1, 2, '4');
   }
-  if (!hooves(id) && id != CIDER && id != CHAI && id != QUILL && id != NOODLE) {
+  if (!hooves(id) && id != CIDER && !capybara(id) && id != QUILL &&
+      id != NOODLE) {
     if (id == COCO) {
       oval(x, y + ry / 5, rx - 3, ry / 2, '2');
       draw(x - 4, y, ".311.113.", "..31113..", "....3....");

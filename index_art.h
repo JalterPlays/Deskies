@@ -1,5 +1,5 @@
 #pragma once
-// The eight rows keep the same order as the eight list pages. The outline
+// Rows follow the collection pages. The outline
 // marks an owned pet. A gold corner means it can be adopted immediately.
 static void petStamp(const PanelState *ui, Species id, Species active,
                      int highlight) {
@@ -27,7 +27,7 @@ static void petStamp(const PanelState *ui, Species id, Species active,
                          : 0xfce4c9);
   paintAs(id, 1.2, ROAM);
   paintCoat(ui->progress.pets[id].coat);
-  miniFace(id, picked ? SMILE : BRIGHT, x + 1, y + 1, 20, 17);
+  miniFace(id, picked ? SMILE : BRIGHT, x + 1, y + 1, 20, 15);
   if (active == id || invited || available) {
     int c = active == id ? 0xd04159 : invited ? 0x2a9b80 : 0xd87b28;
     uiRound(x + 14, y, 8, 8, 2, c);
@@ -42,7 +42,9 @@ static void indexPage(const Pet *p, const PanelState *ui) {
   uiBox(2, 27, 192, 25, 0x58478a);
   ButtonRect b = panelRow(ui, RC_FILTER);
   pageCard(b, RC_FILTER, 0xe5c9fa, ui);
-  snprintf(text, sizeof text, "%s %d", filterTitle[ui->filter], count);
+  snprintf(text, sizeof text, "%s %d",
+           ui->pair.picking && !ui->filter ? "Owned" : filterTitle[ui->filter],
+           count);
   uiText(b.x + 4, b.y + 5 + (ui->pressedRow == RC_FILTER), text, 1, 0, INK);
   for (int x = 0; x < 3; x++)
     uiBox(b.x + 57 + x, b.y + 7 + x, 6 - x * 2, 1, 0x723975);
@@ -74,6 +76,13 @@ static void indexPage(const Pet *p, const PanelState *ui) {
                                    : nextMatch(ui, 0, 1);
   for (int i = 0; i < PET_COUNT; i++)
     petStamp(ui, (Species)i, p->species, k);
+  if (ui->pair.picking)
+    uiText(34, 210,
+           ui->pair.picking == 1 ? "Pick the left Deskie"
+                                 : "Pick the right Deskie",
+           1, 1, OUTLINE);
+  else if (!ui->petQuery[0] && !ui->filter)
+    uiText(34, 210, "Yuzu  -  Capybara", 1, 0, OUTLINE);
   uiRound(6, 230, 184, 19, 3, 0x59467e);
   if (k == ROW_NONE) {
     const char *none = ui->petQuery[0] ? "No matches. Try another name."
@@ -91,7 +100,8 @@ static void indexPage(const Pet *p, const PanelState *ui) {
     const char *group = collection[petPage(id)];
     uiText(185 - textSpan(group, 1, 0), 235, group, 1, 0, 0xb8f3d6);
     if (owned) {
-      const char *status = id == p->species             ? "Active"
+      const char *status = ui->pair.picking             ? "Play together"
+                           : id == p->species           ? "Active"
                            : (ui->company & petBit(id)) ? "Invited"
                                                         : "Switch";
       snprintf(text, sizeof text, "T%u   %s", petTier[id], status);
@@ -99,6 +109,13 @@ static void indexPage(const Pet *p, const PanelState *ui) {
       snprintf(text, sizeof text, "Lv %u   %u coins", adoption[id].level,
                adoption[id].coins);
     uiText((PANEL_W - textSpan(text, 1, 0)) / 2, 250, text, 1, 0, INK);
+  }
+  if (ui->pair.picking) {
+    b = panelRow(ui, RC_BACK);
+    pageCard(b, RC_BACK, 0x9ce8c8, ui);
+    uiText(b.x + 4, b.y + 7 + (ui->pressedRow == RC_BACK), "Back", 1, 0, INK);
+    centeredLine(264, "Choose a playmate", 1, 1, OUTLINE);
+    return;
   }
   b = panelRow(ui, RC_GUIDE);
   pageCard(b, RC_GUIDE, count ? 0xccecff : 0xe3c6ad, ui);

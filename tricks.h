@@ -102,6 +102,7 @@ static inline void startTrick(World *w, Pet *p) {
       [ONYX] = 2.46f,
       [YUKI] = 2.84f,
       [ASTRA] = 3.12f,
+      [YUZU] = 3.56f,
   };
   static const float travel[PET_COUNT] = {
       48,
@@ -168,6 +169,7 @@ static inline void startTrick(World *w, Pet *p) {
       [ONYX] = 0,
       [YUKI] = 0,
       [ASTRA] = 190,
+      [YUZU] = 92,
   };
   int s = w->scale;
   float left = w->area.x + 24 * s, right = w->area.r - 24 * s;

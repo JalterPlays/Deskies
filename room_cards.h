@@ -59,6 +59,8 @@ static void roomCard(const RoomMenu *m, const Home *h, MapControl k) {
   int add = m->page == MAP_ADD, empty = !add && i >= h->rooms.count;
   int here = !add && h->rooms.current == i;
   int personal = add && m->design;
+  if (personal && i >= PET_COUNT)
+    return;
   int chosen = (add ? templateRow(m) : m->selected) == i;
   int hover = m->hot == k || m->focus == k;
   int x = b.x, y = b.y + (m->pressed == k);
@@ -209,6 +211,18 @@ static void mapGrid(const RoomMenu *m, const Home *h) {
   const char *warning = mapWarning(m);
   if (add && m->design) {
     Species id = rosterOrder[m->design - 1];
+    if (mapGroup(m) * ROOM_CARDS + 1 == PET_COUNT) {
+      // One design on the last page. Use the remaining space to inspect
+      // the room and the animal's saved coat at a larger scale.
+      panel(88, 33, 224, 129, 4, INK);
+      panel(89, 34, 222, 126, 3, 0xffd090);
+      cardArt(100, 36, &petCards[0], 3);
+      panel(8, 99, 73, 61, 5, 0xbde8cf);
+      paintAs(id, 1.35, ROAM);
+      paintCoat(h->progress.pets[id].coat);
+      stampFace(id, SMILE, 16, 103, 57, 39, roomFacePixel);
+      centerText(44, 147, pets[id].name, 1, INK);
+    }
     char name[ROOM_NAME_BYTES];
     uniqueRoomName(h, petRooms[id].name, name, sizeof name);
     centerText(160, 173, name, 1, INK);
@@ -261,6 +275,8 @@ static void mapGrid(const RoomMenu *m, const Home *h) {
     if (h->rooms.guests) {
       int n = starCount(
           indoorParty(&h->rooms, h->family.company, m->selected, d->wide));
+      if (n >= petLimit(&h->prefs))
+        n = petLimit(&h->prefs) - 1;
       snprintf(s, sizeof s, "%s %u/%d  %d guest%s", d->wide ? "Wide" : "Cozy",
                d->count, pieceLimit(d), n, n == 1 ? "" : "s");
     } else
@@ -343,6 +359,8 @@ static inline void renderRoomMenu(const Home *h, const RoomMenu *m,
     return;
   if (m->page == MAP_ADD && m->design) {
     for (int i = 0; i < ROOM_CARDS; i++) {
+      if (mapGroup(m) * ROOM_CARDS + i >= PET_COUNT)
+        break;
       RoomSlot slot = makePetRoom(h, rosterOrder[mapGroup(m) * ROOM_CARDS + i]);
       makeCard(&petCards[i], &slot.decor, &slot.toys);
     }

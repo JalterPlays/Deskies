@@ -15,7 +15,7 @@ static void stoneArt(int x, int y, int rx) {
 }
 #include "toychest.h"
 static void wildGameProp(Species id, int x, int y) {
-  if (id >= PIPPA) {
+  if (campSpecies(id)) {
     campToy(id, x, y, .13f, 1);
     return;
   }
@@ -72,6 +72,9 @@ static void wildGameProp(Species id, int x, int y) {
     stoneArt(x, y + 4, 8);
     stoneArt(x + 1, y - 1, 6);
     stoneArt(x - 1, y - 6, 4);
+    break;
+  case YUZU:
+    duckling(x, y, 1);
     break;
   case CHAI:
     tangerine(x, y);
@@ -151,7 +154,7 @@ static void wildGameProp(Species id, int x, int y) {
 }
 static void wildGame(Pet p, int round, float u) {
   Species id = p.species;
-  if (id >= PIPPA) {
+  if (campSpecies(id)) {
     campGame(id, round, u);
     return;
   }
@@ -215,6 +218,14 @@ static void wildGame(Pet p, int round, float u) {
   case PEBBLE:
     for (int i = 0; i <= round; i++)
       stoneArt(37 + i % 2, 43 - 5 * i - (i == round ? lift : 0), 8 - 2 * i);
+    break;
+  case YUZU:
+    for (int i = 0; i <= round; i++) {
+      int a = 8 + 15 * i;
+      int b = 42 - (i == round ? lift : roundf(1.5f * sinf(7 * u + i * 2)));
+      duckling(a, b, i == round ? arc > .45f : wave > .3f);
+      draw(a - 5, 46, ".Ttr..TrrT.");
+    }
     break;
   case CHAI:
     for (int i = 0; i <= round; i++)

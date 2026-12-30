@@ -1,6 +1,7 @@
 #pragma once
 #include "care.h"
 #include "progress.h"
+#include "pairing.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -90,7 +91,8 @@ typedef enum {
   CRAWL_CORNER,
   CRAWL_UNDER,
   SCREEN_RUN,
-  SCREEN_JUMP
+  SCREEN_JUMP,
+  TOGETHER
 } Activity;
 
 // A room visit is transient. The current stage is the pet's activity.
@@ -152,6 +154,8 @@ typedef struct {
   LifeStage stage;
   unsigned coat;
   BondPlay bondPlay;
+  PairAction pair;
+  double socialAfter;
 } Pet;
 #define FLOOR_ID UINTPTR_MAX
 static float clamp(float v, float a, float b) { return fmaxf(a, fminf(b, v)); }
@@ -185,6 +189,7 @@ static int exposed(World *w, int i, float x) {
 static void change(Pet *p, Activity a) {
   if (p->activity == BONDING && a != BONDING)
     p->bondPlay = (BondPlay){0};
+  p->pair = (PairAction){0};
   p->activity = a;
   p->elapsed = 0;
 }
@@ -436,6 +441,7 @@ static const ClimbGait climbGaits[PET_COUNT] = {
     [HOOT] = {54, 1.52f, 0.54f, 1, 3},   [PEARL] = {41, 1.55f, 0.82f, 1, 2},
     [REX] = {44, 1.5f, 0.65f, 2, 3},     [ONYX] = {51, 1.27f, 0.72f, 1, 2},
     [YUKI] = {66, 1.94f, 0.59f, 2, 3},   [ASTRA] = {65, 1.57f, 0.62f, 1, 3},
+    [YUZU] = {43, 1.29f, .54f, 2, 3},
 };
 #define TOWER_TIME 1.5f
 static inline float pawPhase(const Pet *p) {

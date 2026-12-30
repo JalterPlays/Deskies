@@ -1,8 +1,8 @@
 # The Deskies field guide
 
-[Back to Deskies](../README.md) · [Homes and activities](home-guide.md) · [All 192 coats](coats-192.png)
+[Back to Deskies](../README.md) · [Homes and activities](home-guide.md) · [All 195 coats](coats-195.png)
 
-[Classic](#classic) · [Farm](#farm) · [Wild](#wild) · [Legends](#legends) · [Pals](#pals) · [Safari](#safari) · [Grove](#grove) · [Beyond](#beyond)
+[Classic](#classic) · [Farm](#farm) · [Wild](#wild) · [Legends](#legends) · [Pals](#pals) · [Safari](#safari) · [Grove](#grove) · [Beyond](#beyond) · [River](#river)
 
 In **Pets**, type a name, breed or group. Try `monkeys`, `snakes`, `farm animals` or `mythical creatures`. Right-click a match or press **F1** to watch a trick and preview all three coats. Use **Settings → Customize** to keep a coat.
 
@@ -10,7 +10,7 @@ In **Progression**, one starter is free. The adoption column lists the level and
 
 Choose **Rooms → + Add → Pet rooms** to start from the design listed below. Every design includes the pictured pet’s favorite furniture. You can add the room before adopting the pet. Press **V** in Home to use your active pet’s favorite when it’s in the current room.
 
-![The complete roster in the same order as the in-game picker](roster-64.png)
+![The complete roster in the same order as the in-game picker](roster-65.png)
 
 ## Classic
 
@@ -132,4 +132,12 @@ Dig for bones with Rex and look for glowing wisps around Yuki. Astra is the last
 | **Yuki** · Kitsune (T7) | Lv 20 · 275 coins | Wisp | Tofu · Fox fire | Potion pot | Yuki's Shrine |
 | **Astra** · Pegasus (T7) | Lv 22 · 300 coins | Soar | Ambrosia · Star chart | Cloud cushion | Astra's Orbit |
 
-[Back to the top](#the-deskies-field-guide) · [See all 64 furnished pet rooms](pet-rooms.png) · [Build and expand a Home](home-guide.md)
+## River
+
+Search for `capybara` to find Yuzu and [Chai](#wild). Yuzu wears a little flower and comes in Honey, Vanilla and Cinnamon. In **Together**, choose both capybaras and try **Catch** beside the lily pond, or let them settle down for a shared nap.
+
+| Deskie | Progression | Trick | Snack · Game | Favorite | Room |
+| --- | --- | --- | --- | --- | --- |
+| **Yuzu** · Capybara (T5) | Lv 3 · 25 coins | Duck taxi | Cucumber · Duck train | Lily pond | Yuzu's Brook |
+
+[Back to the top](#the-deskies-field-guide) · [See all 65 furnished pet rooms](pet-rooms.png) · [Build and expand a Home](home-guide.md)

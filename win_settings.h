@@ -154,7 +154,43 @@ static void changeDisplay(PanelState *ui, int index) {
   populateList(ui, ui->list.first);
 }
 static void desktopAction(PanelState *ui, int k) {
-  if (k == PC_QUICK || k == PC_PROGRESSION || k == PC_FREE) {
+  if (k == PC_LIMIT) {
+    openLimit(ui);
+  } else if (k >= PC_LESS_FIVE && k <= PC_ALL_OUT) {
+    ui->draftLimit = nextLimit(ui->draftLimit, k);
+    ui->settingsRevision++;
+  } else if (k == PC_LIMIT_CANCEL || k == PC_LIMIT_SAVE) {
+    if (k == PC_LIMIT_SAVE && ui->draftLimit != petLimit(&home.prefs)) {
+      Home next = home;
+      Pet lead = p;
+      next.prefs.maxOut = ui->draftLimit;
+      syncParty(&next, &lead);
+      if (saves.readOnly || !saveSession(&saves, &next, &lead)) {
+        ui->saveError = 1;
+        return;
+      }
+      home = next;
+      p = lead;
+    }
+    ui->page = ui->limitFrom;
+    syncSpace();
+    paintAll();
+    refreshHome(1);
+  } else if (k == PC_PERFORMANCE) {
+    ui->page = PERFORMANCE_PAGE;
+  } else if (k >= PC_RATE && k < PC_LIMIT) {
+    unsigned previous = home.prefs.performance;
+    if (previous == (unsigned)(k - PC_RATE))
+      return;
+    home.prefs.performance = k - PC_RATE;
+    if (saves.readOnly || !checkpoint()) {
+      home.prefs.performance = previous;
+      ui->saveError = 1;
+      return;
+    }
+    desktopSummary(ui);
+    applyPerformance();
+  } else if (k == PC_QUICK || k == PC_PROGRESSION || k == PC_FREE) {
     switchMode(ui, k != PC_PROGRESSION);
   } else if (k == PC_SCREEN || k == PC_IGNORE) {
     if (k == PC_SCREEN)

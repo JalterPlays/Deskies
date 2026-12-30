@@ -52,6 +52,8 @@ static void click(HWND window, int id) {
 static inline int petRowId(int i, int invite) {
   if (i == SUNNY)
     return 541 + invite;
+  if (i >= YUZU)
+    return 689 + 2 * (i - YUZU) + invite;
   if (i >= MISO)
     return 570 + 2 * (i - MISO) + invite;
   return (invite ? 508 : 501) + i;

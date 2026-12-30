@@ -2,9 +2,9 @@
 #include "preview_desktop.h"
 
 // Movies and traces visit all groups. A requested still remains a single
-// frame. Use --page 1..8 before the other arguments for a specific cast.
-static int runPages(int argc, char **argv,
-                    int (*renderPage)(int, char **, int)) {
+// frame. Use --page 1..9 before the other arguments for a specific cast.
+static inline int runPages(int argc, char **argv,
+                           int (*renderPage)(int, char **, int)) {
   if (argc > 1 && !strcmp(argv[1], "--page")) {
     if (argc < 3)
       return 2;
@@ -72,7 +72,7 @@ static void lawn(int y0, int top, int shade, int end) {
     daisy(x, y, (int[]){0xff8091, 0xfffedb, 0xffc854, 0xffd5e8}[dice(4)]);
   }
 }
-static void setStage(void) {
+static inline void setStage(void) {
   paintMeadow();
   noise = 465;
   fir(23, 192, 105, 0x26636a, 0x38957e);

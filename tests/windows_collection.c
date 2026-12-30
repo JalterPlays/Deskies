@@ -30,7 +30,7 @@ static int hasTitle(const char *needle, int limit) {
 static int pickPet(int id) {
   click(panel, PETS);
   click(panel, FIND);
-  if (!hasTitle("64 matches", 2500) ||
+  if (!hasTitle("65 matches", 2500) ||
       !IsWindowVisible(GetDlgItem(panel, petRowId(id, 0))))
     return 0;
   click(panel, petRowId(id, 0));
@@ -131,7 +131,7 @@ static int favoriteTours(void) {
           !saved.rooms.pinned[id] && saved.family.adopted == EVERY_PET);
     click(room, MAP + MC_GO);
     CHECK(!shown(MAP + MC_SIZE));
-    printf("PASS %2d / 64    %-10s    %-16s   %s\n", i + 1, pets[id].name,
+    printf("PASS %2d / 65    %-10s    %-16s   %s\n", i + 1, pets[id].name,
            want.name, visitHint(favoriteOf(id)));
   }
   CHECK(quit());
@@ -176,7 +176,8 @@ static int allDesigns(void) {
     CHECK(shown(MAP + MC_PETS));
     if (personal)
       click(room, MAP + MC_PETS);
-    int pages = personal ? PET_COUNT / ROOM_CARDS : THEME_COUNT / ROOM_CARDS;
+    int pages = personal ? (PET_COUNT + ROOM_CARDS - 1) / ROOM_CARDS
+                         : THEME_COUNT / ROOM_CARDS;
     int cycles = where / 8;
     if (cycles > pages / 2)
       cycles -= pages;
@@ -216,11 +217,11 @@ static int allDesigns(void) {
           windowSize(0, 0));
     click(room, ROOMS);
     CHECK(!shown(MAP + MC_SIZE));
-    printf("PASS %2d / 88   %2d   %s  %s\n", pass + 1, step, want.name,
+    printf("PASS %2d / 89   %2d   %s  %s\n", pass + 1, step, want.name,
            pass % 8 == 7 ? "restarted" : "");
   }
   CHECK(quit());
-  puts("PASS Windows picker all 88 saved designs, expansions, pins, removals, "
+  puts("PASS Windows picker all 89 saved designs, expansions, pins, removals, "
        "11 restarts and unowned-pet adoption guards");
   status = 0;
 cleanup:
@@ -372,7 +373,7 @@ static int desktopClimbs(void) {
     printf("Climbing %d %s at %d,%d\n", i + 1, pets[id].name, x, y);
     CHECK(runWall(first, id));
     CHECK(runWall(-first, id));
-    printf("PASS %2d / 64   %-10s   both climbs on moving windows, two perches "
+    printf("PASS %2d / 65   %-10s   both climbs on moving windows, two perches "
            "and falls\n",
            i + 1, pets[id].name);
   }

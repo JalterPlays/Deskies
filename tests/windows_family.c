@@ -67,9 +67,9 @@ static int catalogButtons(void) {
       return 0;
     MapWindowPoints(NULL, panel, (POINT *)&tile, 2);
     if (tile.left != (6 + 23 * (i % 8)) * scale ||
-        tile.top != (53 + 22 * (i / 8)) * scale ||
+        tile.top != (53 + 19 * (i / 8)) * scale ||
         tile.right - tile.left != 22 * scale ||
-        tile.bottom - tile.top != 21 * scale)
+        tile.bottom - tile.top != 18 * scale)
       return 0;
   }
   return 1;
@@ -163,6 +163,7 @@ static int groupProfile(int width, int height) {
   h.indoors = 0;
   h.behind = 1;
   h.family.adopted = EVERY_PET;
+  h.prefs.maxOut = PET_COUNT;
   h.family.company = EVERY_PET ^ petBit(MOCHI);
   p.species = MOCHI;
   enterSpace(&h, &p);
@@ -181,38 +182,43 @@ static int displayChoice(int id) {
   return waitTitle(id == FRONT ? "In front of the active window"
                                : "Behind the active window");
 }
-static int groupOrder(HWND screen, HWND *layer, int behind, int topmost) {
-  if (GetForegroundWindow() != screen ||
-      !!(GetWindowLong(screen, GWL_EXSTYLE) & WS_EX_TOPMOST) != topmost)
-    return 0;
-  RECT frame, box, intersection;
-  if (!GetWindowRect(screen, &frame))
-    return 0;
-  // One walk through the window list checks every surface. Bound the
-  // traversal because a window can move while the test collects samples.
-  int match = 0, below = 0, count = 0;
-  unsigned char seen[SURFACES] = {0};
-  for (HWND w = GetTopWindow(NULL); w && count++ < 2048;
-       w = GetWindow(w, GW_HWNDNEXT)) {
-    if (w == screen) {
-      below = 1;
-      continue;
-    }
-    for (int i = 0; i < SURFACES; i++) {
-      if (w != layer[i])
-        continue;
-      LONG flags = GetWindowLong(w, GWL_EXSTYLE);
-      if (seen[i] || below != behind || !IsWindowVisible(w) ||
-          !(flags & WS_EX_LAYERED) || !!(flags & WS_EX_TOPMOST) == behind ||
-          !GetWindowRect(w, &box) ||
-          !IntersectRect(&intersection, &frame, &box))
-        return 0;
-      seen[i] = 1;
-      match++;
-      break;
-    }
+// EnumWindows takes a snapshot of top-level handles. Following a live
+// GW_HWNDNEXT chain can miss a moving pet or visit one twice during a paint.
+typedef struct {
+  HWND screen, *layer;
+  RECT frame;
+  int behind, below, match;
+  unsigned char seen[SURFACES];
+} GroupCheck;
+static BOOL CALLBACK checkSurface(HWND w, LPARAM data) {
+  GroupCheck *g = (GroupCheck *)data;
+  if (w == g->screen) {
+    g->below = 1;
+    return TRUE;
   }
-  return below && match == SURFACES && GetForegroundWindow() == screen;
+  for (int i = 0; i < SURFACES; i++) {
+    if (w != g->layer[i])
+      continue;
+    LONG flags = GetWindowLong(w, GWL_EXSTYLE);
+    RECT box, intersection;
+    if (g->seen[i] || g->below != g->behind || !IsWindowVisible(w) ||
+        !(flags & WS_EX_LAYERED) || !!(flags & WS_EX_TOPMOST) == g->behind ||
+        !GetWindowRect(w, &box) ||
+        !IntersectRect(&intersection, &g->frame, &box))
+      return FALSE;
+    g->seen[i] = 1;
+    g->match++;
+    break;
+  }
+  return TRUE;
+}
+static int groupOrder(HWND screen, HWND *layer, int behind, int topmost) {
+  GroupCheck g = {.screen = screen, .layer = layer, .behind = behind};
+  return GetForegroundWindow() == screen &&
+         !!(GetWindowLong(screen, GWL_EXSTYLE) & WS_EX_TOPMOST) == topmost &&
+         GetWindowRect(screen, &g.frame) &&
+         EnumWindows(checkSurface, (LPARAM)&g) && g.below &&
+         g.match == SURFACES && GetForegroundWindow() == screen;
 }
 static int waitForGroup(HWND screen, HWND *layer, int behind, int topmost) {
   int stable = 0;
@@ -321,13 +327,15 @@ int main(int argc, char **argv) {
   }
   CHECK(waitTitle("Guide | Mochi"));
   press(panel, VK_LEFT);
+  CHECK(waitTitle("Guide | Yuzu"));
+  press(panel, VK_LEFT);
   CHECK(waitTitle("Guide | Astra"));
   press(panel, '2');
   CHECK(waitTitle("Pegasus | Night"));
   click(panel, GUIDE_COAT + 2);
   CHECK(waitTitle("Pegasus | Sunrise"));
   press(panel, VK_ESCAPE);
-  CHECK(panelPage(1) && waitTitle("Beyond 8/8"));
+  CHECK(panelPage(1) && waitTitle("Beyond 8/9"));
   HWND row = GetDlgItem(panel, petRowId(YUKI, 0));
   PostMessage(row, WM_RBUTTONUP, 0, 0);
   CHECK(waitTitle("Guide | Yuki") && label(panel, GUIDE_PICK, L"Meet Yuki"));
@@ -340,14 +348,14 @@ int main(int argc, char **argv) {
   click(panel, GUIDE_BACK);
   CHECK(panelPage(1));
   click(panel, FIND_PET);
-  CHECK(waitTitle("All | 64 matches") && catalogButtons() &&
+  CHECK(waitTitle("All | 65 matches") && catalogButtons() &&
         !IsWindowEnabled(GetDlgItem(panel, PET_CLEAR)));
   click(panel, PET_FILTER);
   CHECK(waitTitle("Owned | 1 match") &&
         IsWindowEnabled(GetDlgItem(panel, CHOOSE)) &&
         !IsWindowEnabled(GetDlgItem(panel, CHOOSE + BISCUIT)));
   click(panel, PET_FILTER);
-  CHECK(waitTitle("Ready | 63 matches") &&
+  CHECK(waitTitle("Ready | 64 matches") &&
         !IsWindowEnabled(GetDlgItem(panel, CHOOSE)));
   click(panel, PET_FILTER);
   CHECK(waitTitle("Invited | 0 matches") &&
@@ -362,27 +370,27 @@ int main(int argc, char **argv) {
         !IsWindowEnabled(GetDlgItem(panel, GUIDE_NEXT)));
   click(panel, GUIDE_BACK);
   CHECK(waitTitle("1 match | red panda") && catalogButtons());
-  puts("PASS all 64 guide cards, coat previews, right-click, keyboard, filters "
+  puts("PASS all 65 guide cards, coat previews, right-click, keyboard, filters "
        "and adoption guard");
   click(panel, CHOOSE + BISCUIT);
   CHECK(waitTitle("1 match | red panda"));
   press(panel, VK_RETURN);
   CHECK(waitTitle("Meet Cider"));
   press(panel, VK_ESCAPE);
-  CHECK(panelPage(1) && waitTitle("Wild 3/8"));
+  CHECK(panelPage(1) && waitTitle("Wild 3/9"));
   typeFind("PEGASUZ");
   CHECK(waitTitle("0 matches | pegasuz"));
   press(panel, VK_BACK);
   press(panel, 'S');
   CHECK(waitTitle("1 match | pegasus"));
   press(panel, VK_ESCAPE);
-  CHECK(waitTitle("All | 64 matches"));
+  CHECK(waitTitle("All | 65 matches"));
   press(panel, '8');
-  CHECK(waitTitle("Beyond 8/8") && panelPage(1) &&
+  CHECK(waitTitle("Beyond 8/9") && panelPage(1) &&
         shown(panel, petRowId(ASTRA, 0)));
   press(panel, VK_ESCAPE);
   CHECK(panelPage(0));
-  puts("PASS 64 native search targets, four filters, typing a species, direct "
+  puts("PASS 65 native search targets, four filters, typing a species, direct "
        "adoption preview, hidden row safety and page jumps");
   for (int k = 0; k < PET_COUNT; k++) {
     int i = rosterOrder[k];
@@ -405,7 +413,7 @@ int main(int argc, char **argv) {
     CHECK(waitTitle(pets[i].doing));
     click(panel, PORTRAIT);
   }
-  puts("PASS 64 real panel portraits, adoption, keyboard choice, escape and "
+  puts("PASS 65 real panel portraits, adoption, keyboard choice, escape and "
        "every trick");
   click(panel, PETS);
   CHECK(showPet(EMBER));
@@ -425,6 +433,11 @@ int main(int argc, char **argv) {
   CHECK(waitTitle("Waking up"));
   puts(
       "PASS new native furniture buttons, room save, favorite hotkey and wake");
+  click(panel, 217);
+  click(panel, 815);
+  click(panel, 821);
+  click(panel, 823);
+  click(panel, 530);
   click(panel, PETS);
   CHECK(label(panel, CHOOSE + BISCUIT, L"Switch to Biscuit"));
   for (int i = 0; i < PET_COUNT; i++)
@@ -453,7 +466,7 @@ int main(int argc, char **argv) {
   PetSet others = EVERY_PET ^ petBit(EMBER);
   CHECK(visibleFriends(others) && restored(EMBER, others));
   CHECK(quit() && launch(0) && waitTitle("Ember") && visibleFriends(others));
-  puts("PASS 63 independent companion windows, travel lock, saved "
+  puts("PASS 64 independent companion windows, travel lock, saved "
        "invitations "
        "and restart outside");
   HWND dog = guest(BISCUIT);

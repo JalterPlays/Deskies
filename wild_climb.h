@@ -4,7 +4,7 @@
 static void wildSideHead(const Pet *p, int x, int y, int flick) {
   Species id = p->species;
   int blink = fmod(p->time + .43 * id, 3.3) < .12;
-  if (id >= PIPPA)
+  if (campSpecies(id))
     extraEars(x, y - 10, flick, 1);
   if (id == QUILL)
     hedgehogSpikes(x - 2, y, 8, 0);
@@ -19,7 +19,7 @@ static void wildSideHead(const Pet *p, int x, int y, int flick) {
   } else if (id == PIP || id == DAISY) {
     horn(x - 4, y - 12, -1, 7);
     horn(x + 4, y - 11, 1, 6);
-  } else if (id == CIDER || id == CHAI || id == PEBBLE) {
+  } else if (id == CIDER || capybara(id) || id == PEBBLE) {
     int r = id == CIDER ? 5 : 4;
     tuft(x - 7, y - 6 + flick, r, id == CIDER ? '5' : '1', '2');
     oval(x - 7, y - 6 + flick, r - 2, r - 2, '4');
@@ -47,7 +47,7 @@ static void wildSideHead(const Pet *p, int x, int y, int flick) {
       ink(x + i, y + j, c);
     }
   }
-  if (id >= PIPPA)
+  if (campSpecies(id))
     petTrim(x, y - 10, 1);
   if (id == ATLAS || id == COCO || id == MANGO) {
     tuft(x - 9, y, 5, '1', '2');
@@ -103,7 +103,7 @@ static void wildSideHead(const Pet *p, int x, int y, int flick) {
     oval(x + 10, y + 3, 4, 3, 'p');
     draw(x + 10, y + 1, ".b.bb", "a..a.", "a..a.");
   } else {
-    char c = id == CHAI ? '4' : id == NOVA || id == WOOLLY ? '1' : '5';
+    char c = capybara(id) ? '4' : id == NOVA || id == WOOLLY ? '1' : '5';
     oval(x + 9, y + 3, 4, 3, '#');
     oval(x + 8, y + 3, 4, 2, c);
     oval(x + 6, y + 4, 3, 2, c);
@@ -118,6 +118,9 @@ static void wildSideHead(const Pet *p, int x, int y, int flick) {
     if (id == FIG)
       ink(x + 8, y + 5, 'W');
   }
+  if (id == YUZU)
+    draw(x - 9, y - 7, ".#GG#..", ".#w#L#.", "#www#..", "#wyww#.", ".#ww#..",
+         "..##...");
   if (blink || id == CHAI)
     draw(x + 2, y - 1, ".####.", "#....#");
   else
@@ -180,5 +183,5 @@ static const ClimbPose newClimbs[PET_COUNT] = {
     [TANGO] = {4, 3, 2, 10, 11},   [HOOT] = {3, 2, 1, 11, 10},
     [PEARL] = {4, 3, 2, 11, 10},   [REX] = {3, -5, 2, 11, 12},
     [ONYX] = {0, 0, 0, 0, 0},      [YUKI] = {6, -4, 2, 10, 11},
-    [ASTRA] = {4, 3, 2, 10, 12},
+    [ASTRA] = {4, 3, 2, 10, 12},   [YUZU] = {3, -1, 2, 12, 10},
 };

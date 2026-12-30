@@ -139,7 +139,7 @@ static void updateItem(World *w, Layer k, Item *a, float dt) {
 }
 static void stopPlay(Toys *t, Pet *p) {
   endVisit(p);
-  if (p->activity == BONDING)
+  if (p->activity == BONDING || p->activity == TOGETHER)
     relax(p);
   p->bondPlay = (BondPlay){0};
   p->trickQueued = p->trickRequested = 0;

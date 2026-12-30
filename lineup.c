@@ -94,7 +94,7 @@ static int runPage(int argc, char **argv, int page) {
     heading(t);
     Pet p[PET_COUNT];
     int x[PET_COUNT], y[PET_COUNT];
-    for (int i = firstPet; i < firstPet + ROSTER_ROWS; i++) {
+    for (int i = firstPet; i < rosterEnd(firstPet / ROSTER_ROWS); i++) {
       demoSprite(p + i, i, t, x + i, y + i);
       int cy = floorY(i);
       for (int j = -4; j <= 4; j++) {
@@ -107,7 +107,7 @@ static int runPage(int argc, char **argv, int page) {
     for (int j = 0; j < H * 2; j++)
       for (int i = 0; i < W * 2; i++)
         frame[j][i] = canvas[j / 2][i / 2];
-    for (int k = firstPet; k < firstPet + ROSTER_ROWS; k++) {
+    for (int k = firstPet; k < rosterEnd(firstPet / ROSTER_ROWS); k++) {
       render(p[k]);
       for (int j = 0; j < 48; j++)
         for (int i = 0; i < 48; i++)

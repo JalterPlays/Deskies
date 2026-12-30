@@ -15,7 +15,7 @@ static inline int zeroBytes(const uint8_t *p, int n) {
       return 0;
   return 1;
 }
-_Static_assert(EXTRA_LAYOUTS - PINS_AT == PET_COUNT,
+_Static_assert(EXTRA_LAYOUTS - PINS_AT == V11_PETS,
                "One room preference per Deskie");
 static inline int validPins(const FloorPlan *r, PetSet adopted) {
   for (int i = 0; i < PET_COUNT; i++) {
@@ -32,7 +32,8 @@ static inline int encodeRooms(uint8_t *d, const Home *h) {
     return 0;
   if (!validPins(r, h->family.adopted))
     return 0;
-  memcpy(d + PINS_AT, r->pinned, sizeof r->pinned);
+  memcpy(d + PINS_AT, r->pinned, V11_PETS);
+  memcpy(d + BONUS_PINS_AT, r->pinned + V11_PETS, PET_COUNT - V11_PETS);
   d[ROOMS_AT] = r->count;
   d[ROOMS_AT + 1] = r->current;
   d[ROOMS_AT + 2] = r->explore;
@@ -104,6 +105,8 @@ static inline int readDecor(const uint8_t *b, int version, const uint8_t *entry,
     look->wide = entry[16];
     look->view = entry[17];
     memcpy(look->detail, entry + 24, DETAIL_ROWS);
+    if (version == 11 && entry[30] >= V11_PETS)
+      return 0;
     look->portrait = entry[30];
     look->portraitCoat = entry[31];
   }
@@ -143,7 +146,10 @@ static inline int decodeRooms(const uint8_t *d, Home *h) {
     return readDecor(d + 88, d[7], NULL, &h->decor) &&
            decodeLayout(d + 60, &h->room.world, &h->room.toys);
   FloorPlan *r = &h->rooms;
-  memcpy(r->pinned, d + PINS_AT, sizeof r->pinned);
+  memcpy(r->pinned, d + PINS_AT, V11_PETS);
+  memset(r->pinned + V11_PETS, 0, PET_COUNT - V11_PETS);
+  if (d[7] >= 12)
+    memcpy(r->pinned + V11_PETS, d + BONUS_PINS_AT, PET_COUNT - V11_PETS);
   r->count = d[ROOMS_AT];
   r->current = d[ROOMS_AT + 1];
   r->explore = d[ROOMS_AT + 2];
@@ -175,6 +181,6 @@ static inline int decodeRooms(const uint8_t *d, Home *h) {
   int left = MAX_ROOMS - r->count;
   return zeroBytes(d + ROOM_DETAILS + r->count * ROOM_DETAIL_SIZE,
                    left * ROOM_DETAIL_SIZE) &&
-         zeroBytes(d + PROFILE_SIZE - left * ROOM_LAYOUT_SIZE,
+         zeroBytes(d + V11_PROFILE_SIZE - left * ROOM_LAYOUT_SIZE,
                    left * ROOM_LAYOUT_SIZE);
 }

@@ -18,7 +18,7 @@ static RoomShot shots[PET_COUNT];
 static int firstPet;
 
 static void prepare(int chapter) {
-  for (int i = firstPet; i < firstPet + ROSTER_ROWS; i++) {
+  for (int i = firstPet; i < rosterEnd(firstPet / ROSTER_ROWS); i++) {
     RoomShot *shot = &shots[i];
     int target = chapters[chapter].target;
     *shot = (RoomShot){.home.indoors = 1,
@@ -91,12 +91,12 @@ static void crop(int id) {
 }
 static void board(int n, int chapter, int output, int sample) {
   cardTitle(chapters[chapter].title, n);
-  for (int id = firstPet; id < firstPet + ROSTER_ROWS; id++)
+  for (int id = firstPet; id < rosterEnd(firstPet / ROSTER_ROWS); id++)
     frameCard(id, n, chapter);
   if (!output && !sample)
     return;
   enlargeBoard();
-  for (int id = firstPet; id < firstPet + ROSTER_ROWS; id++)
+  for (int id = firstPet; id < rosterEnd(firstPet / ROSTER_ROWS); id++)
     crop(id);
   if (output)
     writeBoard();
@@ -117,7 +117,7 @@ static int runPage(int argc, char **argv, int page) {
       if (n == still)
         return 0;
     }
-    for (int id = firstPet; id < firstPet + ROSTER_ROWS; id++)
+    for (int id = firstPet; id < rosterEnd(firstPet / ROSTER_ROWS); id++)
       assert(shots[id].played);
   }
   if (trace)

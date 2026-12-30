@@ -17,7 +17,7 @@ static void berryArt(int x, int y, char c, char shade) {
 }
 #include "pantry.h"
 static void wildSnack(Species id, int x, int y) {
-  if (id >= PIPPA) {
+  if (campSpecies(id)) {
     extraSnack(id, x, y);
     return;
   }
@@ -89,6 +89,16 @@ static void wildSnack(Species id, int x, int y) {
     break;
   case PEBBLE:
     shellArt(x, y);
+    break;
+  case YUZU:
+    for (int i = -1; i <= 1; i++) {
+      int a = x + 3 * i, b = y - 2 * i;
+      oval(a, b, 5, 5, '#');
+      oval(a, b, 4, 4, 'L');
+      oval(a, b - 1, 4, 3, 'G');
+      oval(a, b - 1, 3, 2, 'r');
+      draw(a - 1, b - 2, ".w.", "w.w");
+    }
     break;
   case CHAI:
     draw(x - 7, y - 6, ".......#.......", "......#h#......", ".....#hhh#.....",

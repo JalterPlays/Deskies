@@ -103,8 +103,8 @@ static void invitations(void) {
   assert(feedPets(&home, &p) && s->toys.round.total == 3);
   travel();
   assert(!home.indoors && f->placed == f->company &&
-         starCount(f->company) == 63);
-  assert(feedPets(&home, &p) && s->toys.round.total == 64);
+         starCount(f->company) == PET_COUNT - 1);
+  assert(feedPets(&home, &p) && s->toys.round.total == PET_COUNT);
   travel();
   assert(home.indoors && home.rooms.current == 1 && starCount(f->placed) == 2);
   assert(removeRoom(&home, &p, 0) && !home.rooms.current &&
@@ -112,10 +112,11 @@ static void invitations(void) {
   assert(!home.rooms.pinned[KIKO] && !home.rooms.pinned[ASTRA]);
   reload();
   toggleGuests();
-  assert(!f->placed && starCount(f->company) == 63 && !dinnerGuests(&home));
-  playSolo(&home);
+  assert(!f->placed && starCount(f->company) == PET_COUNT - 1 &&
+         !dinnerGuests(&home));
+  playSolo(&home, &p);
   assert(!f->company);
-  puts("PASS indoor capacity, all 63 invites, pinned priority, active growth, "
+  puts("PASS indoor capacity, all 64 invites, pinned priority, active growth, "
        "saves, travel and room removal");
 }
 // Compare every drawn guest with the room without that animal. A real
@@ -170,7 +171,7 @@ static void portraits(void) {
       assert(starCount(home.family.placed) == 1);
       checkParty();
     }
-  puts("PASS all 64 guest sprites in both widths, live alpha hit tests and "
+  puts("PASS all 65 guest sprites in both widths, live alpha hit tests and "
        "in-place handoff");
 }
 static void rejectQueue(int offset, int value) {
@@ -183,6 +184,8 @@ static void sharedMeals(void) {
   for (int width = 0; width < 2; width++)
     for (int start = 0; start < PET_COUNT; start += width ? 4 : 2) {
       int n = width ? 4 : 2;
+      if (start + n > PET_COUNT)
+        n = PET_COUNT - start;
       setup(1, (Species)((start + 8) % PET_COUNT));
       if (width)
         assert(resizeRoom(&home, &p, 1));
@@ -236,7 +239,7 @@ static void sharedMeals(void) {
       control(UI_CLEAR);
       assert(!t->items[BOWL].visible);
     }
-  puts("PASS all 64 friends ate three bites in cozy and wide rooms, saved "
+  puts("PASS all 65 friends ate three bites in cozy and wide rooms, saved "
        "mid-bite, kept absent pets unchanged");
 }
 
@@ -250,8 +253,8 @@ static void furniture(void) {
         assert(resizeRoom(&home, &p, 1));
       home.rooms.guests = 1;
       home.decor.count = 0;
-      int k =
-          f ? favoriteOf(id) : (i == PET_COUNT - 1 ? CAT_TOWER : AQUARIUM + i);
+      int k = f ? favoriteOf(id)
+                : (i + AQUARIUM >= FURNITURE_COUNT ? CAT_TOWER : AQUARIUM + i);
       assert(addPiece(&home.decor, k) == 0);
       home.nextDangle[0] = !f && i == PET_COUNT - 1;
       assert(toggleFriend(&home, &p, id));
@@ -299,7 +302,7 @@ static void furniture(void) {
       assert(painted && !visiting(q) && q->support != FURNITURE_ID);
       runs++;
     }
-  assert(runs == 128);
+  assert(runs == 2 * PET_COUNT);
   // Two distinct seats in use while the lead gives a third command.
   setup(1, KIKO);
   home.rooms.guests = 1;
@@ -327,7 +330,7 @@ static void furniture(void) {
   assert(choosePet(&home, &p, PEBBLE) && p.activity == WATCH_FISH &&
          guestUsing(&home, 0) < 0);
   checkParty();
-  puts("PASS all 64 indoor favorites, 64 guest activities, simultaneous "
+  puts("PASS all 65 indoor favorites, 65 guest activities, simultaneous "
        "visits, edit, removal and manual priority");
 }
 int main(void) {

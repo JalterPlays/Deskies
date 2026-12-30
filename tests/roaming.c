@@ -181,6 +181,7 @@ static void routes(void) {
 }
 static void wandering(void) {
   setup(ALL_SCREENS);
+  h.prefs.maxOut = PET_COUNT;
   for (int i = 0; i < PET_COUNT; i++) {
     if (i == CLOVER)
       continue;
@@ -206,7 +207,7 @@ static void wandering(void) {
       choosePet(&h, &p, (Species)((p.species + 1) % PET_COUNT));
   }
   assert(visited == 15 && guests > 3000 && climbs > 3000);
-  puts("PASS 64 independent pets roamed all four work areas, kept their own "
+  puts("PASS 65 independent pets roamed all four work areas, kept their own "
        "floors and changed leads safely");
 }
 int main(void) {

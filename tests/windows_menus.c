@@ -35,6 +35,7 @@ static void checkMenu(void) {
         exit(1);
       }
   }
+  CHECK_MENU(!wcscmp(labels[CMD_TOGETHER], L"Play together..."));
   WCHAR trick[24], expected[64];
   toWide(trick, 24, pets[p.species].trick);
   swprintf(expected, 64, L"Trick - %ls", trick);

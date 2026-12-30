@@ -2,20 +2,45 @@
 
 <img src="docs/icon.png" width="96" height="96" align="right" alt="Mochi holding a pink heart">
 
-Raise a pixel-art pet on your Windows desktop. Choose from **64 Deskies**, build a Home with up to **16 rooms and yards**, and let your pets out to explore real window ledges. Free Play opens the full collection. Progression starts with one pet and a wallet you fill by playing together.
+Raise a pixel-art pet on your Windows desktop. Choose from **65 Deskies**, build a Home with up to **16 rooms and yards**, and let your pets out to explore real window ledges. Free Play opens the full collection. Progression starts with one pet and a wallet you fill by playing together.
 
 [**Download Deskies for Windows x64**](https://github.com/JalterPlays/Deskies/releases/latest/download/Deskies.exe) · [Release notes and checksum](https://github.com/JalterPlays/Deskies/releases/latest) · [Build history](https://github.com/JalterPlays/Deskies/actions/workflows/release.yml)
 
-![Cider, Bandit, Pebble, Chai, Mango, Kiko, Coco and Atlas perform tricks and play in their own rooms](docs/wild.gif)
+![Yuzu and Chai play catch, Mochi and Biscuit give chase, and friends dance and curl up for a nap](docs/together.gif)
 
-[Meet all 64 pets](docs/field-guide.md) · [Compare 192 coats](docs/coats-192.png) · [Build a Home](docs/home-guide.md) · [Browse the 64 pet rooms](docs/pet-rooms.png)
+[Meet all 65 pets](docs/field-guide.md) · [Compare 195 coats](docs/coats-195.png) · [Build a Home](docs/home-guide.md) · [Browse the 65 pet rooms](docs/pet-rooms.png)
 
-## Try the new collection
+## Play together
+
+Open **Together** on the care panel or right-click the active pet and choose **Play together**. Pick two portraits, then invite the pets if needed. Both can be guests while your main Deskie keeps playing. In Home, turn on **Rooms → Guests** or accept **Show guests**. On the desktop, the pair needs to be on the same monitor.
+
+| Activity | What the two Deskies do |
+| --- | --- |
+| **Chase** | Take turns running and tagging each other. The slower friend sets the pace. |
+| **Catch** | Bat a striped ball back and forth. Your own ball stays where you left it. |
+| **Dance** | Trade steps and finish in sync. |
+| **Cuddle** | Lean in to nuzzle and share hearts. |
+| **Nap** | Curl up beside each other and recover energy. |
+
+**Automatic play** starts on. Pets look for a partner when they’re free. Tired pets can rest together. Meals, room changes and player actions take priority. Turn off automatic play to choose games yourself, or use **Stop** to end a selected activity. Pair play can lift happiness and costs energy during active games. It does not award coins or replace your own [friendship activities](#friendship).
+
+**Meet Yuzu** on the River page. Search for `capybara` to find both Yuzu and Chai. Yuzu costs 25 coins at level 3 in Progression and is ready immediately in Free Play. Try the Duck taxi trick or build **Yuzu’s Brook** under **Rooms → + Add → Pet rooms**.
+
+### Play alongside a game
+
+- **Settings → Deskies out** counts the pet you control. The default is **10**. Adjust by one or five, choose **Default 10** or **All 65**, then **Apply**. **Cancel** or Esc leaves the group alone. The setting applies to both modes. It changes how many can be out, without inviting or adopting more pets.
+- When you lower the cap, extra guests wait with their invitations saved. Raise it again to bring them back. The Home room limit still applies. **Feed all** counts the pets out when you press it. A previously saved larger meal can rotate guests through the available places. Choosing one place ends the guest portions.
+- **Settings → Performance** sets the drawing target. **Gaming** defaults to 30 FPS and gives other programs priority. **Low power** targets 15 FPS. **Smooth** targets 60 FPS. Actual frame rate depends on your PC. All three use the same care and movement timing.
+- Minimize unused windows, put pets **Behind** a borderless game or choose a second screen in **Settings → Screens**. When **Behind** is selected, Deskies can skip drawing covered pets on one screen while pets keep moving on a second screen. It changes only its own process priority and leaves the game’s settings alone.
+
+[See the three controls](docs/play-guide.png) · [Watch the play demo](docs/together.gif) · [Meet the pets](docs/field-guide.md) · [Set up guests at Home](docs/home-guide.md)
+
+## Try the collection
 
 - Open **Pets** and type `lemur`, `otter`, `unicorn` or `cats`. Right-click any result to see the pet’s **Guide**. Preview its trick, three coats, favorite snack, special game and preferred furniture.
 - Try **Home → Rooms → + Add → Pet rooms**. Kiko’s Canopy comes with a swing, trampoline and a portrait of Kiko. Every Deskie has a design. You can also start with one of [24 indoor and outdoor themes](docs/room-themes.png).
 - **Expand** a room for a loft. Turn on **Guests** to welcome invited friends. Open **Decorate** and click the little book to search furniture by name, pet or activity.
-- Updating from 0.12.6 keeps both modes and makes your original Home the first room in each. The new pets are immediately available in **Free Play**. Your **Progression** adoptions stay with you.
+- Updating from 0.12.8 keeps both modes and all your rooms. Updating from 0.12.6 makes your original Home the first room in each mode. The new pets are immediately available in **Free Play**. Your **Progression** adoptions stay with you.
 
 ## Install and update
 
@@ -35,7 +60,7 @@ An uninstalled download stays in memory until you quit. Only **Save & restart** 
 
 ## Choose how to play
 
-- **Free Play** is available on the starter screen and under **Settings → Play mode**. All 64 pets and their friendship activities are ready to use. Each pet starts as an Adult. Open **Customize** to cycle through life stages and body shapes. The selected stage stays fixed. Feeding and play can still change a pet’s weight.
+- **Free Play** is available on the starter screen and under **Settings → Play mode**. All 65 pets and their friendship activities are ready to use. Each pet starts as an Adult. Open **Customize** to cycle through life stages and body shapes. The selected stage stays fixed. Feeding and play can still change a pet’s weight.
 - **Progression** lets you raise a starter, earn coins and unlock new animals. You can return to it at any time, even if you switched modes before adopting your starter.
 - Each mode keeps its own pets, care, invitations, toys and set of rooms. Free Play leaves your coins and bond progress in Progression untouched. Desktop settings apply to both modes.
 
@@ -45,12 +70,12 @@ Use **Pets** to choose a companion, then **Settings → Customize** to pick one 
 
 | While browsing | Action |
 | --- | --- |
-| **Pets** | Browse Classic, Farm, Wild, Legends, Pals, Safari, Grove and Beyond. Scroll, use the side arrows or press Page Up / Page Down to change collections. Keys **1–8** select a row in the visible collection. |
-| **Find** or **Ctrl+F** | Show all 64 portraits. Start typing directly from Pets for the same search. You can search a name, breed, animal or group and filter by All, Owned, Ready or Invited. Try `monkeys`, `snakes` or `mythical creatures`. |
-| The portrait grid | Arrow keys move between matching pets. Enter chooses the highlighted pet. **1–8** opens the corresponding collection. Esc clears a search or goes back. |
+| **Pets** | Browse Classic, Farm, Wild, Legends, Pals, Safari, Grove, Beyond and River. Scroll, use the side arrows or press Page Up / Page Down to change collections. Keys **1–8** select a row in the visible collection. |
+| **Find** or **Ctrl+F** | Show all 65 portraits. Start typing directly from Pets for the same search. You can search a name, breed, animal or group and filter by All, Owned, Ready or Invited. Try `monkeys`, `snakes` or `mythical creatures`. |
+| The portrait grid | Arrow keys move between matching pets. Enter chooses the highlighted pet. **1–9** opens the corresponding collection. Esc clears a search or goes back. |
 | **Guide**, right-click or **F1** | See the pet in motion and find a room containing its favorite piece. Use the wheel or arrow buttons to browse matches. Click a coat or press **1–3** to preview it. **Settings → Customize** applies a coat. |
 
-[All pets, adoption prices, favorite pieces and games](docs/field-guide.md) · [The three coats for every Deskie](docs/coats-192.png)
+[All pets, adoption prices, favorite pieces and games](docs/field-guide.md) · [The three coats for every Deskie](docs/coats-195.png)
 
 ## Choose a starter in Progression
 
@@ -162,7 +187,7 @@ Every shape can still climb, reach food and beds, use furniture and return Home.
 
 Choose **Switch** on an adopted pet to make it your lead. Fullness, happiness, energy and weight follow the selected pet.
 
-- Click **+** to invite a pet you own. You can take the lead and up to **63 friends** onto the desktop. With **Rooms → Guests** on, up to two invited friends can visit a cozy room or four can visit a wide room. The rest wait for a free place or the next outing.
+- Click **+** to invite a pet you own. The default desktop group is **10 total**, including your lead. Open **Settings → Deskies out** to choose any maximum from one to 65. At the limit, **Max** opens the same setting. With **Rooms → Guests** on, up to two invited friends can visit a cozy room or four can visit a wide room. The rest wait for a free place or the next outing.
 - Click a friend in the room or on the desktop to take control of that pet. The previous pet keeps its place in the group. The star on the Pets page marks the pet you control.
 - Use **−** to dismiss one friend, **Solo** to dismiss everyone or **Done** to return to the controls. On the Pets page, keys **1–8** select the corresponding row and Esc goes back.
 - Friends explore on their own, greet each other with hearts, and take turns with idle toys. A hungry friend takes one portion from a stocked bowl. A tired one can borrow the bed. A bored one can play with the loose ball. Your selected pet gets first use of the toys.
@@ -170,7 +195,7 @@ Choose **Switch** on an adopted pet to make it your lead. Fullness, happiness, e
 
 ### Tricks and favorites
 
-Click the button between **Home** and **Let Out** for a trick. Its name changes with the pet. You can also right-click a pet to find the same command. If the pet is falling, the trick waits until it lands. The [full field guide](docs/field-guide.md) lists all 64 tricks. The table below covers the Classic page.
+Click the button between **Home** and **Let Out** for a trick. Its name changes with the pet. You can also right-click a pet to find the same command. If the pet is falling, the trick waits until it lands. The [full field guide](docs/field-guide.md) lists all 65 tricks. The table below covers the Classic page.
 
 | Deskie | Trick and play | Favorite furniture |
 | --- | --- | --- |
@@ -204,13 +229,13 @@ Each play mode has **16 room slots**. All spaces and decorations are free. Press
 
 | In Rooms | What it does |
 | --- | --- |
-| **+ Add** | Choose a blank canvas, 15 furnished indoor themes or eight yards. **Pet rooms** opens a second collection of 64 editable designs. Browse with the wheel or page arrows, then choose **Create room**. |
+| **+ Add** | Choose a blank canvas, 15 furnished indoor themes or eight yards. **Pet rooms** opens a second collection of 65 editable designs. Browse with the wheel or page arrows, then choose **Create room**. |
 | **Expand** | Adds 50% more floor space, two furniture slots and a loft. Click the ladder or press **U** to go up or come down. The bed, bowl and ball can all fit upstairs together. Clear the extension and keep four pieces or fewer before shrinking. |
 | **Rename**, **Move** and **Copy** | Name a room, reorder it or start an independent copy with an empty bowl. **Remove** asks for confirmation. The last room stays. |
 | **Pin** and **Guests** | Pin the selected room to your current pet. An invited friend pinned here has priority for an indoor place. Friends pinned elsewhere wait for their own room. Indoor visits start off. |
 | **Explore** | Lets an idle pet move on to the next room after about two minutes. Meals, rest and your commands take priority. |
 
-[See all 88 designs and every furniture interaction](docs/home-guide.md)
+[See all 89 designs and every furniture interaction](docs/home-guide.md)
 
 ## Nap, hide and play at home
 
@@ -307,7 +332,7 @@ The desktop and every room keep the positions of their beds, bowls and balls and
 
 Deskies saves when you adopt, switch, earn a star, finish a friendship activity, grow into a new stage, change the window setting or invitations, edit the room list, choose **Save layout**, finish a trip, hide the panel, quit or end your Windows session. It also saves about once a minute during play. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. That original filename now covers every pet. The file stays on the computer running Deskies. There is no account or online sync.
 
-The **version 11** save keeps both modes, each pet’s care, growth, friendship and coat, the two floor plans, unfinished meal portions and desktop preferences together. A 0.12.6 save (format 10) keeps its two separate modes. Your original room becomes the first room in each existing mode. Free Play gains the full roster. Older formats 1–9 import into Progression. Profiles without weight or Home data start with Regular weight or a furnished room. Keep a copy of your old save if you plan to go back to an older app.
+The **version 12** save reads format 11 from 0.12.8 and keeps both modes, each pet’s care, growth, friendship and coat, the two floor plans, unfinished meal portions and desktop preferences together. A 0.12.6 save (format 10) keeps its two separate modes. Your original room becomes the first room in each existing mode. Free Play gains the full roster. Older formats 1–9 import into Progression. Profiles without weight or Home data start with Regular weight or a furnished room. Keep a copy of your old save if you plan to go back to an older app.
 
 Deskies writes and flushes a temporary file before replacing the main save and refreshing `Mochi.bak`. If the main file is missing or damaged, Deskies tries the backup and shows **Save recovered** on success. If both copies are missing or damaged, it starts with defaults. An inaccessible or newer file opens read-only. **Save unavailable** warns if saving fails. When quitting, you can cancel and keep playing or exit without saving.
 
@@ -383,23 +408,25 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | `make smoke-progress` | Tests starter choice, progression, saved purchases, failed writes and foreground window changes on a disposable desktop |
 | `make smoke-updates` | Tests the embedded icons, launch checks, notifications, retries, failed verification, saving, rollback and a real restart in an isolated test folder under Wine |
 | `make smoke-settings` | Exercises mode changes, custom coats, group meals and exclusions with two click-through overlay windows in a separate process |
-| `make smoke-displays` | Drives real panel controls with two simulated displays on a 2560×800 Wine desktop, including unplugging a display, switching screens and climbing |
-| `make test` | Runs all 64 pets through movement, care, toys, group meals, climbing, display changes, play modes, friendship, furniture, rooms, yards, lofts, save migration, damaged saves and preview replays |
-| `make test-appearances` | Reloads each of the 5,760 Free Play looks in both room widths, plays all 64 furniture activities and uses the bed, food bowl and ball on a full loft. Allow several minutes. |
+| `make smoke-displays` | Drives real panel controls with two simulated displays on a 2560×800 Wine desktop, including unplugging a display, switching screens, climbing and hiding a game of tag on just one monitor |
+| `make test` | Runs all 65 pets through movement, care, toys, group meals, climbing, display changes, play modes, friendship, furniture, rooms, yards, lofts, save migration, damaged saves and preview replays |
+| `make test-appearances` | Reloads each of the 5,850 Free Play looks in both room widths, plays all 64 furniture activities and uses the bed, food bowl and ball on a full loft. Allow several minutes. |
 | `make soak` | Simulates two 24-hour runs. One covers desktop travel, window changes, goals and friends. The other fills both homes, switches modes, edits occupied rooms and checks saved data across hundreds of restarts. |
 | `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation, save format, tests and animation renderers |
 | `make lineup` | `build/Lineup.mp4`, `build/Lineup.gif`, `build/Favorites.gif`, `build/Home-tour.mp4` and `build/Desktop-tour.mp4` |
-| `make climbing` | Renders all 64 climbing styles in eight six-second groups to `build/Climbing.gif` |
+| `make climbing` | Renders all 65 climbing styles in nine six-second groups to `build/Climbing.gif` |
+| `make playdate` | Renders Home, desktop and Settings in `build/Playdate.mp4` and a short loop in `build/Playdate.gif` |
+| `make build/load.exe` | Builds an optional Windows benchmark. With `Deskies.exe` beside it on an isolated Windows display, `load.exe --verify` checks priority, drawing behind a game and guest window cleanup after switching between 65 pets and one. `load.exe 25` measures CPU time and working set for 25 seconds per scene. Use `load.exe 25 game low` for the default ten pets in front of a blank borderless window in Low power. |
 | `make friendship` | Compares each pet’s four unlocks in `build/Friendship.mp4` and `build/Friendship.gif` |
-| `make preview` | Everything from `make lineup` and `make friendship` plus `build/Mochi.gif`, `build/Mochi.mp4`, the close-up `build/Home.gif` and `build/home-editor.png` |
-| `make smoke-collection` | A longer playthrough at normal speed. Create and remove all 88 designs, play with each pet’s favorite in its own room, climb all 64 lofts and ride both sides of a moving window with every pet. Allow about half an hour. |
-| `make smoke` | Drives the Windows application on disposable 1280×800 Xvfb displays. Checks all eight roster pages and guide cards, a 63-guest desktop, Home, room management, catalog controls, travel and restarts. Requires Wine 10 with wine64, xvfb-run and xauth. |
+| `make preview` | Everything from `make lineup`, `make playdate` and `make friendship` plus `build/Mochi.gif`, `build/Mochi.mp4`, the close-up `build/Home.gif` and `build/home-editor.png` |
+| `make smoke-collection` | A longer playthrough at normal speed. Create and remove all 89 designs, play with each pet’s favorite in its own room, climb all 65 lofts and ride both sides of a moving window with every pet. Allow about half an hour. |
+| `make smoke` | Drives the Windows application on disposable 1280×800 Xvfb displays. Checks all nine roster pages and guide cards, a 64-guest desktop, Home, room management, catalog controls, travel and restarts. Requires Wine 10 with wine64, xvfb-run and xauth. |
 
 Set `ZIG` to the Zig binary if it is outside PATH. Run the commands from the repository root. Use a disposable cloud environment for the integration tests. Each test creates an isolated profile for its child process.
 
 The lineup uses the app’s sprite renderer. The Home tour follows eight sessions at a time through favorite furniture, the tower, hanging ball, aquarium, sofa and box. The desktop tour uses scripted cursor and window positions to check climbing, moving ledges, landings, chases, meals, naps and greetings. The comparison layouts and scenery belong to the previews. In the app, invited friends share the same desktop.
 
-The four cast previews accept `--page 1` through `--page 8` before their other arguments. For a single 1280×800 still from Wild, build `make build/lineup` and run the following command in the cloud checkout.
+The four cast previews accept `--page 1` through `--page 9` before their other arguments. For a single 1280×800 still from Wild, build `make build/lineup` and run the following command in the cloud checkout.
 
 ```bash
 build/lineup --page 3 96 | ffmpeg -f rawvideo -pix_fmt bgra -s 1280x800 -i - -frames:v 1 build/wild.png
@@ -412,8 +439,8 @@ The **35-second Mochi walkthrough** uses the app’s editor, artwork, simulation
 Every push to `main` starts [Release Deskies](https://github.com/JalterPlays/Deskies/actions/workflows/release.yml). Use a feature branch for unfinished work. A push with several commits builds one release at the last commit. Tags and pull requests do not publish builds.
 
 1. The runner adds the workflow run number to the base patch in `version.h`. Run 1 on base 0.12.0 produces `v0.12.1`. The panel, Windows file properties and release tag get the same version. Only the build checkout changes. There is no version commit to push back to `main`.
-2. Linux runs the release tests, simulation and both day-long replays, builds with Zig 0.13.0 and creates the checksum. A Windows runner checks the version and icons, then exercises a simulated update, including rollback and a real restart of this build. It then tests starter choice, adoption, saving and both display modes across two active windows. It also checks friendship unlocks, a stage change, desktop play, weight changes in both directions and an upgrade from an earlier save format. The Windows tests check every pet’s right-click menu with all 65 furniture choices, open all 64 guide cards, adopt and play with every pet, invite 63 companions to the desktop, share an indoor meal and run through all eight editor pages. They check all 64 pets and three toys together against a borderless window as it switches to always-on-top. They also exercise 16 rooms, a loft, a failed save and a relaunch during a room edit.
-3. Only the publishing job has write access. It includes the push’s last commit title and links to both guides at that exact version in the release notes, uploads `Deskies.exe` and `Deskies.exe.sha256` to a draft, checks GitHub’s size and SHA-256 for both, then publishes. Older runs finishing late cannot replace a newer version as latest. Existing installations check at launch or from **Updates**.
+2. Linux runs the release tests, simulation and both day-long replays, builds with Zig 0.13.0 and creates the checksum. A Windows runner checks the pet limit, shared games, drawing under fullscreen and transparent windows, version and icons, then exercises a simulated update, including rollback and a real restart of this build. It also records Deskies CPU time and memory with ten pets in front of and behind a blank borderless window. Those measurements describe the runner, and do not predict the frame rate of a game. It then tests starter choice, adoption, saving and both display modes across two active windows. It also checks friendship unlocks, a stage change, desktop play, weight changes in both directions and an upgrade from an earlier save format. The Windows tests check every pet’s right-click menu with all 65 furniture choices, open all 65 guide cards, adopt and play with every pet, invite 64 companions to the desktop, share an indoor meal and run through all eight editor pages. They check all 65 pets and three toys together against a borderless window as it switches to always-on-top. They also exercise 16 rooms, a loft, a failed save and a relaunch during a room edit.
+3. Only the publishing job has write access. It includes the push’s last commit title and links to the play instructions and both guides at that exact version in the release notes, uploads `Deskies.exe` and `Deskies.exe.sha256` to a draft, checks GitHub’s size and SHA-256 for both, then publishes. Older runs finishing late cannot replace a newer version as latest. Existing installations check at launch or from **Updates**.
 
 For a failed build, open its run in Actions and choose **Re-run all jobs**. A retry keeps the same version, can resume an interrupted draft and leaves a published release untouched. Failed pushes can leave gaps in patch numbers. Keep the workflow filename stable so its counter continues. To reproduce a release version in a fresh checkout, run `python3 scripts/release.py stamp NUMBER` once using its Actions run number before `make release`.
 
@@ -427,6 +454,8 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `species.h` keeps stable pet IDs, names, tiers and coats. `coats.h`, `poses.h`, `wild_face.h`, `wild_body.h`, `silhouettes.h`, `features.h` and `markings.h` draw the pets. `stride.h`, `wild_motion.h` and `play_pose.h` handle movement. `tricks.h`, `wild_tricks.h` and `extra_tricks.h` animate tricks. `climbing.h`, `wild_climb.h` and `edges.h` cover climbing, hanging and routing.
 - `progress.h` defines adoption costs, stars, the shared wallet and each pet’s growth clock. `progress_page.h` draws the starter, adoption, and Goals pages. `settings_page.h` and `win_settings.h` handle the settings pages.
 - `friendship.h` defines the unlocks, favorite snacks, games and tap timing. `bond_art.h` draws the interactions and `bond_panel.h` renders the Bond page and play controls.
+- `together.h` and `pair_moves.h` coordinate both participants. `pair_art.h` draws contact poses and props. `pair_controls.h` and `pair_panel.h` handle player choice, invitations and automatic play.
+- `performance.h` and `win_performance.h` separate draw schedules from fixed motion ticks. `tests/performance.c` checks elapsed time and sprite mapping. `tests/windows_load.c` uses a separate process and a blank borderless foreground window.
 - `family.h` handles adoption, rewards, control changes, desktop friends, indoor guests, greetings, toy sharing and spacing. `roster.h`, `pet_index.h`, `index_art.h`, `portraits.h`, `guide.h` and `search.h` implement selection, search and previews. `meals.h` tracks servings at the shared bowl.
 - `screens.h` handles crossings. `roaming.h`, `win_desktop.h` and `preferences.h` manage display selection, desktop surfaces and app exclusions. `profile_format.h` defines the two save slots.
 - `motion.h` handles the activity state, steering, collisions and window tracking independently of the artwork.
@@ -453,14 +482,15 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `tests/decor.c` checks all single-piece designs, 4,000 placements, moving a sleeping Mochi, undo and redo, older saves and invalid choices.
 - `tests/furniture.c` checks the furniture combinations, crowded layouts, duplicate selection, precise landings, fish tracking, sofa choice, box concealment, paw contact with the swinging ball, edits during visits, care priorities and travel.
 - `tests/catalog.c` checks lookup, guide cards, portraits and every adoption. `tests/anatomy.c` checks silhouettes and distinct appearances. `tests/modes.c` covers Free Play, the older two-mode save, growth settings and coats.
-- `tests/rooms.c`, `tests/loft.c`, `tests/guests.c` and `tests/yards.c` exercise the 88 starting designs, every ordered pair of furniture pieces, visitor capacity, moves, loft trips, lighting, landscapes and migration. `tests/windows_rooms.c` drives the native controls, including write failures and retries.
-- `tests/day.c` checks a simulated day with all 64 pets. `tests/household.c` exercises another day with both modes, guests, 16 rooms in each mode, all furniture and repeated save and restore cycles.
-- `tests/mobility.c` measures motion and energy use across all 64 pets, five weights and four scales. It checks that thin and heavy pets still reach food, beds and ledges.
+- `tests/rooms.c`, `tests/loft.c`, `tests/guests.c` and `tests/yards.c` exercise the 89 starting designs, every ordered pair of furniture pieces, visitor capacity, moves, loft trips, lighting, landscapes and migration. `tests/windows_rooms.c` drives the native controls, including write failures and retries.
+- `tests/together.c` exercises every pair and activity in both places. `tests/playmates.c`, `tests/limits.c`, `tests/windows_together.c` and `tests/windows_limits.c` check player selection, invitations, settings, real guest windows, shared toys and meals. `tests/migration.c` imports a synthetic 0.12.8 save with a full Home and a meal in each mode.
+- `tests/day.c` checks a simulated day with all 65 pets. `tests/household.c` exercises another day with both modes, guests, 16 rooms in each mode, all furniture and repeated save and restore cycles.
+- `tests/mobility.c` measures motion and energy use across all 65 pets, five weights and four scales. It checks that thin and heavy pets still reach food, beds and ledges.
 - `tests/weight.c` covers food, low fullness, play, recovery, animated poses and migration. `tests/windows_weight.c` checks the controls against the packaged app.
 - `tests/friendship.c` covers unlocks, timing, interrupted play, saved rewards and 76,800 frames. `tests/windows_friendship.c` checks the controls, rewards and migration against the Windows app.
-- `tests/progress.c` covers growth, purchases and migration. `tests/windows_progress.c` drives the picker, failed writes, shared goals, two regular windows and the live layer preference. Windows CI also runs `progress.exe --overlap` with a test window covering both pets and all three toys, in front and behind. `family.exe --borderless` repeats the layer checks on a full-screen borderless test window with all 64 pets and three toys. Each of six transitions must hold for 25 samples without taking focus. Run these two checks on an isolated Windows desktop. Wine’s X11 driver can reorder overlapping windows during redraws, and its Wayland driver can disconnect when rearranging the full group.
-- `tests/windows_menus.c` checks all 4,352 native pet menus for missing actions, duplicate labels and commands from other rooms. `tests/windows_collection.c` plays through each design, each favorite and both window climbs with the packaged application on an isolated display.
-- `tests/windows_family.c` drives adoption, keyboard selection, tricks, favorites, 63 guest windows, handoff, fetch, theft, Solo and saved invitations. `tests/window_fixture.h` contains shared window helpers.
+- `tests/progress.c` covers growth, purchases and migration. `tests/windows_progress.c` drives the picker, failed writes, shared goals, two regular windows and the live layer preference. Windows CI also runs `progress.exe --overlap` with a test window covering both pets and all three toys, in front and behind. `family.exe --borderless` repeats the layer checks on a full-screen borderless test window with all 65 pets and three toys. Each of six transitions must hold for 25 samples without taking focus. Run these two checks on an isolated Windows desktop. Wine’s X11 driver can reorder overlapping windows during redraws, and its Wayland driver can disconnect when rearranging the full group.
+- `tests/windows_menus.c` checks all 4,420 native pet menus for missing actions, duplicate labels and commands from other rooms. `tests/windows_collection.c` plays through each design, each favorite and both window climbs with the packaged application on an isolated display.
+- `tests/windows_family.c` drives adoption, keyboard selection, tricks, favorites, 64 guest windows, handoff, fetch, theft, Solo and saved invitations. `tests/window_fixture.h` contains shared window helpers.
 - `tests/windows_home.c` follows the actual overlay in both directions, moves and minimizes Home, changes the decor, checks Cancel, tests a failed save and retry, and verifies saved layouts and all five furniture activities across restarts.
 - `tests/windows_smoke.c` checks the compiled app on a virtual display. It exercises a movable Win32 ledge, a nap and jump on the ledge, popup commands, transparent layers, panel controls, keyboard navigation and reopening a running session.
 - `tests/windows_restart.c` starts fresh processes to verify saving, restoring, removing toys, recovering from errors and acting independently after launch. `tests/save_fixture.h` isolates the Windows tests in temporary profile folders.

@@ -19,12 +19,23 @@
 // original offsets. The retriever lives entirely after the v9 payload.
 // Version 11 extends each of the two profiles independently. The low
 // mask byte and all eight legacy records stay at their original offsets.
-_Static_assert(SUNNY == 7 && MISO == 8 && PET_COUNT == 64,
+_Static_assert(SUNNY == 7 && MISO == 8 && (int)YUZU == V11_PETS &&
+                   PET_COUNT == 65,
                "Review saved roster sizes before adding a pet");
 static inline int savedPets(int version) {
-  return version < 10 ? ORIGINAL_PETS : version == 10 ? V10_PETS : PET_COUNT;
+  return version < 10    ? ORIGINAL_PETS
+         : version == 10 ? V10_PETS
+         : version == 11 ? V11_PETS
+                         : PET_COUNT;
+}
+static inline int profileBytes(int version) {
+  return version == 10   ? V10_PROFILE_SIZE
+         : version == 11 ? V11_PROFILE_SIZE
+                         : PROFILE_SIZE;
 }
 static inline int extendedPet(int i) {
+  if (i >= V11_PETS)
+    return BONUS_PETS_AT + NEW_PET_SIZE * (i - V11_PETS);
   return NEW_PET_AT + NEW_PET_SIZE * (i - V10_PETS);
 }
 static inline int careAt(int i) {
@@ -58,11 +69,16 @@ static inline int mealAt(int i) {
 }
 static inline void putMask(uint8_t *d, int lo, int hi, PetSet mask) {
   d[lo] = (uint8_t)mask;
+  d[hi == ADOPTED_HI ? ADOPTED_EXTRA : INVITED_EXTRA] =
+      (uint8_t)(mask >> V11_PETS);
   for (int j = 0; j < MASK_HIGH_BYTES; j++)
     d[hi + j] = (uint8_t)(mask >> (8 * (j + 1)));
 }
 static inline PetSet takeMask(const uint8_t *d, int lo, int hi) {
   PetSet result = d[lo];
+  if (d[7] >= 12)
+    result |= (PetSet)d[hi == ADOPTED_HI ? ADOPTED_EXTRA : INVITED_EXTRA]
+              << V11_PETS;
   if (d[7] >= 11)
     for (int j = 0; j < MASK_HIGH_BYTES; j++)
       result |= (PetSet)d[hi + j] << (8 * (j + 1));
@@ -181,7 +197,7 @@ static inline int encodeProfile(uint8_t *d, const Home *h, const Pet *p) {
   int allowed = !h->trip.active && (!h->indoors || h->rooms.guests);
   if (away->round.total || waitingForFood(&away->round) ||
       (h->indoors && r->total > WIDE_GUESTS + 1) ||
-      !validMeal(r, activeParty(h) | petBit(p->species), allowed,
+      !validMeal(r, eligibleParty(h) | petBit(p->species), allowed,
                  table->items[BOWL].visible))
     return 0;
   d[MEALS_AT] = r->total;
@@ -229,6 +245,9 @@ static inline int encodeSession(SessionRecord *out, const Home *h,
   put32(d + DISPLAY_AT, (uint32_t)h->prefs.display);
   put32(d + DISPLAY_AT + 4, (uint32_t)(h->prefs.display >> 32));
   memcpy(d + IGNORED_AT, h->prefs.ignored, sizeof h->prefs.ignored);
+  d[SOCIAL_PREF_AT] = h->prefs.manualPairs;
+  d[PERFORMANCE_AT] = h->prefs.performance;
+  d[LIMIT_AT] = h->prefs.maxOut;
   put32(d + SESSION_CHECK, checksumBytes(d, SESSION_CHECK));
   return 1;
 }
@@ -283,7 +302,7 @@ static inline int decodeProfile(const uint8_t *d, Home *h, Pet *p) {
     if (d[PICKER_AT]) {
       if (d[PICKER_AT] != 1)
         return 0;
-      for (int i = 8; i < (d[7] == 10 ? V10_PROFILE_SIZE : PROFILE_SIZE); i++)
+      for (int i = 8; i < profileBytes(d[7]); i++)
         if (i != PICKER_AT && i != PROGRESS_AT + 6 && d[i])
           return 0;
       h->behind = d[PROGRESS_AT + 6];
@@ -313,11 +332,12 @@ static inline int decodeProfile(const uint8_t *d, Home *h, Pet *p) {
   h->freePlay = d[7] >= 10 && d[MODE_AT];
   // An older Free Play game owns every legacy pet. New ones join as
   // adults with all four actions open. Never grant them in Progression.
-  if (d[7] == 10 && h->freePlay) {
-    if (family.adopted != ((1u << V10_PETS) - 1))
+  if (h->freePlay && d[7] < SESSION_VERSION) {
+    int count = savedPets(d[7]);
+    if (family.adopted != (((PetSet)1 << count) - 1))
       return 0;
     family.adopted = EVERY_PET;
-    for (int i = V10_PETS; i < PET_COUNT; i++)
+    for (int i = count; i < PET_COUNT; i++)
       progress.pets[i] =
           (Growth){.bond = bondAt[SPECIAL], .fixedStage = AGE_ADULT + 1};
   }
@@ -389,6 +409,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
                     : d[7] == 8               ? HOME_V8_SIZE
                     : d[7] == 9               ? HOME_V9_SIZE
                     : d[7] == 10              ? HOME_V10_SIZE
+                    : d[7] == 11              ? HOME_V11_SIZE
                     : d[7] == SESSION_VERSION ? SESSION_SIZE
                                               : 0;
   if (n != expected || take32(d + 88) > 1 ||
@@ -400,7 +421,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
   if (!decodeProfile(d, &next, &lead))
     return RECORD_INVALID;
   if (d[7] >= 10) {
-    int size = d[7] == 10 ? V10_PROFILE_SIZE : PROFILE_SIZE;
+    int size = profileBytes(d[7]);
     const uint8_t *second = d + size;
     if (second[0]) {
       Home other;
@@ -409,7 +430,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
       if (second[7] != d[7] || !decodeProfile(second, &other, &guest) ||
           other.freePlay == next.freePlay || !other.family.adopted)
         return RECORD_INVALID;
-      if (d[7] == 10) {
+      if (d[7] < SESSION_VERSION) {
         if (!encodeProfile(next.inactive.bytes, &other, &guest))
           return RECORD_INVALID;
       } else
@@ -424,8 +445,14 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
     next.prefs.display =
         take32(d + 2 * size) | (uint64_t)take32(d + 2 * size + 4) << 32;
     memcpy(next.prefs.ignored, d + 2 * size + 8, sizeof next.prefs.ignored);
+    if (d[7] >= 12) {
+      next.prefs.manualPairs = d[SOCIAL_PREF_AT];
+      next.prefs.performance = d[PERFORMANCE_AT];
+      next.prefs.maxOut = d[LIMIT_AT];
+    }
     if (!validPrefs(&next.prefs))
       return RECORD_INVALID;
+    trimMeal(&next, &lead);
   }
   *h = next;
   *p = lead;
@@ -454,6 +481,7 @@ static inline int otherMode(const Home *h, const Pet *p, Home *next,
     lead->species = p->species;
   }
   next->prefs = h->prefs;
+  trimMeal(next, lead);
   next->behind = h->behind;
   growPets(next, lead, 0, 0);
   enterSpace(next, lead);

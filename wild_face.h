@@ -60,7 +60,7 @@ static void frill(int x, int y, int side, int flick) {
 static void wildEars(int x, int y, Face mood) {
   Species id = brush.id;
   int flick = mood == DREAM ? -1 : sinf(brush.phase * 4.7f) > .55f;
-  if (id >= PIPPA) {
+  if (campSpecies(id)) {
     extraEars(x, y, flick, 0);
     return;
   }
@@ -130,6 +130,7 @@ static void wildEars(int x, int y, Face mood) {
     case MANGO:
     case ATLAS:
     case PEBBLE:
+    case YUZU:
     case CHAI:
     case QUILL: {
       int ape = id == MANGO || id == COCO || id == ATLAS;
@@ -137,7 +138,7 @@ static void wildEars(int x, int y, Face mood) {
       int cx = x + s * (ape ? 13 : id == QUILL ? 8 : 10);
       int cy = y + (ape ? 11 : id == QUILL ? 7 : 5) + flick;
       tuft(cx, cy, r, '1', '2');
-      oval(cx, cy, r - 2, r - 2, ape ? '6' : id == CHAI ? '4' : 'b');
+      oval(cx, cy, r - 2, r - 2, ape ? '6' : capybara(id) ? '4' : 'b');
       if (ape)
         ink(cx + s, cy - 1, '5');
       if (id == COCO) {
@@ -171,7 +172,7 @@ static void wildEars(int x, int y, Face mood) {
 // Shape, blaze and cheek color are picked before the expression. The same
 // predicate also wraps around the near cheek in three-quarter views.
 static char wildMark(Species id, int i, int j, int edge, char base) {
-  if (id >= PIPPA)
+  if (campSpecies(id))
     return extraMark(id, i, j, edge, base);
   int d = abs(i);
   switch (id) {
@@ -240,6 +241,7 @@ static char wildMark(Species id, int i, int j, int edge, char base) {
     if (j > 14 || (j >= 12 && d <= 5))
       return '5';
     break;
+  case YUZU:
   case CHAI:
     if (j >= 12 && d < 6 + (j - 11) / 2)
       return '4';
@@ -335,7 +337,7 @@ static void hedgehogSpikes(int x, int y, int r, float phase) {
 }
 static void wildMouth(int x, int y, Face mood) {
   Species id = brush.id;
-  if (id >= PIPPA && extraMouth(x, y, mood))
+  if (campSpecies(id) && extraMouth(x, y, mood))
     return;
   if (id == PUDDLE) {
     draw(x - 5, y, "..#######..", ".#yyyyyyy#.", "#yyEyyyEyy#", "#EEoooooEE#",
@@ -369,7 +371,7 @@ static void wildMouth(int x, int y, Face mood) {
     if (id == ATLAS)
       draw(x - 2, y - 1, "##.##", ".#.#.");
     draw(x - 3, y + 2, "#.....#", ".#####.");
-  } else if (id == CHAI) {
+  } else if (capybara(id)) {
     draw(x - 2, y, "##.##", "..#..", "..#..", ".#.#.");
   } else if (id == FIG) {
     draw(x - 3, y, "..###..", "#.....#", ".#####.", ".W###W.", ".W...W.");
@@ -411,7 +413,7 @@ static void wildHead(int x, int y, Face mood, int gx, int gy) {
                      id == SHELLY || id == PEARL
                  ? 1
              : isBird(id) || id == GALE || id == PIP || id == QUILL ? 2
-             : id == DAISY || id == CHAI || id == ATLAS || id == FLINT ||
+             : id == DAISY || capybara(id) || id == ATLAS || id == FLINT ||
                      id == MISTY || id == WAFFLE
                  ? 3
              : id == KIKO || id == MISO || id == CIDER || id == SUKI ||
@@ -434,7 +436,7 @@ static void wildHead(int x, int y, Face mood, int gx, int gy) {
       ink(x + i, y + j, c);
     }
   }
-  if (id >= PIPPA)
+  if (campSpecies(id))
     petTrim(x, y, 0);
   if (id == WOOLLY)
     fleece(x, y);
@@ -489,7 +491,7 @@ static void wildHead(int x, int y, Face mood, int gx, int gy) {
       draw(x + s * 6 - 2, y + 6, ".555.", "55555");
     if (id == MISO || id == KIKO)
       draw(x + s * 10 - 2, y + 9, ".44.", "44..");
-    if (id == CHAI)
+    if (capybara(id))
       draw(x + s * 6 - 2, y + 7, ".22.", ".22.");
     if (id == NOVA || id == SOL)
       fleck(x + s * 9, y + 8, id == SOL ? '5' : '4');
@@ -508,6 +510,14 @@ static void wildHead(int x, int y, Face mood, int gx, int gy) {
     else
       draw(a, eyeY, ".###.", "#ww##", "#w###",
            id == SKYE || id == PIPPA ? "#tTT#" : "###a#", ".###.");
+  }
+  if (id == YUZU) {
+    // White orange blossom at the ear. Its yellow heart stays clear of
+    // the age markers and Yuzu's little duck passenger.
+    draw(x - 13, y + 2, "..##..##.", ".#GG##LG#", "..#GG#L#.", ".#w#w##..",
+         "#wwwww#..", ".#wyw#...", ".#www#...", "..#.#....");
+    ink(x + 8, y + 13, '5');
+    ink(x + 10, y + 12, '5');
   }
   wildMouth(x + shift, y + (mood == LOOK_UP ? 11 : 13), mood);
 }

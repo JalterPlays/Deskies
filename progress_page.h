@@ -164,6 +164,7 @@ static const char *const talents[PET_COUNT] = {
     [HOOT] = "Sails on silent wings",    [PEARL] = "Balances a beach ball",
     [REX] = "Makes the ground shake",    [ONYX] = "Fans a jeweled hood",
     [YUKI] = "Summons dancing wisps",    [ASTRA] = "Soars among stars",
+    [YUZU] = "Gives ducklings rides",
 };
 static void offerPage(const Pet *p, const PanelState *ui) {
   Species id = ui->offer;

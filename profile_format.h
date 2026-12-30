@@ -1,5 +1,6 @@
 #pragma once
 #include "preferences.h"
+#include "species.h"
 
 // Each mode is a complete, independent game. Keep all offsets used in
 // versions 1-9 fixed, including the original seven species. v10 adds
@@ -44,12 +45,24 @@ enum {
   ROOM_DETAILS = ROOMS_AT + 4,
   PINS_AT = ROOM_DETAILS + MAX_ROOMS * ROOM_DETAIL_SIZE,
   EXTRA_LAYOUTS = PINS_AT + 64,
-  PROFILE_SIZE = EXTRA_LAYOUTS + (MAX_ROOMS - 1) * ROOM_LAYOUT_SIZE,
+  V11_PETS = 64,
+  V11_PROFILE_SIZE = EXTRA_LAYOUTS + (MAX_ROOMS - 1) * ROOM_LAYOUT_SIZE,
+  HOME_V11_SIZE = 2 * V11_PROFILE_SIZE + 8 + MAX_IGNORED * APP_NAME_BYTES + 4,
+  // v12 appends the next mask byte, new records and their pins to
+  // each existing profile. Preserve every v11 room offset.
+  ADOPTED_EXTRA = V11_PROFILE_SIZE,
+  INVITED_EXTRA = ADOPTED_EXTRA + 1,
+  BONUS_PETS_AT = INVITED_EXTRA + 1,
+  BONUS_PINS_AT = BONUS_PETS_AT + (PET_COUNT - V11_PETS) * NEW_PET_SIZE,
+  PROFILE_SIZE = BONUS_PINS_AT + PET_COUNT - V11_PETS,
   DISPLAY_AT = 2 * PROFILE_SIZE,
   IGNORED_AT = DISPLAY_AT + 8,
-  SESSION_CHECK = IGNORED_AT + MAX_IGNORED * APP_NAME_BYTES,
+  SOCIAL_PREF_AT = IGNORED_AT + MAX_IGNORED * APP_NAME_BYTES,
+  PERFORMANCE_AT = SOCIAL_PREF_AT + 1,
+  LIMIT_AT = PERFORMANCE_AT + 1,
+  SESSION_CHECK = LIMIT_AT + 1,
   SESSION_SIZE = SESSION_CHECK + 4,
-  SESSION_VERSION = 11
+  SESSION_VERSION = 12
 };
 typedef struct {
   uint8_t bytes[PROFILE_SIZE];

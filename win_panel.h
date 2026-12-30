@@ -33,6 +33,8 @@ typedef struct {
   ULONGLONG lastPaint;
 } PanelWindow;
 static PanelWindow controls;
+static FramePlan cadence = {
+    .timer = 16, .room = 30, .panel = 40, .scan = 65, .guestBudget = 4};
 
 // Load separate native sizes from the same multi-image resource Explorer
 // uses. Windows can then choose the matching image at the current DPI.
@@ -72,11 +74,15 @@ static Control controlFromWindow(HWND h) {
 // Keep 501-563 stable, even when the roster grows. New pairs have
 // contiguous IDs. Roster navigation follows the settings controls.
 static int nativeRowId(int row) {
+  if (row >= PC_PAIR_FIRST)
+    return 801 + row - PC_PAIR_FIRST;
   if (row < RC_SOLO) {
     int invite = row >= RC_INVITE;
     int id = row - (invite ? RC_INVITE : RC_CHOOSE);
     if (id == SUNNY)
       return 541 + invite;
+    if (id >= YUZU)
+      return 689 + 2 * (id - YUZU) + invite;
     if (id >= MISO)
       return 570 + 2 * (id - MISO) + invite;
     return ROSTER_ID + 1 + id + 7 * invite;
@@ -133,7 +139,56 @@ static void syncProgressControls(PanelWindow *v) {
   PanelState *ui = &v->ui;
   for (int k = PC_FIRST; k < PAGE_ROW_COUNT; k++) {
     WCHAR name[32], text[APP_NAME_BYTES + 48];
-    if (k >= PC_QUICK) {
+    if (k == PC_LIMIT)
+      swprintf(text, 64, L"Deskies out - %d max", panelLimit(ui));
+    else if (k >= PC_LESS_FIVE) {
+      static const WCHAR *const labels[] = {L"Decrease by 5", L"Decrease by 1",
+                                            L"Increase by 1", L"Increase by 5"};
+      if (k <= PC_PLUS_FIVE)
+        wcscpy(text, labels[k - PC_LESS_FIVE]);
+      else if (k == PC_DEFAULT_OUT)
+        swprintf(text, 64, L"Default - %d Deskies", DEFAULT_OUT);
+      else if (k == PC_ALL_OUT)
+        swprintf(text, 64, L"All %d Deskies", PET_COUNT);
+      else if (k == PC_LIMIT_SAVE)
+        swprintf(text, 64, L"Apply limit of %d", ui->draftLimit);
+      else
+        wcscpy(text, L"Cancel");
+      if (k >= PC_LESS_FIVE && k <= PC_PLUS_FIVE)
+        EnableWindow(v->row[k], nextLimit(ui->draftLimit, k) != ui->draftLimit);
+    } else if (k == PC_PERFORMANCE) {
+      toWide(name, 32, performanceNames[ui->performance]);
+      swprintf(text, 64, L"Performance - %ls", name);
+    } else if (k >= PC_RATE && k < PC_LIMIT) {
+      int index = k - PC_RATE;
+      toWide(name, 32, performanceNames[index]);
+      swprintf(text, 64, L"%ls - %d FPS%ls", name, targetFPS[index],
+               index == (int)ui->performance ? L" (selected)" : L"");
+    } else if (k >= PC_PAIR_FIRST) {
+      PairPanel *duo = &ui->pair;
+      if (k == PC_PAIR_FIRST || k == PC_PAIR_SECOND) {
+        Species id = duo->pet[k - PC_PAIR_FIRST];
+        toWide(name, 32, isPet(id) ? pets[id].name : "Friend");
+        swprintf(text, 64, L"Change %ls player - %ls",
+                 k == PC_PAIR_FIRST ? L"first" : L"second", name);
+      } else if (k == PC_PAIR_JOIN)
+        toWide(text, 64, duo->join);
+      else if (k == PC_AUTO_PAIRS)
+        wcscpy(text,
+               duo->manual ? L"Automatic play - Off" : L"Automatic play - On");
+      else if (k == PC_PAIR_STOP)
+        wcscpy(text, L"Stop playing together");
+      else {
+        PairKind kind = (PairKind)(1 + k - PC_GAME);
+        toWide(name, 32, pairName(kind));
+        swprintf(text, 64, L"%ls together%ls", name,
+                 duo->playing == kind ? L" (active)" : L"");
+      }
+      int enabled = pairEnabled(ui, k);
+      if (!enabled && GetFocus() == v->row[k])
+        SetFocus(v->row[PC_DONE]);
+      EnableWindow(v->row[k], enabled);
+    } else if (k >= PC_QUICK) {
       if (k == PC_QUICK)
         wcscpy(text, L"Free Play - all pets");
       else if (k >= PC_SCREEN && k <= PC_STYLE)
@@ -285,16 +340,19 @@ static void syncRows(PanelWindow *v, int changed) {
       Species i = (Species)(k - (invite ? RC_INVITE : RC_CHOOSE));
       WCHAR name[16];
       toWide(name, 16, pets[i].name);
-      const WCHAR *verb = invite ? (i == id                    ? L"Controlling"
-                                    : (v->company & petBit(i)) ? L"Dismiss"
-                                                               : L"Invite")
-                                 : (i == id                    ? L"Playing with"
-                                    : (v->adopted & petBit(i)) ? L"Switch to"
-                                                               : L"Meet");
+      const WCHAR *verb =
+          invite ? (i == id                    ? L"Controlling"
+                    : (v->company & petBit(i)) ? L"Dismiss"
+                    : atLimit(&v->ui)          ? L"Change pet limit to invite"
+                                               : L"Invite")
+                 : (i == id                    ? L"Playing with"
+                    : (v->adopted & petBit(i)) ? L"Switch to"
+                                               : L"Meet");
       if (page == INDEX_PAGE && !invite) {
         WCHAR breed[32];
         toWide(breed, 32, pets[i].animal);
-        swprintf(label, 64, L"%ls %ls - %ls", verb, name, breed);
+        swprintf(label, 64, L"%ls %ls - %ls",
+                 v->ui.pair.picking ? L"Pick" : verb, name, breed);
       } else
         swprintf(label, 64, L"%ls %ls", verb, name);
     } else if (k >= GC_PREV) {
@@ -315,9 +373,10 @@ static void syncRows(PanelWindow *v, int changed) {
                       : k == GC_PREV ? L"Previous guide entry"
                                      : L"Next guide entry");
     } else
-      wcscpy(label, k == RC_SOLO     ? L"Play solo"
-                    : k == RC_PREV   ? L"Previous pets"
-                    : k == RC_NEXT   ? L"Next pets"
+      wcscpy(label, k == RC_SOLO                         ? L"Play solo"
+                    : k == RC_BACK && v->ui.pair.picking ? L"Back to Together"
+                    : k == RC_PREV                       ? L"Previous pets"
+                    : k == RC_NEXT                       ? L"Next pets"
                     : k == RC_INDEX  ? (page == INDEX_PAGE ? L"Back to pet list"
                                                            : L"Find a pet")
                     : k == RC_FILTER ? L"Cycle pet filter"
@@ -369,13 +428,25 @@ static void syncRows(PanelWindow *v, int changed) {
       else if (page == OFFER_PAGE)
         SetFocus(v->row[progressButton(&v->ui, PC_BUY) ? PC_BUY : PC_GOALS]);
       else if (page == SETTINGS_PAGE)
-        SetFocus(v->row[v->ui.behind ? PC_BEHIND : PC_FRONT]);
+        SetFocus(v->row[old == LIMIT_PAGE         ? PC_LIMIT
+                        : old == PERFORMANCE_PAGE ? PC_PERFORMANCE
+                        : v->ui.behind            ? PC_BEHIND
+                                                  : PC_FRONT]);
+      else if (page == LIMIT_PAGE)
+        SetFocus(
+            v->row[v->ui.draftLimit < PET_COUNT ? PC_PLUS_ONE : PC_LESS_ONE]);
+      else if (page == PERFORMANCE_PAGE)
+        SetFocus(v->row[PC_RATE + v->ui.performance]);
       else if (page == MODE_PAGE)
         SetFocus(v->row[v->ui.freePlay ? PC_FREE : PC_PROGRESSION]);
       else if (page == STYLE_PAGE)
         SetFocus(v->row[PC_COAT + v->pet->coat]);
       else if (page == DISPLAY_PAGE || page == IGNORED_PAGE)
         SetFocus(v->row[v->ui.list.count ? PC_ENTRY : PC_MORE]);
+      else if (page == TOGETHER_PAGE)
+        SetFocus(v->row[progressButton(&v->ui, PC_PAIR_JOIN) ? PC_PAIR_JOIN
+                        : v->ui.pair.arrival == NEED_FRIEND  ? PC_PETS
+                                                             : PC_PAIR_SECOND]);
       else if (page == WEIGHT_PAGE)
         SetFocus(v->row[PC_RETURN]);
       else if (page == GOALS_PAGE)
@@ -386,9 +457,10 @@ static void syncRows(PanelWindow *v, int changed) {
       else if (page == BOND_PLAY_PAGE)
         SetFocus(IsWindowEnabled(v->row[PC_TAP]) ? v->row[PC_TAP] : v->hwnd);
       else
-        SetFocus(v->button[old == UPDATES_PAGE  ? UI_UPDATES
-                           : old == GOALS_PAGE  ? UI_GOALS
-                           : old == WEIGHT_PAGE ? UI_WEIGHT
+        SetFocus(v->button[old == UPDATES_PAGE    ? UI_UPDATES
+                           : old == GOALS_PAGE    ? UI_GOALS
+                           : old == TOGETHER_PAGE ? UI_TOGETHER
+                           : old == WEIGHT_PAGE   ? UI_WEIGHT
                            : old == BOND_PAGE || old == BOND_PLAY_PAGE ? UI_BOND
                            : old == SETTINGS_PAGE || old == STYLE_PAGE ||
                                    old == MODE_PAGE
@@ -427,11 +499,13 @@ static void refreshPanel(double dt, int force) {
     v->ui.ready = 0;
     return;
   }
+  if (v->ui.page != INDEX_PAGE)
+    v->ui.pair.picking = 0;
   if (v->ui.page == BOND_PLAY_PAGE && !bonding(v->pet))
     v->ui.page = BOND_PAGE;
   updateMeters(&v->ui, v->pet, dt);
   ULONGLONG now = GetTickCount64();
-  if (!force && now - v->lastPaint < 40)
+  if (!force && now - v->lastPaint < cadence.panel)
     return;
   v->lastPaint = now;
   int asleep = sleeping(v->pet), laser = v->toys->focus == LASER;
@@ -590,14 +664,28 @@ static void refreshPanel(double dt, int force) {
                L"Deskies - Guide | %ls | %ls | %ls | Trick %ls | Snack %ls | "
                L"Game %ls | Likes %ls",
                name, animal, coat, trick, snack, game, piece);
+    } else if (v->ui.page == TOGETHER_PAGE) {
+      PairPanel *duo = &v->ui.pair;
+      WCHAR left[16], right[16], activity[40];
+      Species a = duo->pet[0], b = duo->pet[1];
+      toWide(left, 16, isPet(a) ? pets[a].name : "Friend");
+      toWide(right, 16, isPet(b) ? pets[b].name : "Friend");
+      toWide(activity, 40, duo->playing ? pairName(duo->playing) : duo->hint);
+      swprintf(title, 192, L"Deskies - Together | %ls + %ls | %ls | %ls", left,
+               right, v->ui.indoors ? L"Home" : L"Desktop", activity);
     } else if (v->ui.page == INDEX_PAGE) {
       WCHAR query[sizeof v->ui.petQuery], filter[15];
       toWide(query, sizeof v->ui.petQuery, v->ui.petQuery);
       toWide(filter, 15, filterTitle[v->ui.filter]);
       int hits = countMatches(&v->ui);
-      swprintf(title, 192, L"Deskies - Find a pet | %ls | %d %ls%ls%ls", filter,
-               hits, hits == 1 ? L"match" : L"matches", query[0] ? L" | " : L"",
-               query);
+      if (v->ui.pair.picking && !v->ui.filter)
+        wcscpy(filter, L"Owned");
+      swprintf(title, 192,
+               v->ui.pair.picking
+                   ? L"Deskies - Pick a playmate | %ls | %d %ls%ls%ls"
+                   : L"Deskies - Find a pet | %ls | %d %ls%ls%ls",
+               filter, hits, hits == 1 ? L"match" : L"matches",
+               query[0] ? L" | " : L"", query);
     } else if (v->ui.page == GOALS_PAGE || v->ui.page == PETS_PAGE) {
       WCHAR stage[20];
       toWide(stage, 20, stageName[v->pet->stage]);
@@ -655,6 +743,14 @@ static void refreshPanel(double dt, int force) {
           swprintf(title + used, 192 - used, L" | Max energy %d%%", e.capacity);
         }
       }
+    } else if (v->ui.page == LIMIT_PAGE) {
+      swprintf(title, 192,
+               L"Deskies - Deskies out | %d max | Includes active Deskie",
+               v->ui.draftLimit);
+    } else if (v->ui.page == PERFORMANCE_PAGE) {
+      WCHAR mode[24];
+      toWide(mode, 24, performanceNames[v->ui.performance]);
+      swprintf(title, 192, L"Deskies - Performance | %ls", mode);
     } else if (v->ui.page == SETTINGS_PAGE)
       swprintf(title, 192, L"Deskies - Settings | %ls the active window",
                v->ui.behind ? L"Behind" : L"In front of");
@@ -670,6 +766,8 @@ static void refreshPanel(double dt, int force) {
     }
     SetWindowText(v->hwnd, title);
   }
+  if (!force && cadence.skipPanel)
+    return;
   v->ui.focusRow = v->keyboard ? rowFromWindow(GetFocus()) : ROW_NONE;
   v->ui.focus = v->keyboard ? controlFromWindow(GetFocus()) : UI_NONE;
   renderPanel(v->pet, v->toys, &v->ui);
@@ -948,10 +1046,11 @@ static int panelKey(MSG *message) {
       if (vk == VK_ESCAPE) {
         if (initial)
           controls.rosterAction(ui->petQuery[0] || ui->filter ? RC_CLEAR
+                                : ui->pair.picking            ? RC_BACK
                                                               : RC_INDEX);
         return 1;
       }
-      if (vk >= '1' && vk < '1' + ROSTER_PAGES) {
+      if (!ui->pair.picking && vk >= '1' && vk < '1' + ROSTER_PAGES) {
         if (initial) {
           ui->rosterPage = vk - '1';
           controls.keyboard = 1;
@@ -995,10 +1094,9 @@ static int panelKey(MSG *message) {
   }
   if (controls.ui.page == PETS_PAGE && controls.rosterAction && vk >= '1' &&
       vk < '1' + ROSTER_ROWS) {
-    if (!(message->lParam & (1u << 30)))
-      controls.rosterAction(
-          RC_CHOOSE +
-          (int)rosterOrder[controls.ui.rosterPage * ROSTER_ROWS + vk - '1']);
+    int slot = controls.ui.rosterPage * ROSTER_ROWS + vk - '1';
+    if (!(message->lParam & (1u << 30)) && slot < PET_COUNT)
+      controls.rosterAction(RC_CHOOSE + (int)rosterOrder[slot]);
     return 1;
   }
   if (controls.ui.page == BOND_PLAY_PAGE &&
@@ -1015,11 +1113,15 @@ static int panelKey(MSG *message) {
       controls.rosterAction(RC_BACK);
     else if (controls.ui.page == OFFER_PAGE)
       controls.progressAction(PC_CANCEL);
-    else if (controls.ui.page == GOALS_PAGE || controls.ui.page == BOND_PAGE)
+    else if (controls.ui.page == GOALS_PAGE || controls.ui.page == BOND_PAGE ||
+             controls.ui.page == TOGETHER_PAGE)
       controls.progressAction(PC_DONE);
     else if (controls.ui.page == BOND_PLAY_PAGE)
       controls.progressAction(PC_STOP);
+    else if (controls.ui.page == LIMIT_PAGE)
+      controls.progressAction(PC_LIMIT_CANCEL);
     else if (controls.ui.page == MODE_PAGE ||
+             controls.ui.page == PERFORMANCE_PAGE ||
              controls.ui.page == DISPLAY_PAGE ||
              controls.ui.page == IGNORED_PAGE)
       controls.progressAction(PC_BACK);
@@ -1100,7 +1202,8 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                                                 L"Goals",
                                                 L"Settings",
                                                 L"Friendship",
-                                                L"Weight"};
+                                                L"Weight",
+                                                L"Together"};
   for (Control k = UI_FEED; k < UI_COUNT; k++) {
     ButtonRect b = buttons[k];
     v->button[k] =

@@ -65,7 +65,7 @@ static void entrances(void) {
       climbUp();
       down();
     }
-  puts("PASS 640 loft climbs and returns, floor and sill approaches, all 64 "
+  puts("PASS 650 loft climbs and returns, floor and sill approaches, all 65 "
        "pets and five builds, pause and six loft styles");
 }
 static void saveAndLoad(void) {
@@ -221,10 +221,10 @@ static void actions(int packed) {
         }
       }
   if (packed)
-    puts("PASS 960 visits to a fully occupied loft, every item, all 64 pets "
+    puts("PASS 975 visits to a fully occupied loft, every item, all 65 pets "
          "and all five body shapes");
   else
-    puts("PASS 960 upstairs bed, bowl and ball interactions with editor drags, "
+    puts("PASS 975 upstairs bed, bowl and ball interactions with editor drags, "
          "undo, redo, inactive rooms and restarts");
 }
 static void interrupted(void) {

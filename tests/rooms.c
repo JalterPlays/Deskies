@@ -200,7 +200,9 @@ static void reorder(void) {
       assert(!strcmp(r->slots[to].name, start.slots[from].name));
       assert(
           !strcmp(r->slots[r->current].name, start.slots[start.current].name));
-      for (int i = 0; i < PET_COUNT - 1; i++) {
+      for (int i = 0; i < PET_COUNT; i++) {
+        if (i == ASTRA)
+          continue;
         unsigned pos = r->pinned[i] - 1;
         assert(pos < MAX_ROOMS);
         unsigned old = start.pinned[i] - 1;
@@ -370,7 +372,7 @@ static void extension(void) {
   assert(resizeRoom(&home, &p, 0));
   bounds(&s->world, &p);
   assert(home.decor.rugX == 230 && home.room.toys.food == 1);
-  puts("PASS eight pages, favorite finder for 64 pets, view undo, six-piece "
+  puts("PASS eight pages, favorite finder for 65 pets, view undo, six-piece "
        "drags, overflow protection and safe shrinking");
 }
 static void allPairs(void) {
@@ -429,7 +431,7 @@ static void wingVisits(void) {
       count++;
     }
   assert(count == PET_COUNT * (FURNITURE_COUNT - AQUARIUM + 1));
-  puts("PASS 4,096 visits at the far edge of a wide room, all 64 pets and "
+  puts("PASS 4,160 visits at the far edge of a wide room, all 65 pets and "
        "every activity, with exactly one goal per visit");
 }
 static void travelAndExplore(void) {
@@ -487,7 +489,7 @@ static void travelAndExplore(void) {
     control(UI_BALL);
     assert(goToRoom(&home, &p, 1) && !s->toys.focus && !visiting(&p));
   }
-  puts("PASS 64 wide-room departures and returns, room changes outdoors, "
+  puts("PASS 65 wide-room departures and returns, room changes outdoors, "
        "automatic exploration and care and drag locks");
 }
 static void reject(int offset, int value) {
@@ -511,7 +513,7 @@ static void invalid(void) {
   reject(ROOMS_AT + 2, 2);
   reject(ROOMS_AT + 3, 2);
   for (int i = 0; i < PET_COUNT; i++)
-    reject(PINS_AT + i, 3);
+    reject(i < V11_PETS ? PINS_AT + i : BONUS_PINS_AT + i - V11_PETS, 3);
   reject(ROOM_DETAILS, 0);
   reject(ROOM_DETAILS, ' ');
   reject(ROOM_DETAILS + 14, 'x');
@@ -533,6 +535,11 @@ static void invalid(void) {
   reject(EXTRA_LAYOUTS + 36, STYLE_COUNT);
   reject(EXTRA_LAYOUTS + 40, FURNITURE_COUNT);
   reject(EXTRA_LAYOUTS + ROOM_LAYOUT_SIZE + 1, 1);
+  reject(ADOPTED_EXTRA, 3);
+  reject(INVITED_EXTRA, 2);
+  reject(SOCIAL_PREF_AT, 2);
+  reject(PERFORMANCE_AT, PERFORMANCE_COUNT);
+  reject(LIMIT_AT, PET_COUNT + 1);
   reject(INVITED_HI + 2, 128);
   reject(ADOPTED_HI + MASK_HIGH_BYTES - 1, 127);
   reject(ADOPTED_HI + 2, 127);
@@ -603,10 +610,10 @@ static void details(void) {
   }
   assert(goToRoom(&home, &p, 0));
   reload();
-  assert(roomDecor(&home, 1)->portrait == ASTRA &&
+  assert(roomDecor(&home, 1)->portrait == PET_COUNT - 1 &&
          roomDecor(&home, 1)->portraitCoat == COAT_COUNT - 1);
   assert(!home.decor.detail[WALL_PRINT]);
-  puts("PASS 36 finishing touches, undo and redo, all 192 permanent portraits "
+  puts("PASS 36 finishing touches, undo and redo, all 195 permanent portraits "
        "and thumbnail refreshes");
   e.active = 0;
 }
@@ -719,6 +726,8 @@ static void pinTests(void) {
     assert((p.x - start) * dir > 10 && apex < ROOM_H - 8 &&
            p.support == FLOOR_ID);
   }
+  if (!r->current)
+    assert(choosePet(&home, &p, ASTRA));
   p.paused = 1;
   assert(choosePet(&home, &p, MOCHI));
   assert(!r->current && !r->entranceSide && p.support == FLOOR_ID && !p.vy &&
@@ -761,7 +770,7 @@ static void pinTests(void) {
   // Even a syntactically valid room number must belong to an owned pet.
   r->pinned[MOCHI] = 1;
   assert(!validPins(r, home.family.adopted & ~petBit(MOCHI)));
-  puts("PASS 64 independent room pins, doorway hops, paused and outdoor "
+  puts("PASS 65 independent room pins, doorway hops, paused and outdoor "
        "switching, Send Home, deletion and mode changes");
 }
 
@@ -882,9 +891,9 @@ static void rideTests(void) {
         runs++;
       }
   }
-  assert(kinds == 10 && runs == 1280 && covered > runs / 2);
-  puts("PASS 1,280 real arrivals and pointer masks on all 10 layered rides and "
-       "perches, 64 species at both weight limits");
+  assert(kinds == 10 && runs == 2 * PET_COUNT * kinds && covered > runs / 2);
+  puts("PASS 1,300 real arrivals and pointer masks on all 10 layered rides and "
+       "perches, 65 species at both weight limits");
 }
 static void scenicMotion(void) {
   setup(1, PEARL);
@@ -942,8 +951,9 @@ static void petDesigns(void) {
       assert(templateRow(&m) == (unsigned)n &&
              mapGroups(&m, &home) == ROSTER_PAGES);
       clickMap(MC_PREV, 0);
-      assert(templateRow(&m) ==
-             (unsigned)(n + PET_COUNT - ROOM_CARDS) % PET_COUNT);
+      unsigned prior = (n + ROSTER_PAGES * ROOM_CARDS - ROOM_CARDS) %
+                       (ROSTER_PAGES * ROOM_CARDS);
+      assert(templateRow(&m) == (prior < PET_COUNT ? prior : PET_COUNT - 1));
       clickMap(MC_NEXT, 0);
       assert(templateRow(&m) == (unsigned)n &&
              !strcmp(templateLabel(&m, n), recipe->name));
@@ -957,7 +967,14 @@ static void petDesigns(void) {
       assert(!m.design && m.page == MAP_LIST && home.rooms.count == 1);
       clickMap(MC_ADD, 0);
       clickMap(MC_PETS, 0);
-      clickMap(MC_FIRST + (n + 1) % ROOM_CARDS, 0);
+      MapControl other = MC_FIRST + (n + 1) % ROOM_CARDS;
+      if (mapIndex(&m, other) < PET_COUNT)
+        clickMap(other, 0);
+      else {
+        assert(!onMap(&m, other) && !mapEnabled(&m, &home, other));
+        assert(!mapApply(&m, &home, &p, other) &&
+               templateRow(&m) == (unsigned)n);
+      }
       clickMap(MC_FIRST + n % ROOM_CARDS, 0);
       assert(templateRow(&m) == (unsigned)n);
       renderRoomMenu(&home, &m, &(HomeUI){0});
@@ -1007,13 +1024,15 @@ static void petDesigns(void) {
   clickMap(MC_ADD, 0);
   clickMap(MC_PETS, 0);
   clickMap(MC_PREV, 0);
+  assert(!onMap(&m, MC_LAST));
+  clickMap(MC_PREV, 0);
   clickMap(MC_LAST, 0);
   clickMap(MC_OK, 1);
   reload();
   assert(p.species == MOCHI && home.family.adopted == petBit(MOCHI) &&
          home.decor.portrait == ASTRA &&
          !strcmp(home.rooms.slots[1].name, petRooms[ASTRA].name));
-  puts("PASS 64 pet rooms with 192 coat previews, all 65 furniture types, "
+  puts("PASS 65 pet rooms with 195 coat previews, all 65 furniture types, "
        "pins, locked pets, duplicate names, expansion and reloads");
 }
 int main(void) {

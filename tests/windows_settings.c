@@ -23,7 +23,11 @@ enum {
   BUILD = 554,
   ENTRY = 555,
   NEXT = 562,
-  BACK = 563
+  BACK = 563,
+  PERFORMANCE = 811,
+  GAMING = 812,
+  LOW_POWER = 813,
+  SMOOTH = 814
 };
 static void pump(void) {
   MSG m;
@@ -125,6 +129,26 @@ int main(void) {
   CHECK(visible(QUICK));
   click(panel, QUICK);
   CHECK(waitFor(L"Fullness") && label(panel, GOALS, L"Free Play - Customize"));
+  click(panel, SETTINGS);
+  CHECK(label(panel, PERFORMANCE, L"Performance - Gaming"));
+  click(panel, PERFORMANCE);
+  CHECK(waitFor(L"Performance | Gaming") &&
+        label(panel, GAMING, L"Gaming - 30 FPS (selected)"));
+  CHECK(CreateDirectory(files.pending, NULL));
+  click(panel, SMOOTH);
+  CHECK(label(panel, GAMING, L"Gaming - 30 FPS (selected)"));
+  CHECK(RemoveDirectory(files.pending));
+  click(panel, SMOOTH);
+  CHECK(waitFor(L"Performance | Smooth") &&
+        label(panel, SMOOTH, L"Smooth - 60 FPS (selected)"));
+  click(panel, LOW_POWER);
+  CHECK(waitFor(L"Performance | Low power") &&
+        label(panel, LOW_POWER, L"Low power - 15 FPS (selected)"));
+  click(panel, BACK);
+  click(panel, GAMING);
+  CHECK(label(panel, PERFORMANCE, L"Performance - Low power") &&
+        !visible(GAMING));
+  click(panel, DONE);
   click(panel, PETS);
   CHECK(label(panel, SUNNY_ROW, L"Switch to Sunny") &&
         label(panel, SUNNY_INVITE, L"Invite Sunny"));
@@ -152,6 +176,13 @@ int main(void) {
   click(panel, CONFIRM_ADOPTION);
   CHECK(waitFor(L"Biscuit | Fullness"));
   click(panel, SETTINGS);
+  CHECK(label(panel, PERFORMANCE, L"Performance - Low power"));
+  click(panel, PERFORMANCE);
+  click(panel, GAMING);
+  CHECK(waitFor(L"Performance | Gaming"));
+  click(panel, BACK);
+  puts("PASS three performance presets, failed write, hidden button "
+       "protection, mode change and restart");
   click(panel, STYLE);
   CHECK(!visible(STAGE) && !visible(BUILD));
   click(panel, STAGE);

@@ -18,7 +18,10 @@ static inline void trimMeal(Home *h, const Pet *lead) {
   MealRound *r = &desk->round;
   if (!r->total)
     return;
-  PetSet present = activeParty(h) | petBit(lead->species);
+  // Solo mode cannot rotate guests through an existing meal.
+  PetSet present = petBit(lead->species);
+  if (petLimit(&h->prefs) > 1)
+    present |= eligibleParty(h);
   for (int i = 0; i < PET_COUNT; i++) {
     if (r->left[i] && !(present & petBit((Species)i))) {
       r->left[i] = 0;
@@ -39,6 +42,7 @@ static inline int feedPets(Home *h, Pet *lead) {
   Toys *t = &space->toys;
   if (t->round.total)
     return 0;
+  stopPairs(h, lead);
   PetSet guests = dinnerGuests(h);
   if (guests)
     endFriendTurn(h, lead->time);

@@ -20,18 +20,19 @@ enum { COZY_GUESTS = 2, WIDE_GUESTS = 4 };
 // A smaller party fits inside. Friends pinned to this room have priority,
 // then unpinned guests fill the remaining spaces in stable ID order. An
 // invitation always keeps its place in the full party on the desktop.
-static inline PetSet indoorParty(const FloorPlan *rooms, PetSet company,
-                                 unsigned index, int wide) {
-  if (!rooms->guests || !company || index >= rooms->count)
+static inline PetSet roomSeats(const FloorPlan *rooms, PetSet company,
+                               unsigned index, int wide) {
+  if (!company || index >= rooms->count)
     return 0;
   int places = wide ? WIDE_GUESTS : COZY_GUESTS;
   PetSet result = 0;
   for (int pass = 0; pass < 2; pass++) {
-    for (int i = 0; i < PET_COUNT; i++) {
-      PetSet bit = petBit((Species)i);
+    PetSet invited = company & EVERY_PET;
+    while (invited) {
+      Species i = popPet(&invited);
       unsigned pin = rooms->pinned[i];
-      if ((company & bit) && (pass ? !pin : pin == index + 1)) {
-        result |= bit;
+      if (pass ? !pin : pin == index + 1) {
+        result |= petBit(i);
         if (!--places)
           return result;
       }
@@ -39,10 +40,61 @@ static inline PetSet indoorParty(const FloorPlan *rooms, PetSet company,
   }
   return result;
 }
-static inline PetSet activeParty(const Home *h) {
+static inline PetSet indoorParty(const FloorPlan *rooms, PetSet company,
+                                 unsigned index, int wide) {
+  return rooms->guests ? roomSeats(rooms, company, index, wide) : 0;
+}
+static inline PetSet eligibleParty(const Home *h) {
   return h->indoors ? indoorParty(&h->rooms, h->family.company,
                                   h->rooms.current, h->decor.wide)
                     : h->family.company;
+}
+// Invitations survive a lower limit. The active Deskie always gets the
+// first space. Prefer pets with an unfinished portion from an earlier,
+// larger Feed All, then local pins, then stable adoption IDs.
+static inline PetSet seatsFor(const Home *h, PetSet guests) {
+  int remaining = petLimit(&h->prefs) - 1;
+  if (!remaining || !guests)
+    return 0;
+  if (remaining >= PET_COUNT - 1 || starCount(guests) <= remaining)
+    return guests;
+  PetSet result = 0;
+  const MealRound *round =
+      h->indoors ? &h->room.toys.round : &h->desk.toys.round;
+  if (round->total) {
+    if (round->serving && (guests & petBit((Species)(round->serving - 1)))) {
+      result = petBit((Species)(round->serving - 1));
+      if (!--remaining)
+        return result;
+    }
+    PetSet waiting = guests & ~result;
+    while (waiting) {
+      Species id = popPet(&waiting);
+      if (round->left[id]) {
+        result |= petBit(id);
+        if (!--remaining)
+          return result;
+      }
+    }
+  }
+  if (h->indoors) {
+    PetSet local = guests & ~result;
+    while (local) {
+      Species id = popPet(&local);
+      if (h->rooms.pinned[id] == h->rooms.current + 1) {
+        result |= petBit(id);
+        if (!--remaining)
+          return result;
+      }
+    }
+  }
+  guests &= ~result;
+  while (guests && remaining-- > 0)
+    result |= petBit(popPet(&guests));
+  return result;
+}
+static inline PetSet activeParty(const Home *h) {
+  return seatsFor(h, eligibleParty(h));
 }
 static inline int guestVisible(const Home *h, int id) {
   return (!h->indoors || h->rooms.guests) && !h->trip.active && isPet(id) &&
@@ -228,13 +280,15 @@ static inline int canChangePet(const Home *h, const Pet *lead) {
   return !h->trip.active && !lead->held && !h->room.toys.dragging &&
          !h->desk.toys.dragging;
 }
+#include "together.h"
 #include "meals.h"
 // Reconcile a changed invitation, pin, width or room with actual visible
 // positions. Drop a loan to a departing guest before the next physics tick.
-static inline void syncParty(Home *h, const Pet *lead) {
+static inline void syncParty(Home *h, Pet *lead) {
   Family *f = &h->family;
   PetSet show = activeParty(h);
   f->placed &= show;
+  prunePairs(h, lead);
   if (f->borrower && !(show & petBit((Species)(f->borrower - 1))))
     endFriendTurn(h, lead->time);
   if (f->meeting && !(show & petBit((Species)(f->meeting - 1))))
@@ -246,19 +300,17 @@ static inline void syncParty(Home *h, const Pet *lead) {
   if (h->trip.active)
     return;
   PetSet incoming = show & ~f->placed;
-  for (int i = 0; incoming && i < PET_COUNT; i++) {
-    PetSet bit = petBit((Species)i);
-    if (incoming & bit) {
-      joinParty(h, lead, (Species)i);
-      incoming &= ~bit;
-    }
-  }
+  while (incoming)
+    joinParty(h, lead, popPet(&incoming));
 }
 static inline int toggleFriend(Home *h, Pet *lead, Species id) {
   if (!isPet(id) || !(h->family.adopted & petBit(id)) || lead->species == id ||
       !canChangePet(h, lead))
     return 0;
   Family *f = &h->family;
+  if (!(f->company & petBit(id)) &&
+      1 + starCount(f->company) >= petLimit(&h->prefs))
+    return 0;
   if (f->borrower == (int)id + 1)
     endFriendTurn(h, lead->time);
   f->company ^= petBit(id);
@@ -274,6 +326,7 @@ static inline int choosePet(Home *h, Pet *lead, Species id) {
   if (id == lead->species)
     return 1;
   Family *f = &h->family;
+  stopPairs(h, lead);
   Species old = lead->species;
   endFriendTurn(h, lead->time);
   int invited = (f->company & petBit(id)) != 0;
@@ -399,7 +452,8 @@ static inline void finishBond(Home *h, Pet *p) {
   p->nextStretch = fmax(p->nextStretch, p->time + 4);
   p->nextClimb = fmax(p->nextClimb, p->time + 4);
 }
-static inline void playSolo(Home *h) {
+static inline void playSolo(Home *h, Pet *lead) {
+  stopPairs(h, lead);
   endFriendTurn(h, 0);
   cancelGuestsMeal(&currentSpace(h)->toys);
   h->family.company = h->family.placed = h->family.meeting = 0;
@@ -415,9 +469,9 @@ static inline int readyForFriend(const Pet *p) {
 static inline void greetings(Home *h, Pet *lead, float dt) {
   Family *f = &h->family;
   World *w = &currentSpace(h)->world;
-  if (!readyForFriend(lead) || currentSpace(h)->toys.dragging ||
-      currentSpace(h)->toys.focus || lead->time < f->greetAt ||
-      lead->pointer.recent > 0) {
+  if (h->prefs.manualPairs || !readyForFriend(lead) ||
+      currentSpace(h)->toys.dragging || currentSpace(h)->toys.focus ||
+      lead->time < f->greetAt || lead->pointer.recent > 0) {
     f->meeting = 0;
     return;
   }
@@ -472,7 +526,7 @@ static inline void greetings(Home *h, Pet *lead, float dt) {
 // Reserve both the place where a pet is sitting and the destination of
 // a jump, flight or climb. Two friends starting on the same tick should
 // choose different places. Reservations disappear when a route ends.
-static inline void reservePerch(World *w, const Pet *other) {
+static inline Perch reservation(const World *w, const Pet *other) {
   Perch a = other->landing;
   if (other->activity == APPROACH || onWall(other)) {
     int d = other->route.side;
@@ -483,8 +537,7 @@ static inline void reservePerch(World *w, const Pet *other) {
   } else if (other->support) {
     a = (Perch){other->support, other->x};
   }
-  if (a.window && a.window != FLOOR_ID && w->occupiedCount < PET_COUNT)
-    w->occupied[w->occupiedCount++] = a;
+  return a.window == FLOOR_ID ? (Perch){0} : a;
 }
 static inline int canYield(const Family *f, const Pet *q) {
   return q->activity == ROAM && !q->held && q->hello <= 0 && !q->paused &&
@@ -514,19 +567,18 @@ static inline float stepAside(World *w, Pet *q, int dir, float distance) {
 }
 // Resolve contacts on a shared surface without moving the user-controlled
 // pet, disturbing a sleeping animal or pulling two friends out of a greeting.
-static inline void shareSpace(Home *h, const Pet *lead, float dt) {
+static inline void shareSpace(Home *h, Pet *const party[], int count,
+                              float dt) {
   World *w = &currentSpace(h)->world;
   Family *f = &h->family;
   float gap = 37 * w->scale;
-  for (int i = 0; i < PET_COUNT; i++) {
-    Pet *q = &f->members[i];
-    if (!guestVisible(h, i) || !q->support)
+  for (int i = 1; i < count; i++) {
+    Pet *q = party[i];
+    if (!q->support)
       continue;
-    for (int j = -1; j < i; j++) {
-      if (j >= 0 && !guestVisible(h, j))
-        continue;
-      Pet *friend = j < 0 ? NULL : &f->members[j];
-      const Pet *other = friend ? friend : lead;
+    for (int j = 0; j < i; j++) {
+      Pet *friend = j ? party[j] : NULL;
+      const Pet *other = party[j];
       if (q->screen != other->screen || q->support != other->support ||
           fabsf(q->y - other->y) > 16 * w->scale)
         continue;
@@ -558,22 +610,37 @@ static inline void shareSpace(Home *h, const Pet *lead, float dt) {
 static inline void advanceFriends(Home *h, Pet *lead, float dt) {
   World *w = &currentSpace(h)->world;
   Family *f = &h->family;
-  PetSet party = activeParty(h);
-  if (!party)
+  PetSet present = activeParty(h) & EVERY_PET & ~petBit(lead->species);
+  // Putting the bowl away can cancel a saved meal while a guest is
+  // temporarily filling another pet's seat. Release it before any joins.
+  if (f->placed & ~present)
+    syncParty(h, lead);
+  if (!present)
     return;
   offerTurn(h, lead);
   int interested = curiousFriend(h, lead);
-  for (int i = 0; i < PET_COUNT; i++) {
-    if (!(party & petBit((Species)i)))
-      continue;
+  // One list for reservations and contacts. Keep each slot up to date
+  // as its owner moves. Later pets see earlier decisions on the same tick.
+  Pet *party[PET_COUNT];
+  int count = 1;
+  party[0] = lead;
+  w->occupied[0] = reservation(w, lead);
+  while (present) {
+    Species id = popPet(&present);
+    Pet *q = &f->members[id];
+    party[count] = q;
+    w->occupied[count++] = guestVisible(h, id) ? reservation(w, q) : (Perch){0};
+  }
+  w->occupiedCount = count;
+  for (int slot = 1; slot < count; slot++) {
+    Pet *q = party[slot];
+    int i = q->species;
     if (!guestVisible(h, i))
       joinParty(h, lead, (Species)i);
-    Pet *q = &f->members[i];
+    if (q->pair.pose)
+      continue;
     samplePointer(q, i == interested, lead->pointer.x, lead->pointer.y);
-    reservePerch(w, lead);
-    for (int j = 0; j < PET_COUNT; j++)
-      if (j != i && guestVisible(h, j))
-        reservePerch(w, &f->members[j]);
+    w->occupied[slot].window = 0;
     if (f->borrower == i + 1)
       playTurn(h, q, dt);
     else if (h->indoors && visiting(q))
@@ -584,9 +651,10 @@ static inline void advanceFriends(Home *h, Pet *lead, float dt) {
       if (h->indoors)
         considerGuestVisit(h, lead, q);
     }
-    w->occupiedCount = 0;
     constrain(w, q);
+    w->occupied[slot] = reservation(w, q);
   }
-  shareSpace(h, lead, dt);
+  w->occupiedCount = 0;
+  shareSpace(h, party, count, dt);
   greetings(h, lead, dt);
 }

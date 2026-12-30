@@ -86,7 +86,7 @@ static const struct {
     [CHURRO] = {4, 40},  [NIBLET] = {2, 15},  [SHELLY] = {4, 50},
     [TANGO] = {7, 95},   [HOOT] = {7, 95},    [PEARL] = {6, 85},
     [REX] = {10, 140},   [ONYX] = {9, 115},   [YUKI] = {20, 275},
-    [ASTRA] = {22, 300},
+    [ASTRA] = {22, 300}, [YUZU] = {3, 25},
 };
 
 static inline int firstWithPet(Growth *g, BondAction action) {

@@ -87,7 +87,7 @@ static int runPage(int argc, char **argv, int page) {
   int still = argc > 1 && !trace ? atoi(argv[1]) : -1;
   srand(42);
   setStage();
-  for (int id = firstPet; id < firstPet + ROSTER_ROWS; id++)
+  for (int id = firstPet; id < rosterEnd(firstPet / ROSTER_ROWS); id++)
     prepare((Species)id);
   int tick = 0;
   for (BondAction k = HIGH_FIVE; k < BOND_ACTIONS; k++) {
@@ -95,15 +95,15 @@ static int runPage(int argc, char **argv, int page) {
     snprintf(title, sizeof title, "Bond %u  -  %s", bondAt[k],
              chapters[k].title);
     for (int n = 0; n < chapters[k].frames; n++, tick++) {
-      for (int id = firstPet; id < firstPet + ROSTER_ROWS; id++)
+      for (int id = firstPet; id < rosterEnd(firstPet / ROSTER_ROWS); id++)
         play((Species)id, k, n);
       if (trace || (still >= 0 && tick != still))
         continue;
       cardTitle(title, tick);
-      for (int id = firstPet; id < firstPet + ROSTER_ROWS; id++)
+      for (int id = firstPet; id < rosterEnd(firstPet / ROSTER_ROWS); id++)
         portrait((Species)id, k, tick);
       enlargeBoard();
-      for (int id = firstPet; id < firstPet + ROSTER_ROWS; id++)
+      for (int id = firstPet; id < rosterEnd(firstPet / ROSTER_ROWS); id++)
         drawPet((Species)id);
       writeBoard();
       if (tick == still)

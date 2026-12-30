@@ -101,6 +101,7 @@ def notes(tag, sha, latest, checksum, subject=""):
     return (
         f"{title}[**Download Deskies for Windows x64**]({download}/{EXE}) · "
         f"[SHA-256 checksum]({download}/{CHECKSUM})\n\n"
+        f"[Play together and adjust the pet limit]({url}/blob/{tag}/README.md#play-together) · "
         f"[Meet the pets]({url}/blob/{tag}/docs/field-guide.md) · "
         f"[Build and decorate a Home]({url}/blob/{tag}/docs/home-guide.md)\n\n"
         "**If Updates shows repeated Later or Back buttons**, press **Esc**, choose **Save & quit**, "

@@ -378,7 +378,9 @@ static inline void findItem(RoomEditor *e, int c) {
       e->matched[k] = 1;
       if (petContains(q, pets[i].name) && petContains(pets[i].name, q))
         e->bestMatch = k;
-      if (petContains(q, pets[i].animal) && petContains(pets[i].animal, q))
+      // Two capybaras have different favorites. Prefer the one in the room.
+      if ((e->bestMatch < 0 || e->species == (Species)i) &&
+          petContains(q, pets[i].animal) && petContains(pets[i].animal, q))
         e->bestMatch = k;
     }
   }

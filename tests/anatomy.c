@@ -42,14 +42,21 @@ static void connected(Pet p) {
         torso = 1;
         continue;
       }
-      // Ignore the two sleep letters and isolated glints.
-      if (area < 5 || (p.activity == NAP && l >= 35 && t <= 16 && area <= 60))
+      // The two sleep letters float on the outside of a shared nap.
+      int outside = p.pair.pose == CURLED_UP ? p.dir > 0 : p.dir < 0;
+      int outer = outside ? l <= 12 : l >= 35;
+      // Sol sheds an intentional five-pixel spark as the wings flap.
+      int ember = p.species == SOL && !p.support && area == 5 &&
+                  l == (p.dir > 0 ? 3 : 42) && t >= 23 && t <= 35 && t % 3 == 2;
+      if (area < 5 || ember ||
+          (p.activity == NAP && outer && t <= 16 && area <= 60))
         continue;
       fprintf(stderr,
-              "%s coat %u stage %d weight %g activity %d time %.3f, %d stray "
+              "%s coat %u stage %d weight %g activity %d pose %d time %.3f, %d "
+              "stray "
               "pixels at %d,%d\n",
               pets[p.species].name, p.coat, p.stage, p.care.weight, p.activity,
-              p.elapsed, area, l, t);
+              p.pair.pose, p.elapsed, area, l, t);
       assert(0);
     }
   assert(torso);
@@ -94,6 +101,38 @@ static void poses(void) {
          "movement and resting poses\n",
          count);
 }
+// Exercise each social pose with all appearances. Both directions can
+// face into a game. A detached flipper is as noticeable as a loose paw.
+static void socialPoses(void) {
+  int count = 0;
+  for (Species id = MOCHI; id < PET_COUNT; id++)
+    for (int age = 0; age < AGE_COUNT; age++)
+      for (int coat = 0; coat < COAT_COUNT; coat++)
+        for (int weight = -2; weight <= 2; weight++)
+          for (PairPose pose = MEET_UP; pose <= CURLED_UP; pose++)
+            for (int frame = 0; frame <= 4; frame++) {
+              Pet q = {.species = id,
+                       .stage = age,
+                       .coat = coat,
+                       .dir = 1,
+                       .activity = pose == CURLED_UP ? NAP : TOGETHER,
+                       .time = .21 + frame * .53 + coat * .17,
+                       .elapsed = frame * .52f,
+                       .support = FLOOR_ID,
+                       .care = {.weight = 50 * weight},
+                       .pair = {pose, id == CHAI ? YUZU : CHAI, frame * .25f}};
+              if (pose == CHASER || pose == RUNNER || pose == MEET_UP)
+                q.vx = 140;
+              if (pose == DANCE_STEP && frame >= 2)
+                q.support = 0;
+              connected(q);
+              q.dir = -1;
+              connected(q);
+              count += 2;
+            }
+  printf("PASS %d social silhouettes across all appearances and poses\n",
+         count);
+}
 // All 90 looks per pet must remain visually distinguishable in the
 // customization panel and in the room at rest.
 static void checkVariations(void) {
@@ -122,11 +161,12 @@ static void checkVariations(void) {
           memcpy(canvas[next++], pixels, sizeof pixels);
         }
   }
-  puts("PASS 90 visually distinct combinations per Deskie across 5,760 coat, "
+  puts("PASS 90 visually distinct combinations per Deskie across 5,850 coat, "
        "age and weight selections");
 }
 int main(void) {
   checkVariations();
+  socialPoses();
   poses();
   return 0;
 }

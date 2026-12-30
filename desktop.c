@@ -1,5 +1,6 @@
 #define UNICODE
 #include "win_home.h"
+#include "pair_controls.h"
 #include "win_save.h"
 #include "win_update.h"
 #include <dwmapi.h>
@@ -22,7 +23,10 @@ typedef struct {
   HBITMAP bitmap;
   int shown, stride, lastSize;
 } Surface;
-enum { VIEW_COUNT = LAYER_COUNT + PET_COUNT };
+enum {
+  PAIR_VIEW = LAYER_COUNT + PET_COUNT,
+  VIEW_COUNT = PAIR_VIEW + MAX_PAIRS
+};
 static Surface views[VIEW_COUNT];
 static int createLayer(HINSTANCE instance, int k);
 static void releaseLayer(Surface *v) {
@@ -38,6 +42,8 @@ static void releaseLayer(Surface *v) {
 }
 // Raise the pet and its real toys in front of the other Deskies.
 static int viewAt(int pos) {
+  if (pos >= PAIR_VIEW)
+    return pos;
   return pos < PET_COUNT ? LAYER_COUNT + pos : (int)order[pos - PET_COUNT];
 }
 
@@ -82,6 +88,7 @@ enum Command {
   CMD_CLIMB_PANEL,
   CMD_CLIMB_SCREEN,
   CMD_CROSS,
+  CMD_TOGETHER,
   CMD_LOFT
 };
 
@@ -93,13 +100,23 @@ static int desktopSurface(HWND h) {
   return !lstrcmpW(name, L"WorkerW") || !lstrcmpW(name, L"Progman");
 }
 #include "win_desktop.h"
+#include "win_performance.h"
 static void paintLayer(int k) {
   Surface *v = &views[k];
   int s = home.desk.world.scale, n = 48 * s;
-  int x, y;
-  if (k >= LAYER_COUNT) {
+  int x, y, inset = 0;
+  if (k >= PAIR_VIEW) {
+    PairProp prop = home.family.social.rounds[k - PAIR_VIEW].prop;
+    pairOrigin(prop, s, &x, &y);
+    inset = propInset(prop);
+    if (coveredLayer(v, x + inset * s, y + inset * s, n - 2 * inset * s))
+      return;
+    renderPairProp(prop);
+  } else if (k >= LAYER_COUNT) {
     Pet *friend = &home.family.members[k - LAYER_COUNT];
     layerOrigin(&home.desk.toys, friend, CAT, s, &x, &y);
+    if (coveredLayer(v, x, y, n))
+      return;
     if (home.family.borrower == k - LAYER_COUNT + 1)
       drawLayer(&home.family.turn, *friend, CAT);
     else
@@ -112,6 +129,8 @@ static void paintLayer(int k) {
     jumpSprite(frame, &p);
   } else {
     layerOrigin(&home.desk.toys, &p, k, s, &x, &y);
+    if (coveredLayer(v, x, y, n))
+      return;
     drawLayer(&home.desk.toys, p, k);
   }
   // While a pet reaches for the display rim, the transparent 48px
@@ -128,6 +147,9 @@ static void paintLayer(int k) {
             pixels[i][j] = 0;
     }
   }
+  x += inset * s;
+  y += inset * s;
+  n -= 2 * inset * s;
   POINT at = {x, y}, zero = {0};
   int changed =
       v->lastSize != n || memcmp(v->previous, pixels, sizeof pixels) != 0;
@@ -141,10 +163,12 @@ static void paintLayer(int k) {
     v->last = at;
     return;
   }
-  if (changed)
-    for (int i = 0; i < n; i++)
-      for (int j = 0; j < n; j++)
-        v->bits[i * v->stride + j] = pixels[i * 48 / n][j * 48 / n];
+  if (changed) {
+    if (inset)
+      scaleTile(v->bits, v->stride, n, pixels, inset);
+    else
+      scaleSprite(v->bits, v->stride, n, pixels);
+  }
   SIZE size = {n, n};
   BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
   if (UpdateLayeredWindow(v->hwnd, NULL, &at, &size, v->dc, &zero, 0, &blend,
@@ -161,11 +185,18 @@ static void paintLayer(int k) {
 static void stackDeskies(int changed) {
   static HWND previous, previousActive;
   static int wasBehind = -1, wasTopmost;
+  static ULONGLONG checkAgain;
   if (home.indoors && !home.trip.active)
     return;
   int behind = home.behind;
   HWND active = GetForegroundWindow();
   HWND anchor = HWND_TOPMOST;
+  ULONGLONG now = GetTickCount64();
+  // Recheck styles and z-order periodically or at once on focus changes.
+  if (!changed && active == previousActive && wasBehind == behind &&
+      now < checkAgain)
+    return;
+  checkAgain = now + (cadence.skipDesktop ? 480 : 160);
   // The same foreground window can switch to always-on-top in place.
   // Raise Deskies once on a change, without fighting other overlays.
   int topmost = active && (GetWindowLong(active, GWL_EXSTYLE) & WS_EX_TOPMOST);
@@ -219,27 +250,40 @@ static void stackDeskies(int changed) {
 }
 static void paintAll(void) {
   refreshHome(0);
+  static int empty;
+  int hide = (home.indoors && !home.trip.active) || planningHome();
+  if (hide && empty)
+    return;
+  empty = hide;
   int restack = 0;
   // Keep the main pet, toys and new arrivals responsive on a crowded
   // desktop. A slow compositor may take the whole frame for a few windows.
   // Carry on at the next guest on the next paint, without skipping anyone's
   // physics, care, first appearance, removal or turn at a shared toy.
   static unsigned first;
-  int limit = !home.indoors && starCount(home.family.company) > 8, deferred = 0;
+  int limit = !home.indoors && !cadence.skipDesktop &&
+              starCount(home.family.placed) >
+                  (home.prefs.performance == PERF_SMOOTH ? 8 : 3);
+  int deferred = 0;
   LARGE_INTEGER frequency = {0}, start = {0};
   if (limit)
     QueryPerformanceFrequency(&frequency);
   unsigned offset = first;
   for (int i = 0; i < VIEW_COUNT; i++) {
-    int k = i < LAYER_COUNT
+    int k = i >= PAIR_VIEW ? i
+            : i < LAYER_COUNT
                 ? (int)order[i]
                 : LAYER_COUNT + (int)((i - LAYER_COUNT + offset) % PET_COUNT);
     if (limit && i == LAYER_COUNT)
       QueryPerformanceCounter(&start);
     Surface *v = &views[k];
     int visible =
-        !planningHome() &&
-        (k >= LAYER_COUNT
+        !hide &&
+        (k >= PAIR_VIEW
+             ? !home.indoors && !home.trip.active &&
+                   home.family.social.rounds[k - PAIR_VIEW].prop.kind !=
+                       NO_SPARK
+         : k >= LAYER_COUNT
              ? !home.indoors && guestVisible(&home, k - LAYER_COUNT)
              : (home.trip.active && k == CAT) ||
                    (!home.indoors && visibleLayer(&home.desk.toys, (Layer)k)));
@@ -251,13 +295,21 @@ static void paintAll(void) {
     }
     if (visible) {
       int guest = k - LAYER_COUNT;
-      if (deferred && v->shown && home.family.borrower != guest + 1)
+      if (cadence.skipDesktop && v->shown && home.behind && !home.trip.active &&
+          !drag.hwnd)
+        continue;
+      // Never draw half a catch. Keep both players and their prop on the
+      // same frame, even if a crowded scene defers some idle friends.
+      if (deferred && v->shown && k < PAIR_VIEW && guest >= 0 &&
+          !home.family.members[guest].pair.pose &&
+          home.family.borrower != guest + 1)
         continue;
       paintLayer(k);
-      if (limit && guest >= 0 && !deferred) {
+      if (limit && guest >= 0 && k < PAIR_VIEW && !deferred) {
         LARGE_INTEGER end;
         QueryPerformanceCounter(&end);
-        if (end.QuadPart - start.QuadPart > frequency.QuadPart / 100) {
+        if (end.QuadPart - start.QuadPart >
+            frequency.QuadPart * cadence.guestBudget / 1000) {
           deferred = 1;
           first = (guest + 1) % PET_COUNT;
         }
@@ -359,9 +411,11 @@ static void syncSpace(void) {
   controls.ui.travelling = home.trip.active;
   controls.ui.company = home.family.company;
   controls.ui.guestsOn = home.rooms.guests;
-  controls.ui.roomGuests = home.indoors ? activeParty(&home) : 0;
+  controls.ui.out = activeParty(&home);
+  controls.ui.roomGuests = home.indoors ? controls.ui.out : 0;
   controls.ui.adopted = home.family.adopted;
   controls.ui.members = home.family.members;
+  refreshPairPanel(&controls.ui, &home, &p);
   if (controls.ui.page == GUIDE_PAGE)
     controls.ui.guideRoom = favoriteRoom(&home, controls.ui.guide);
   controls.ui.progress = home.progress;
@@ -468,6 +522,16 @@ static void fromProgress(int k) {
     return;
   ui->saveError = 0;
   ui->settingError = NULL;
+  if (k >= PC_PAIR_FIRST && k <= PC_AUTO_PAIRS) {
+    if (!pairCommand(ui, &home, &p, k))
+      return;
+    syncSpace();
+    if (k == PC_AUTO_PAIRS || (k == PC_PAIR_JOIN && ui->page == TOGETHER_PAGE))
+      ui->saveError = saves.readOnly || !checkpoint();
+    paintAll();
+    refreshPanel(0, 1);
+    return;
+  }
   if (k >= PC_QUICK) {
     desktopAction(ui, k);
     refreshPanel(0, 1);
@@ -550,6 +614,16 @@ static void fromProgress(int k) {
 }
 static void fromRoster(int k) {
   PanelState *ui = &controls.ui;
+  if (ui->page == INDEX_PAGE && ui->pair.picking) {
+    if (k == RC_CLEAR)
+      clearPetQuery(ui);
+    else if (k == RC_FILTER)
+      ui->filter = ui->filter == SHOW_INVITED ? SHOW_ALL : SHOW_INVITED;
+    else if (!choosePlayer(ui, &home, &p, k))
+      return;
+    refreshPanel(0, 1);
+    return;
+  }
   if (k == RC_GUIDE || (k >= GC_PREV && k < RC_COUNT && k != GC_PICK)) {
     if (k == RC_GUIDE ? openGuide(ui, p.species, ui->focusRow)
                       : browseGuide(ui, p.species, k)) {
@@ -593,10 +667,20 @@ static void fromRoster(int k) {
       !rosterEnabled(k, p.species, home.family.company, home.family.adopted))
     return;
   if (k == RC_SOLO)
-    playSolo(&home);
+    playSolo(&home, &p);
   else if (k >= RC_INVITE) {
-    if (!toggleFriend(&home, &p, (Species)(k - RC_INVITE)))
+    Species invited = (Species)(k - RC_INVITE);
+    if (!(home.family.company & petBit(invited)) && atLimit(ui)) {
+      openLimit(ui);
+      refreshPanel(0, 1);
       return;
+    }
+    if (!toggleFriend(&home, &p, invited))
+      return;
+    if (home.family.company & petBit(invited)) {
+      ui->pair.pet[0] = p.species;
+      ui->pair.pet[1] = invited;
+    }
   } else {
     Species id = (Species)(k - RC_CHOOSE);
     if (ui->page == INDEX_PAGE || ui->page == GUIDE_PAGE)
@@ -727,6 +811,10 @@ static void fromPanel(Control k) {
   }
   if (home.trip.active)
     return;
+  if (k == UI_TOGETHER) {
+    openPairPanel(&controls.ui, &home, &p);
+    return;
+  }
   if (k == UI_WEIGHT) {
     controls.ui.page = WEIGHT_PAGE;
     return;
@@ -802,6 +890,11 @@ static void command(int action, Layer k) {
   }
   if (action == CMD_UPDATES) {
     showUpdates();
+    return;
+  }
+  if (action == CMD_TOGETHER) {
+    openPairPanel(&controls.ui, &home, &p);
+    openPanel();
     return;
   }
   if (action == CMD_PETS) {
@@ -944,6 +1037,7 @@ static HMENU actionMenu(Layer k) {
     toWide(trick, 20, pets[p.species].trick);
     swprintf(label, 40, L"Trick - %ls", trick);
     AppendMenu(m, 0, CMD_TRICK, label);
+    AppendMenu(m, 0, CMD_TOGETHER, L"Play together...");
     // The sofa and box already have their own commands above, including
     // when they're Bean's or Pepper's favorite. Only add an extra action
     // for furniture without a dedicated command.
@@ -1089,15 +1183,33 @@ static void mouseInput(HWND h, Layer k, UINT msg) {
     return;
   }
 }
+// Retire unused visitor windows outside mouse commands. Brief handoffs
+// reuse their surfaces. Returning Home or lowering the cap releases them.
+static void retireLayers(ULONGLONG now) {
+  static ULONGLONG next;
+  if (now < next)
+    return;
+  next = now + 2000;
+  for (int i = LAYER_COUNT; i < VIEW_COUNT; i++)
+    if (views[i].hwnd && !views[i].shown)
+      releaseLayer(&views[i]);
+}
 static void tickScene(void) {
   static ULONGLONG last, checked;
   ULONGLONG now = GetTickCount64();
   // Establish the baseline on the first tick. System uptime is not time
   // played and must not advance newly restored care on the first frame.
-  float dt = last ? fminf(.06f, (now - last) * .001f) : 0;
+  // A hidden room may deliberately wake only a few times per second.
+  // Do not discard those intervals. Cap catch-up after an OS suspend.
+  static unsigned carry;
+  ULONGLONG delta = last ? now - last : 0;
+  unsigned millis = delta > MAX_FRAME_MS ? MAX_FRAME_MS : (unsigned)delta;
+  float dt = millis * .001f;
   last = now;
   if (menu || quitting)
     return;
+  scheduleFrames(now);
+  retireLayers(now);
   if (pollUpdate(&controls.ui.update)) {
     if (updater.automatic && controls.ui.update.status == UPDATE_AVAILABLE &&
         !(controls.ui.page == UPDATES_PAGE && panelVisible())) {
@@ -1137,6 +1249,7 @@ static void tickScene(void) {
   if (home.trip.active) {
     if (updateTrip(&home, &p, homeView(), dt)) {
       completedGoal(GOAL_TRAVEL);
+      syncParty(&home, &p);
       syncSpace();
       refreshHome(1);
       paintAll();
@@ -1160,7 +1273,7 @@ static void tickScene(void) {
     if (!drag.moved || k == CAT)
       return;
   }
-  if (!home.indoors && now - checked >= 65) {
+  if (!home.indoors && now - checked >= cadence.scan) {
     scan();
     checked = now;
   }
@@ -1168,11 +1281,14 @@ static void tickScene(void) {
   int watch = space->toys.focus == LASER ||
               (space->toys.focus == BALL && isDog(p.species)) ||
               (!space->toys.focus && !p.paused && !p.pointer.disabled);
-  BOOL visible = (watch || panelVisible() || homeVisible()) &&
+  BOOL visible = !cadence.covered &&
+                 (watch || panelVisible() || homeVisible()) &&
                  GetCursorInfo(&ci) && ci.flags == CURSOR_SHOWING;
-  int overPanel = visible && pointerOnPanel(ci.ptScreenPos);
+  int overPanel =
+      visible && !cadence.skipPanel && pointerOnPanel(ci.ptScreenPos);
   int inside = 0;
-  int overHome = visible && pointerOnHome(ci.ptScreenPos, &inside);
+  int overHome =
+      visible && !cadence.skipRoom && pointerOnHome(ci.ptScreenPos, &inside);
   if (!visible) {
     controls.ui.hot = UI_NONE;
     controls.ui.hotRow = ROW_NONE;
@@ -1187,25 +1303,34 @@ static void tickScene(void) {
               (home.indoors ? inside : !overHome && !pointerBlocked(at)),
           at.x, at.y);
   unsigned previousRoom = home.rooms.current;
-  double elapsed = dt;
-  while (dt > 0) {
-    float d = fminf(.008f, dt);
-    completedGoal(advanceSpace(&home, &p, d));
-    dt -= d;
-  }
+  unsigned steps = physicsSteps(&carry, millis);
+  for (unsigned i = 0; i < steps; i++)
+    completedGoal(advanceSpace(&home, &p, STEP_MS * .001f));
   if (previousRoom != home.rooms.current) {
     syncSpace();
     if (!saves.readOnly)
       checkpoint();
     refreshHome(1);
+  } else if (controls.ui.out != home.family.placed) {
+    syncSpace();
   }
   paintAll();
   if (!drag.hwnd && p.time >= nextSave && !saves.readOnly)
     checkpoint();
-  refreshPanel(elapsed, 0);
+  refreshPairPanel(&controls.ui, &home, &p);
+  refreshPanel(dt, 0);
 }
 static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
   int view = (int)GetWindowLongPtr(h, GWLP_USERDATA);
+  if (view >= PAIR_VIEW) {
+    if (msg == WM_NCHITTEST)
+      return HTTRANSPARENT;
+    if (msg == WM_MOUSEACTIVATE)
+      return MA_NOACTIVATE;
+    if (msg == WM_CLOSE)
+      return 0;
+    return DefWindowProc(h, msg, key, data);
+  }
   if (view >= LAYER_COUNT) {
     int id = view - LAYER_COUNT;
     if (msg == WM_MOUSEACTIVATE)
@@ -1282,24 +1407,29 @@ static int createLayer(HINSTANCE instance, int k) {
   Surface *v = &views[k];
   int n = 48 * home.desk.world.scale;
   // A 4x Home window starts a jump with a 6x sprite.
-  v->stride = k == CAT ? 48 * 6 : n;
+  v->stride = k == CAT         ? 48 * 6
+              : k >= PAIR_VIEW ? 28 * home.desk.world.scale
+                               : n;
   DWORD flags = WS_EX_LAYERED | WS_EX_TOOLWINDOW |
                 (home.behind ? 0 : WS_EX_TOPMOST) | WS_EX_NOACTIVATE;
-  if (k == LASER)
+  if (k == LASER || k >= PAIR_VIEW)
     flags |= WS_EX_TRANSPARENT;
   const WCHAR *names[] = {L"Deskies - Mochi", L"Deskies - Bed",
                           L"Deskies - Bowl", L"Deskies - Ball",
                           L"Deskies - Laser"};
   WCHAR caption[52] = {0};
-  if (k >= LAYER_COUNT) {
+  if (k >= PAIR_VIEW)
+    swprintf(caption, 52, L"Deskies - Together %d", k - PAIR_VIEW + 1);
+  else if (k >= LAYER_COUNT) {
     WCHAR name[16];
     toWide(name, 16, pets[k - LAYER_COUNT].name);
     swprintf(caption, 52, L"Deskies friend - %ls", name);
   }
   v->hwnd = CreateWindowEx(flags,
-                           k >= LAYER_COUNT ? L"DeskiesFriend"
-                           : k == CAT       ? L"DeskiesMochi"
-                                            : L"DeskiesItem",
+                           k >= PAIR_VIEW     ? L"DeskiesItem"
+                           : k >= LAYER_COUNT ? L"DeskiesFriend"
+                           : k == CAT         ? L"DeskiesMochi"
+                                              : L"DeskiesItem",
                            k >= LAYER_COUNT ? caption : names[k], WS_POPUP, 0,
                            0, n, n, NULL, NULL, instance, NULL);
   if (!v->hwnd)
@@ -1352,6 +1482,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   scan();
   furnishRoom(&home);
   LoadResult state = loadSession(&saves, &home, &p);
+  applyPerformance();
   applyDisplays(&home, &p, &displays);
   scan();
   nextDisplayCheck = GetTickCount64() + 5000;
@@ -1388,7 +1519,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   controls.rosterAction = fromRoster;
   controls.updateAction = fromUpdates;
   controls.progressAction = fromProgress;
-  if (!SetTimer(views[CAT].hwnd, 1, 16, NULL))
+  if (!SetTimer(views[CAT].hwnd, 1, cadence.timer, NULL))
     return 1;
   if (!createPanel(instance, &home.desk.world, &p, &space->toys, fromPanel) ||
       !createHomeWindow(instance, &home, &p, travel, mouseInput, decorate,

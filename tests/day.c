@@ -123,7 +123,7 @@ int main(void) {
         if (second % 17 == 0)
           selectLead((second / 17 + 3) % PET_COUNT);
         if (second % 311 == 220) {
-          playSolo(&home);
+          playSolo(&home, &p);
           for (int j = 0; j < PET_COUNT; j++)
             if ((int)p.species != j)
               assert(toggleFriend(&home, &p, j));
@@ -207,7 +207,7 @@ int main(void) {
     assert(moving[k] && visits[k] && jumps[k] && greetingsCount[k] &&
            borrowed[k]);
   }
-  printf("PASS %d completed friendship activities across all 64 pets, every "
+  printf("PASS %d completed friendship activities across all 65 pets, every "
          "gold heart and stage retained\n",
          plays);
   printf("PASS 24 simulated hours, %d switches, %d commands, %d door trips, %d "

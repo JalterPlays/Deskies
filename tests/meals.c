@@ -11,6 +11,7 @@ static Pet *seat(int id) {
 static void table(int count) {
   h = (Home){.desk.world = {.area = {0, 0, 1280, 800, 0}, .scale = 3}};
   furnishRoom(&h);
+  h.prefs.maxOut = PET_COUNT;
   t = &h.desk.toys;
   World *w = &h.desk.world;
   w->screenCount = 2;
@@ -53,7 +54,7 @@ static void allTogether(void) {
     table(count);
     assert(feedPets(&h, &p));
     assert(t->round.total == count && t->round.serving == 1);
-    PanelState ui = {.company = h.family.company};
+    PanelState ui = {.company = h.family.company, .maxOut = PET_COUNT};
     char label[24];
     assert(partySize(&ui) == count && dinerNumber(t) == 1);
     assert(textSpan(mealButton(label, &ui, &p, t), 1, 0) <= 59);
@@ -89,7 +90,7 @@ static void allTogether(void) {
     assert(bodyShape(&seat(BISCUIT)->care) == SLIM);
   }
   puts(
-      "PASS 2 through 64 diners across two screens, three real bites each, one "
+      "PASS 2 through 65 diners across two screens, three real bites each, one "
       "goal, repeated clicks ignored, inactive pets unchanged");
 }
 static void restart(void) {
@@ -160,7 +161,7 @@ static void changes(void) {
   assert(!feedPets(&h, &p) && !t->round.total && !t->food);
   table(3);
   assert(feedPets(&h, &p));
-  playSolo(&h);
+  playSolo(&h, &p);
   assert(!t->round.total && t->food == BOWL_BITES);
   puts("PASS solo and indoor meals, moving or removing the shared bowl, Solo "
        "and Send Home");

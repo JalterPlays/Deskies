@@ -17,6 +17,7 @@ static int pick(int upper) {
 static void arrangement(Home *h, int index) {
   h->rooms.guests = 1;
   h->rooms.explore = 1;
+  h->prefs.maxOut = PET_COUNT;
   h->family.company = EVERY_PET ^ petBit(p.species);
   assert(resizeRoom(h, &p, 1));
   Decor *d = &h->decor;
@@ -284,7 +285,7 @@ int main(void) {
   for (int i = 0; i < FURNITURE_COUNT; i++)
     assert(allPieces[i]);
   assert(visits && meals && reopens && moves && changes && removals && edits);
-  printf("PASS 24 hours in 16 rooms in each mode, all 64 leads and visitors, "
+  printf("PASS 24 hours in 16 rooms in each mode, all 65 leads and visitors, "
          "%u moves, %u edits, %u replacements, %u meals, %u switches, %u saves "
          "and %u restarts\n",
          moves, edits, removals, meals, changes, saves, reopens);

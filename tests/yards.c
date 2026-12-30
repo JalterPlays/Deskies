@@ -264,7 +264,7 @@ static void visits(void) {
       control(UI_PET);
       count++;
     }
-  printf("PASS %d favorite furniture interactions across all 64 pets and eight "
+  printf("PASS %d favorite furniture interactions across all 65 pets and eight "
          "yards\n",
          count);
 }

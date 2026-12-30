@@ -48,8 +48,11 @@ static void search(void) {
            RC_CHOOSE + (int)rosterOrder[(k + 1) % PET_COUNT]);
     assert(nextMatch(&ui, key, -1) ==
            RC_CHOOSE + (int)rosterOrder[(k + PET_COUNT - 1) % PET_COUNT]);
+    int down = (k + ROSTER_ROWS) % (ROSTER_PAGES * ROSTER_ROWS);
+    if (down >= PET_COUNT)
+      down %= ROSTER_ROWS;
     assert(nextMatch(&ui, key, ROSTER_ROWS) ==
-           RC_CHOOSE + (int)rosterOrder[(k + ROSTER_ROWS) % PET_COUNT]);
+           RC_CHOOSE + (int)rosterOrder[down]);
     for (unsigned f = 0; f < PET_FILTERS; f++) {
       ui.filter = f;
       int allowed =
@@ -64,6 +67,9 @@ static void search(void) {
       }
     }
   }
+  find("capybara", &ui);
+  assert(countMatches(&ui) == 2 && matchesPet(&ui, YUZU) &&
+         matchesPet(&ui, CHAI));
   find("red panda", &ui);
   assert(countMatches(&ui) == 1 && matchesPet(&ui, CIDER));
   find("GoLdEn ReTrIeVeR", &ui);
@@ -102,7 +108,7 @@ static void search(void) {
   for (int i = 0; i < 24; i++)
     petSearch(&ui, 8);
   assert(!*ui.petQuery && countMatches(&ui) == PET_COUNT);
-  puts("PASS 64 names, species and groups, four filters, all search targets, "
+  puts("PASS 65 names, species and groups, four filters, all search targets, "
        "case, punctuation, aliases and keyboard navigation");
 }
 
@@ -223,7 +229,8 @@ static void guide(void) {
     assert(browseGuide(&ui, MOCHI, GC_NEXT));
   }
   assert(ui.guide == MOCHI && browseGuide(&ui, MOCHI, GC_PREV) &&
-         ui.guide == ASTRA);
+         ui.guide == YUZU);
+  assert(browseGuide(&ui, MOCHI, GC_PREV) && ui.guide == ASTRA);
   assert(browseGuide(&ui, MOCHI, GC_BACK) && ui.page == PETS_PAGE &&
          ui.rosterPage == 7);
   find("snake", &ui);
@@ -238,7 +245,7 @@ static void guide(void) {
   assert(browseGuide(&ui, MOCHI, GC_BACK));
   find("noresults", &ui);
   assert(!openGuide(&ui, MOCHI, ROW_NONE));
-  puts("PASS 64 guide cards, 192 coat previews, room suggestions, filters, hit "
+  puts("PASS 65 guide cards, 195 coat previews, room suggestions, filters, hit "
        "areas, no changes to adoptions or progress");
 }
 static void portraits(void) {
@@ -314,7 +321,8 @@ static void props(void) {
     }
   }
   paintAs(MOCHI, 0, ROAM);
-  puts("PASS distinct pixel art for every snack and all 56 new game props");
+  printf("PASS distinct pixel art for every snack and all %d wild game props\n",
+         PET_COUNT - MISO);
 }
 static void completeCollection(void) {
   // Pay for the entire roster with ordinary goal cards, including past the
@@ -350,8 +358,8 @@ static void completeCollection(void) {
     enterSpace(&h, &p);
   }
   assert(h.family.adopted == EVERY_PET && h.progress.levels + 1 == MAX_LEVEL);
-  printf("PASS all 64 unlocked using %d goal rewards and %d coins, both sides "
-         "of the level cap, 63 saves and reloads\n",
+  printf("PASS all 65 unlocked using %d goal rewards and %d coins, both sides "
+         "of the level cap, 64 saves and reloads\n",
          goals, spent);
 }
 int main(void) {

@@ -124,8 +124,7 @@ static void refreshHomeAt(int force, const RECT *position) {
   ULONGLONG now = GetTickCount64();
   const Home *h = v->home;
   int fit = position || v->width != homeWidth();
-  if (!force && !fit &&
-      now - v->lastPaint < (h->indoors || v->editor.active ? 30 : 80))
+  if (!force && !fit && now - v->lastPaint < cadence.room)
     return;
   v->lastPaint = now;
   RoomEditor *e = &v->editor;
@@ -192,6 +191,8 @@ static void refreshHomeAt(int force, const RECT *position) {
       EnableWindow(v->button[HC_TRAVEL], e->index < e->last);
     e->focus = v->keyboard ? editFromWindow(GetFocus()) : EC_NONE;
   }
+  if (!force && !fit && cadence.skipRoom)
+    return;
   v->map.focus = v->keyboard ? mapFromWindow(GetFocus()) : MC_NONE;
   v->ui.focus = v->keyboard ? homeFromWindow(GetFocus()) : HC_NONE;
   drawHomeWindow();

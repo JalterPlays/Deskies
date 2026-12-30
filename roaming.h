@@ -78,8 +78,10 @@ static inline int applyDisplays(Home *h, Pet *lead, const Displays *list) {
   Box old = workArea(w, lead->screen);
   if (live) {
     endFriendTurn(h, lead->time);
-    if (!h->indoors)
+    if (!h->indoors) {
+      stopPairs(h, lead);
       stopPlay(&h->desk.toys, lead);
+    }
   }
   w->area = screens[0];
   w->screenCount = count;

@@ -6,10 +6,14 @@ enum { SHOW_ALL, SHOW_OWNED, SHOW_READY, SHOW_INVITED, PET_FILTERS };
 static const char *const filterTitle[PET_FILTERS] = {"All", "Owned", "Ready",
                                                      "Invited"};
 static const char *const collection[ROSTER_PAGES] = {
-    "Classic", "Farm", "Wild", "Legends", "Pals", "Safari", "Grove", "Beyond"};
+    "Classic", "Farm",  "Wild",   "Legends", "Pals",
+    "Safari",  "Grove", "Beyond", "River"};
 static inline int inRoster(const PanelState *ui, int k) {
   if (ui->page == GUIDE_PAGE)
     return k >= GC_PREV && k < RC_COUNT;
+  if (ui->page == INDEX_PAGE && ui->pair.picking &&
+      (k == RC_GUIDE || k == RC_INDEX))
+    return 0;
   if (ui->page == INDEX_PAGE)
     return (k >= RC_CHOOSE && k < RC_INVITE) || k == RC_BACK || k == RC_INDEX ||
            k == RC_FILTER || k == RC_CLEAR || k == RC_GUIDE;
@@ -20,7 +24,7 @@ static inline ButtonRect panelRow(const PanelState *ui, int k) {
     if (k >= RC_CHOOSE && k < RC_INVITE) {
       int i = petRow((Species)(k - RC_CHOOSE));
       return (ButtonRect){6 + 23 * (i % ROSTER_ROWS),
-                          53 + 22 * (i / ROSTER_ROWS), 22, 21};
+                          53 + 19 * (i / ROSTER_ROWS), 22, 18};
     }
     if (k == RC_INDEX)
       return (ButtonRect){8, 251, 38, 24};
@@ -32,6 +36,11 @@ static inline ButtonRect panelRow(const PanelState *ui, int k) {
 static inline int matchesPet(const PanelState *ui, Species id) {
   if (!isPet(id))
     return 0;
+  if (ui->page == INDEX_PAGE && ui->pair.picking) {
+    if (!(ui->adopted & petBit(id)) ||
+        id == ui->pair.pet[ui->pair.picking == 1 ? 1 : 0])
+      return 0;
+  }
   if (ui->filter == SHOW_OWNED && !(ui->adopted & petBit(id)))
     return 0;
   if (ui->filter == SHOW_READY && !canAdopt(&ui->progress, ui->adopted, id))
@@ -40,34 +49,6 @@ static inline int matchesPet(const PanelState *ui, Species id) {
     return 0;
   const char *q = ui->petQuery;
   return !*q || animalName(id, q) || petContains(collection[petPage(id)], q);
-  if (isDog(id) && petContains("dog puppy", q))
-    return 1;
-  if ((id == MOCHI || id == MISO || id == PIPPA || id == PEPPER ||
-       id == LULU) &&
-      petContains("cat kitten", q))
-    return 1;
-  if ((id == MANGO || id == KIKO || id == COCO || id == ATLAS) &&
-      petContains("monkey primate", q))
-    return 1;
-  if ((id == COCO || id == ATLAS) && petContains("ape", q))
-    return 1;
-  if ((id == YUKI || id == EMBER || id == SOL || id == NOVA || id == GALE ||
-       id == ASTRA) &&
-      petContains("mythical", q))
-    return 1;
-  if ((id == PICKLES || id == TANGO || id == NUGGET || id == HOOT ||
-       id == PUDDLE || id == SOL) &&
-      petContains("bird", q))
-    return 1;
-  if ((id == NOODLE || id == ONYX) && petContains("snake", q))
-    return 1;
-  if (id == REX && petContains("dinosaur", q))
-    return 1;
-  if (id == CLOVER && petContains("rabbit", q))
-    return 1;
-  if (id == FERN && petContains("deer", q))
-    return 1;
-  return 0;
 }
 static inline int countMatches(const PanelState *ui);
 static inline int rosterActionable(const PanelState *ui, Species current,
@@ -99,12 +80,18 @@ static inline int countMatches(const PanelState *ui) {
 static inline int nextMatch(const PanelState *ui, int k, int step) {
   int i = k >= RC_CHOOSE && k < RC_INVITE ? petRow((Species)(k - RC_CHOOSE))
                                           : -step;
-  for (int n = 0; n < PET_COUNT; n++) {
-    // Up/Down wrap into adjacent columns, including sparse search results.
-    if (n && n % ROSTER_PAGES == 0 &&
-        (step == ROSTER_ROWS || step == -ROSTER_ROWS))
-      i += (step > 0 ? 1 : -1);
-    i = (i + step + PET_COUNT) % PET_COUNT;
+  // Traverse the full rectangle so a short last row cannot hide
+  // matching pets from vertical navigation.
+  int vertical = step == ROSTER_ROWS || step == -ROSTER_ROWS;
+  int size = vertical ? ROSTER_ROWS * ROSTER_PAGES : PET_COUNT;
+  for (int n = 0; n < size; n++) {
+    if (vertical && n && n % ROSTER_PAGES == 0) {
+      int col = i % ROSTER_ROWS;
+      i = i - col + (col + ROSTER_ROWS + (step > 0 ? 1 : -1)) % ROSTER_ROWS;
+    }
+    i = (i + step + size) % size;
+    if (i >= PET_COUNT)
+      continue;
     Species id = rosterOrder[i];
     if (matchesPet(ui, id))
       return RC_CHOOSE + (int)id;

@@ -10,6 +10,7 @@ static void setup(int indoors, Species id) {
   home = (Home){.indoors = indoors,
                 .desk.world = {.area = {0, 0, 1280, 800, 0}, .scale = 3}};
   furnishRoom(&home);
+  home.prefs.maxOut = PET_COUNT; // Allow full-roster stress scenarios.
   s = currentSpace(&home);
   p = freshPet(id, (Care){28, 65, 78, 0}, 4);
   for (int i = 0; i < PET_COUNT; i++)

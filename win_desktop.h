@@ -199,6 +199,8 @@ static void desktopSummary(PanelState *ui) {
     snprintf(ui->screen, sizeof ui->screen, "Screen %d",
              displays.entries[index].number);
   ui->ignoreCount = appCount(&home.prefs);
+  ui->performance = home.prefs.performance;
+  ui->maxOut = petLimit(&home.prefs);
   ui->settingsRevision++;
 }
 static void populateList(PanelState *ui, int first) {

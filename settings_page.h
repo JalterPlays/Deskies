@@ -1,7 +1,8 @@
 #pragma once
 // Pixel controls and accessibility labels share the same choices.
-static const char *const menuNames[] = {"Screens", "Ignored apps", "Play mode",
-                                        "Customize"};
+static const char *const menuNames[] = {"Screens",     "Ignored apps",
+                                        "Play mode",   "Customize",
+                                        "Performance", "Deskies out"};
 static const char *modeName(int freePlay) {
   return freePlay ? "Free Play" : "Progression";
 }
@@ -35,15 +36,26 @@ static void settingsPage(const Pet *p, const PanelState *ui) {
     checkMark(r.x + 6, y + 7, chosen);
     uiText(r.x + 24, y + 10, i ? "Behind" : "In front", 1, 1, INK);
   }
-  char count[16];
+  char count[16], max[16];
+  snprintf(max, sizeof max, "%d max", panelLimit(ui));
   snprintf(count, sizeof count, "%d", ui->ignoreCount);
-  const char *values[] = {ui->screen[0] ? ui->screen : "Main", count,
-                          modeName(ui->freePlay), pets[p->species].name};
-  for (int i = 0; i < 4; i++) {
-    int k = PC_SCREEN + i;
+  const char *values[] = {ui->screen[0] ? ui->screen : "Main",
+                          count,
+                          modeName(ui->freePlay),
+                          pets[p->species].name,
+                          performanceNames[ui->performance],
+                          max};
+  for (int i = 0; i < 6; i++) {
+    int k = i == 5 ? PC_LIMIT : i == 4 ? PC_PERFORMANCE : PC_SCREEN + i;
     ButtonRect r = pageRect(k);
     int y = r.y + (ui->pressedRow == k);
-    pageCard(r, k, i == 2 ? 0xe8dcff : 0xffecd2, ui);
+    pageCard(r, k,
+             i == 2   ? 0xe8dcff
+             : i == 4 ? 0xc0eff2
+             : i == 5 ? 0xb9f1ce
+                      : 0xffecd2,
+             ui);
+    y -= 2;
     if (i < 2) {
       uiRound(15, y + 6, 19, 14, 2, INK);
       uiRound(16, y + 7, 17, 12, 1, i ? 0xff947f : 0x8bcfec);
@@ -52,20 +64,114 @@ static void settingsPage(const Pet *p, const PanelState *ui) {
         uiBox(20, y + 13, 9, 2, INK);
       else {
         uiBox(22, y + 20, 5, 2, INK);
-        uiBox(19, y + 22, 11, 1, INK);
+        uiBox(19, y + 21, 11, 1, INK);
         uiStar(27, y + 13, 2, HILITE);
       }
     } else if (i == 2)
       activityStar(24, y + 14, 1);
-    else
-      uiIcon(15, y + 5, ICON_PAW);
-    uiText(39, y + 10, menuNames[i], 1, 1, INK);
-    uiText(168 - textSpan(values[i], 1, 0), y + 10, values[i], 1, 0, 0x694770);
+    else if (i == 3)
+      uiIcon(15, y + 4, ICON_PAW);
+    else if (i == 5) {
+      for (int j = 0; j < 2; ++j) {
+        int x = 14 + j * 9, v = y + 10 - j * 2;
+        uiRound(x, v, 10, 9, 2, INK);
+        uiRound(x + 1, v + 1, 8, 7, 1, j ? 0xffcb70 : 0xff8577);
+        uiBox(x + 2, v + 3, 2, 2, INK);
+        uiBox(x + 6, v + 3, 2, 2, INK);
+        uiBox(x, v - 2, 3, 3, INK);
+        uiBox(x + 7, v - 2, 3, 3, INK);
+      }
+    } else {
+      for (int j = 0; j < 3; j++) {
+        int top = y + 13 - j * 4;
+        uiBox(14 + j * 6, top, 5, y + 20 - top, INK);
+        uiBox(15 + j * 6, top + 1, 3, y + 18 - top,
+              j == 2 ? 0xffce62 : 0x48c896);
+      }
+    }
+    uiText(i == 4 ? 37 : 39, y + 9, menuNames[i], 1, 1, INK);
+    uiText(168 - textSpan(values[i], 1, 0), y + 9, values[i], 1, 0, 0x694770);
     for (int j = -3; j <= 3; j++)
       uiBox(178 - abs(j), y + 13 + j, 2, 1, INK);
   }
-  settingMessage(ui, 235, "Desktop settings apply to all");
+  if (ui->saveError || ui->settingError)
+    settingMessage(ui, 237, NULL);
   progressAction(ui, PC_RETURN, "Done", 0xa6ead2);
+}
+static void limitPage(const Pet *p, const PanelState *ui) {
+  starSky(64, p->time);
+  centeredLine(33, "Deskies out", 2, 1, 0xffedc6);
+  centeredLine(52, "Includes your active Deskie", 1, 0, HILITE);
+  int n = ui->draftLimit ? ui->draftLimit : panelLimit(ui);
+  char count[40];
+  snprintf(count, sizeof count, "%d", n);
+  uiRound(9, 69, 178, 56, 5, 0x4c3561);
+  uiRound(11, 71, 174, 52, 4, 0x735086);
+  uiRound(13, 73, 170, 48, 3, 0x614478);
+  centeredLine(77, count, 3, 1, 0xffe996);
+  centeredLine(108, "maximum", 1, 0, HILITE);
+  for (int j = 0; j < 2; j++) {
+    Species id = j ? (p->species == YUZU ? MOCHI : YUZU) : p->species;
+    int x = j ? 133 : 22;
+    paintAs(id, p->time, ROAM);
+    paintCoat(ui->progress.pets[id].coat);
+    miniFace(id, j && n == 1 ? DREAM : SMILE, x, 79, 41, 32);
+    uiStar(x + 3, 112, 2, 0xffe8ac);
+    uiStar(x + 39, 80, 2, 0xffc3b7);
+  }
+  paintAs(MOCHI, 0, ROAM);
+  static const char *const increments[] = {"-5", "-1", "+1", "+5"};
+  for (int k = PC_LESS_FIVE; k <= PC_PLUS_FIVE; k++)
+    progressAction(ui, k, increments[k - PC_LESS_FIVE],
+                   n == nextLimit(n, k) ? 0xe5d2bf
+                   : k <= PC_LESS_ONE   ? 0xffc1a7
+                                        : 0xc5f1e9);
+  snprintf(count, sizeof count, "Default %d", DEFAULT_OUT);
+  progressAction(ui, PC_DEFAULT_OUT, count,
+                 n == DEFAULT_OUT ? 0xffdc85 : 0xffedd2);
+  snprintf(count, sizeof count, "All %d", PET_COUNT);
+  progressAction(ui, PC_ALL_OUT, count, n == PET_COUNT ? 0xffdc85 : 0xffedd2);
+  int waiting = 1 + starCount(ui->company) - n;
+  if (waiting > 0) {
+    snprintf(count, sizeof count, "%d will wait", waiting);
+    centeredLine(194, count, 1, 1, 0x964039);
+  } else
+    centeredLine(194,
+                 n == 1 ? "One Deskie at a time" : "Applies to both play modes",
+                 1, 1, INK);
+  centeredLine(
+      209, waiting > 0 ? "Invitations stay saved" : "Home also has room limits",
+      1, 0, OUTLINE);
+  settingMessage(ui, 228,
+                 n > DEFAULT_OUT ? "More pets use more CPU"
+                                 : "Fewer pets save CPU");
+  progressAction(ui, PC_LIMIT_CANCEL, "Cancel", 0xe7d9ff);
+  progressAction(ui, PC_LIMIT_SAVE, "Apply", 0x9dedcc);
+}
+static void performancePage(const Pet *p, const PanelState *ui) {
+  starSky(64, p->time);
+  centeredLine(33, "Performance", 2, 1, 0xffedc6);
+  centeredLine(52, "Desktop frame rate", 1, 0, HILITE);
+  static const char *const detail[] = {"Give your game priority",
+                                       "Save CPU and battery",
+                                       "Smoother desktop motion"};
+  for (int i = 0; i < PERFORMANCE_COUNT; i++) {
+    int k = PC_RATE + i;
+    ButtonRect b = pageRect(k);
+    int selected = (int)ui->performance == i;
+    int y = b.y + (ui->pressedRow == k);
+    pageCard(b, k, selected ? 0xacf0d2 : 0xffebce, ui);
+    checkMark(17, y + 6, selected);
+    uiText(36, y + 9, performanceNames[i], 1, 1, INK);
+    uiRound(132, y + 5, 46, 15, 3, selected ? 0x337463 : 0x795b88);
+    char limit[16];
+    snprintf(limit, sizeof limit, "%d FPS", targetFPS[i]);
+    uiText(137, y + 9, limit, 1, 0, HILITE);
+    uiText(17, y + 28, detail[i], 1, 0, OUTLINE);
+  }
+  centeredLine(219, "These are frame rate targets.", 1, 0, OUTLINE);
+  settingMessage(ui, 233, "Care runs at the same pace.");
+  progressAction(ui, PC_BACK, "Back", 0xe5d5fc);
 }
 static void modePage(const Pet *p, const PanelState *ui) {
   starSky(68, p->time);
