@@ -47,6 +47,15 @@ static int label(HWND parent, int id, const WCHAR *expected) {
 static void click(HWND window, int id) {
   SendMessage(GetDlgItem(window, id), BM_CLICK, 0, 0);
 }
+// The original seven pets have separate rows of IDs for Switch and Invite.
+// Sunny has a reserved pair. Later additions use adjacent button pairs.
+static inline int petRowId(int i, int invite) {
+  if (i == SUNNY)
+    return 541 + invite;
+  if (i >= MISO)
+    return 570 + 2 * (i - MISO) + invite;
+  return (invite ? 508 : 501) + i;
+}
 // Pass -1 to exercise the chooser itself. Other Home tests pick Mochi
 // explicitly on first launch and expect ordinary care controls afterwards.
 static inline int launchApp(int indoors, const WCHAR *path) {

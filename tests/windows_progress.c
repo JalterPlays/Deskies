@@ -81,11 +81,18 @@ static int correctOrder(HWND top, HWND other, HWND guest, int behind) {
       return 1;
     Sleep(10);
   }
-  fprintf(stderr,
-          "Layer check foreground %d topmost %d behind %d before other %d\n",
-          GetForegroundWindow() == top,
-          !!(GetWindowLong(cat, GWL_EXSTYLE) & WS_EX_TOPMOST), under(top, cat),
-          under(cat, other));
+  fprintf(stderr, "Layer check foreground %d, expected behind %d\n",
+          GetForegroundWindow() == top, behind);
+  for (int i = 0; i < 5; i++) {
+    HWND layer = layers[i];
+    WCHAR title[64] = {0};
+    GetWindowText(layer, title, 64);
+    fprintf(stderr,
+            "%ls visible %d topmost %d behind %d before other %d\n", title,
+            !!IsWindowVisible(layer),
+            !!(GetWindowLong(layer, GWL_EXSTYLE) & WS_EX_TOPMOST),
+            under(top, layer), under(layer, other));
+  }
   return 0;
 }
 static int checkProfile(void) {
@@ -106,11 +113,27 @@ static int checkProfile(void) {
          h.family.company == petBit(CLOVER) && h.progress.levels == 1 &&
          h.progress.pets[CLOVER].bond == 3 &&
          h.progress.pets[MOCHI].bond == 1 && h.progress.coins == 5 &&
-         h.behind && !h.indoors;
+         h.behind && !h.indoors && h.desk.toys.items[BED].visible &&
+         h.desk.toys.items[BOWL].visible && h.desk.toys.items[BALL].visible;
 }
-int main(void) {
+// A large foreground window should cover the actual pet and toy rectangles.
+// The initial windows can sit entirely clear of them on a tall display.
+static int coversLayers(HWND w, HWND guest) {
+  HWND layers[] = {cat, bed, ball, bowl, guest};
+  RECT bounds, target, overlap;
+  if (!GetWindowRect(w, &bounds))
+    return 0;
+  for (int i = 0; i < 5; i++)
+    if (!GetWindowRect(layers[i], &target) ||
+        !IntersectRect(&overlap, &bounds, &target))
+      return 0;
+  return 1;
+}
+int main(int argc, char **argv) {
   int rc = 1;
   HWND one = NULL, two = NULL;
+  if (argc > 2 || (argc == 2 && strcmp(argv[1], "--overlap")))
+    return 2;
   SetProcessDPIAware();
   setvbuf(stdout, NULL, _IONBF, 0);
   CHECK(isolatedHome(&files) && launch(-1));
@@ -180,23 +203,47 @@ int main(void) {
   CHECK(titleContains(L"Behind the active window"));
   click(panel, SETTINGS_DONE);
   click(panel, TRAVEL);
-  for (int i = 0; i < 500 && !label(panel, TRAVEL, L"Send Home"); i++)
+  // Changing the travel caption precedes re-enabling the toy controls.
+  for (int i = 0; i < 500; i++) {
+    if (label(panel, TRAVEL, L"Send Home") &&
+        IsWindowEnabled(GetDlgItem(panel, SET_OUT)) &&
+        label(panel, SET_OUT, L"Set out all"))
+      break;
     Sleep(15);
-  CHECK(label(panel, TRAVEL, L"Send Home"));
+  }
+  CHECK(label(panel, TRAVEL, L"Send Home") &&
+        IsWindowEnabled(GetDlgItem(panel, SET_OUT)) &&
+        label(panel, SET_OUT, L"Set out all"));
   click(panel, SET_OUT);
+  CHECK(label(panel, SET_OUT, L"All set") && IsWindowVisible(ball) &&
+        IsWindowVisible(bed) && IsWindowVisible(bowl));
   CHECK(quit() && checkProfile() && launch(0));
   click(panel, OPTIONS);
   CHECK(titleContains(L"Behind the active window"));
   puts("PASS confirmed purchase, protected balance on cancel and failed save, "
        "per-pet bond, guest and layer preference persisted");
-  HWND guest = FindWindow(L"DeskiesFriend", L"Deskies friend - Clover");
+  // The app creates a guest's window during its first desktop paint, after
+  // the main pet and toys can already be visible. Wait for our own Clover
+  // before opening the test windows and checking all five layers together.
+  HWND guest = NULL;
+  for (int i = 0; i < 300; i++) {
+    HWND w = FindWindow(L"DeskiesFriend", L"Deskies friend - Clover");
+    DWORD pid = 0;
+    if (w && GetWindowThreadProcessId(w, &pid) && pid == child.dwProcessId &&
+        IsWindowVisible(w)) {
+      guest = w;
+      break;
+    }
+    Sleep(10);
+  }
+  CHECK(guest);
   one = CreateWindow(L"STATIC", L"Deskies test one",
                      WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 100, 650, 400, NULL,
                      NULL, NULL, NULL);
   two = CreateWindow(L"STATIC", L"Deskies test two",
                      WS_OVERLAPPEDWINDOW | WS_VISIBLE, 220, 120, 690, 420, NULL,
                      NULL, NULL, NULL);
-  CHECK(guest && one && two);
+  CHECK(one && two);
   activateWindow(two);
   CHECK(correctOrder(two, one, guest, 1));
   activateWindow(one);
@@ -220,6 +267,32 @@ int main(void) {
   CHECK(correctOrder(two, one, guest, 1));
   puts("PASS all five layers follow normal and topmost foreground windows "
        "in both modes without stealing focus");
+  if (argc == 2) {
+    // Keep the test inside its own disposable desktop. Only resize windows
+    // created by this process, even when switching the topmost preference.
+    MONITORINFO info = {.cbSize = sizeof info};
+    CHECK(GetMonitorInfo(MonitorFromWindow(cat, MONITOR_DEFAULTTONEAREST),
+                         &info));
+    RECT a = info.rcWork;
+    CHECK(SetWindowPos(two, HWND_TOP, a.left, a.top, a.right - a.left,
+                       a.bottom - a.top, SWP_NOACTIVATE));
+    activateWindow(two);
+    CHECK(correctOrder(two, one, guest, 1) && coversLayers(two, guest));
+    click(panel, FRONT);
+    activateWindow(two);
+    CHECK(correctOrder(two, one, guest, 0) && coversLayers(two, guest));
+    CHECK(SetWindowPos(two, HWND_TOPMOST, 0, 0, 0, 0,
+                       SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE));
+    // Keep the same foreground handle as the app turns always-on-top on.
+    // Deskies should respond to the style change without a focus switch.
+    CHECK(GetForegroundWindow() == two);
+    CHECK(correctOrder(two, one, guest, 0) && coversLayers(two, guest));
+    click(panel, BEHIND);
+    activateWindow(two);
+    CHECK(correctOrder(two, one, guest, 1) && coversLayers(two, guest));
+    puts("PASS foreground covered all five rectangles in both preferences "
+         "with normal and topmost windows");
+  }
   CHECK(quit());
   rc = 0;
 cleanup:

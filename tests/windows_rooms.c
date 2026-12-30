@@ -1,68 +1,9 @@
 // Drive the real Home on a disposable desktop. No input is sent to any
 // other window, and the test save directory belongs to this process.
-#include "window_fixture.h"
-#include "../room_menu.h"
+#include "room_fixture.h"
 
-enum {
-  ROOMS = 305,
-  PREVIOUS_ROOM = 306,
-  NEXT_ROOM = 307,
-  PAGE = 400,
-  MAP = 700
-};
-static Home saved;
-static int currentSave(void) {
-  // Polling must not prevent a concurrent atomic save. Only the two explicit
-  // failure tests below should hold the primary open without delete sharing.
-  HANDLE file = CreateFile(files.primary, GENERIC_READ,
-                           FILE_SHARE_READ | FILE_SHARE_DELETE, NULL,
-                           OPEN_EXISTING, 0, NULL);
-  if (file == INVALID_HANDLE_VALUE)
-    return 0;
-  DWORD n = 0;
-  SessionRecord data;
-  int ok =
-      ReadFile(file, data.bytes, SESSION_SIZE, &n, NULL) && n == SESSION_SIZE;
-  CloseHandle(file);
-  Pet pet = {0};
-  saved = (Home){.desk.world = {.area = {0, 0, 1280, 800, 0}, .scale = 3}};
-  furnishRoom(&saved);
-  return ok && decodeSession(data.bytes, n, &saved, &pet) == RECORD_OK;
-}
-static int shown(int id) {
-  HWND item = GetDlgItem(room, id);
-  return item && IsWindowVisible(item);
-}
-static int waitLabel(int k, const WCHAR *name) {
-  for (int j = 0; j < 250; j++) {
-    if (label(room, k, name))
-      return 1;
-    Sleep(10);
-  }
-  return 0;
-}
-static int waitHomeTitle(const WCHAR *wanted) {
-  WCHAR title[128];
-  for (int i = 0; i < 600; i++) {
-    GetWindowText(room, title, 128);
-    if (!wcscmp(title, wanted))
-      return 1;
-    Sleep(16);
-  }
-  fwprintf(stderr, L"Expected %ls, last title %ls\n", wanted, title);
-  return 0;
-}
-static int windowSize(int wide, int editing) {
-  RECT r;
-  if (!GetClientRect(room, &r))
-    return 0;
-  int scale = r.bottom / HOME_H;
-  return scale >= 1 && r.bottom == HOME_H * scale &&
-         r.right == (HOME_W + WING_W * wide + PICKER_W * editing) * scale;
-}
-static int rectMatches(int id, ButtonRect b) {
+static int rectMatches(HWND w, ButtonRect b) {
   RECT r, client;
-  HWND w = GetDlgItem(room, id);
   if (!w || !GetClientRect(room, &client) || !GetWindowRect(w, &r))
     return 0;
   MapWindowPoints(NULL, room, (POINT *)&r, 2);
@@ -79,28 +20,69 @@ static int checkMap(MapPage map, int wide) {
   for (MapControl k = MC_FIRST; k < MC_COUNT; k++) {
     if (!!shown(MAP + k) != onMap(&m, k))
       return 0;
-    if (onMap(&m, k) && !rectMatches(MAP + k, mapButton(&h, k)))
+    if (onMap(&m, k) &&
+        !rectMatches(GetDlgItem(room, MAP + k), mapButton(&h, k)))
       return 0;
   }
   return 1;
+}
+// Enumerate the real child windows once per check. A separate GetDlgItem
+// search for every swatch was quadratic under Wine. Require every ID to
+// occur exactly once, including controls on the seven other pages.
+typedef struct {
+  HWND swatch[EC_COUNT];
+  int duplicate;
+} PageWindows;
+static BOOL CALLBACK collectSwatch(HWND w, LPARAM data) {
+  PageWindows *book = (PageWindows *)data;
+  int id = GetDlgCtrlID(w) - PAGE;
+  if (id >= EC_FIRST && id < EC_COUNT) {
+    if (book->swatch[id])
+      book->duplicate = 1;
+    book->swatch[id] = w;
+  }
+  return TRUE;
 }
 static int checkPage(int page) {
   RoomEditor editor = {.page = page, .draft.decor.wide = 1};
   if (!windowSize(1, 1) || IsWindowVisible(panel))
     return 0;
+  PageWindows book = {0};
+  EnumChildWindows(room, collectSwatch, (LPARAM)&book);
+  if (book.duplicate)
+    return 0;
   for (EditControl k = EC_FIRST; k < EC_COUNT; k++) {
+    HWND w = book.swatch[k];
+    if (!w)
+      return 0;
     if (k == EC_REMOVE)
       continue;
-    if (!!shown(PAGE + k) != inBook(k, page))
+    if (!!IsWindowVisible(w) != inBook(k, page))
       return 0;
-    if (inBook(k, page) && !rectMatches(PAGE + k, bookButton(&editor, k)))
+    if (inBook(k, page) && !rectMatches(w, bookButton(&editor, k)))
       return 0;
   }
   return 1;
 }
+// Posted keystrokes can finish switching controls after the first new
+// button appears. Wait for the entire target page, including hidden items.
+static int pressPage(int key, int page) {
+  press(key);
+  ULONGLONG stop = GetTickCount64() + 5000;
+  do {
+    if (checkPage(page))
+      return 1;
+    Sleep(10);
+  } while (GetTickCount64() < stop);
+  fprintf(stderr, "Home shortcut %c did not open page %d\n", key, page + 1);
+  return 0;
+}
 // A second launch should restore the modal Home, with the original draft
 // intact. No button from the care panel may cover it.
-static int resumePlanner(void) {
+static int resumePlanner(int editorPage) {
+  RECT original, now = {0};
+  if (!GetClientRect(room, &original))
+    return 0;
   click(room, MINIMIZE);
   if (!IsIconic(room) || IsWindowVisible(panel))
     return 0;
@@ -110,17 +92,35 @@ static int resumePlanner(void) {
                      &si, &again))
     return 0;
   CloseHandle(again.hThread);
-  int done = WaitForSingleObject(again.hProcess, 5000) == WAIT_OBJECT_0;
+  DWORD result = 1;
+  int done = WaitForSingleObject(again.hProcess, 5000) == WAIT_OBJECT_0 &&
+             GetExitCodeProcess(again.hProcess, &result) && !result;
   CloseHandle(again.hProcess);
-  for (int j = 0; j < 250 && IsIconic(room); j++)
+  if (!done)
+    return 0;
+  // The new process posts a restore request and exits. Windows can clear
+  // the iconic flag before the client and child controls have been laid
+  // out. Require the original size and the entire draft page to be stable.
+  int ready = 0;
+  for (int j = 0; j < 300; j++) {
+    if (IsWindowVisible(panel) || FindWindow(L"DeskiesHome", NULL) != room ||
+        FindWindow(L"DeskiesMochi", NULL) != cat)
+      return 0;
+    if (!IsIconic(room) && IsWindowVisible(room) && GetClientRect(room, &now) &&
+        EqualRect(&now, &original) &&
+        (editorPage >= 0 ? checkPage(editorPage) : checkMap(MAP_NAME, 1))) {
+      if (++ready >= 2)
+        return 1;
+    } else {
+      ready = 0;
+    }
     Sleep(10);
-  return done && !IsIconic(room) && IsWindowVisible(room) &&
-         !IsWindowVisible(panel) && FindWindow(L"DeskiesHome", NULL) == room &&
-         FindWindow(L"DeskiesMochi", NULL) == cat;
-}
-static void press(int key) {
-  PostMessage(room, WM_KEYDOWN, key, 1);
-  PostMessage(room, WM_KEYUP, key, 0xc0000001);
+  }
+  fprintf(
+      stderr,
+      "Home restore timed out, expected %ld x %ld, saw %ld x %ld, iconic %d\n",
+      original.right, original.bottom, now.right, now.bottom, IsIconic(room));
+  return 0;
 }
 static void pick(int row, int kind) {
   click(room, PAGE + swatchFor(row, kind));
@@ -216,7 +216,7 @@ int main(void) {
   const char *title = "Kiko's Place!";
   for (const char *c = title; *c; c++)
     PostMessage(room, WM_CHAR, *c, 1);
-  CHECK(resumePlanner() && checkMap(MAP_NAME, 1));
+  CHECK(resumePlanner(-1));
   press(VK_RETURN);
   CHECK(waitLabel(MAP + MC_FIRST + 1, L"2. Kiko's Place!") && currentSave() &&
         !strcmp(saved.rooms.slots[1].name, title));
@@ -262,7 +262,7 @@ int main(void) {
   click(room, PAGE + EC_NEXT);
   CHECK(checkPage(1));
   pick(FLOORING, 6);
-  CHECK(resumePlanner() && checkPage(1));
+  CHECK(resumePlanner(1));
   puts("PASS minimize and relaunch in Rooms and Decorate, no duplicate pet "
        "or lost draft");
   click(room, PAGE + EC_NEXT);
@@ -333,10 +333,7 @@ int main(void) {
   // Hidden swatches are inert. The keyboard shortcut still finds a favorite.
   click(room, PAGE + EC_FIND);
   CHECK(checkPage(DETAILS_PAGE));
-  press('F');
-  for (int i = 0; i < 200 && !shown(PAGE + EC_FIND); i++)
-    Sleep(10);
-  CHECK(checkPage(0));
+  CHECK(pressPage('F', 0));
   click(room, PAGE + EC_NEXT);
   click(room, PAGE + EC_FIND);
   CHECK(checkPage(0));
@@ -352,16 +349,10 @@ int main(void) {
   for (int k = 0; k < DETAIL_ROWS; k++)
     CHECK(saved.decor.detail[k] == (k == WALL_PRINT ? PET_PRINT : k));
   click(room, DECORATE);
-  press('O');
-  for (int i = 0; i < 200 && !shown(PAGE + EC_YARD); i++)
-    Sleep(10);
-  CHECK(checkPage(YARD_PAGE));
+  CHECK(pressPage('O', YARD_PAGE));
   click(room, PAGE + EC_YARD + INSIDE);
   CHECK(waitLabel(ROOMS, L"Change window view"));
-  press('D');
-  for (int i = 0; i < 200 && !shown(PAGE + EC_DETAIL); i++)
-    Sleep(10);
-  CHECK(checkPage(DETAILS_PAGE));
+  CHECK(pressPage('D', DETAILS_PAGE));
   click(room, PAGE + detailButton(WEATHER, 4));
   click(room, CANCEL_LAYOUT);
   CHECK(currentSave() && saved.decor.yard == ISLAND &&

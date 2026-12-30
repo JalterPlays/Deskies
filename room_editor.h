@@ -519,6 +519,72 @@ static inline int startArranging(RoomEditor *e, int x, int y) {
   }
   return 1;
 }
+// Let the player move the bed, bowl and ball upstairs together. Reserve
+// room for the objects on both sides of the pointer before moving anything.
+// The two neighbors settle first so an existing gap costs no movement.
+static inline int arrangeLoft(Space *s, Layer moving, int x) {
+  World *w = &s->world;
+  Box shelf = w->windows[1];
+  if (moving < BED || moving > BALL || shelf.id != LOFT_ID)
+    return 0;
+  struct Slot {
+    Layer kind;
+    int x, radius, low, high;
+  } row[BALL - BED + 1];
+  int n = 0;
+  for (Layer k = BED; k <= BALL; k++) {
+    const Item *a = &s->toys.items[k];
+    if (k != moving && (!a->visible || a->support != LOFT_ID))
+      continue;
+    int target = k == moving ? x : (int)roundf(a->x);
+    int radius = halfWidth(k) * w->scale;
+    int margin = fmaxf(radius, 9 * w->scale);
+    int i = n++;
+    while (i && row[i - 1].x > target) {
+      row[i] = row[i - 1];
+      i--;
+    }
+    row[i] =
+        (struct Slot){k, target, radius, shelf.x + margin, shelf.r - margin};
+  }
+  int gap[BALL - BED + 1] = {0}, index = 0;
+  for (int j = 1; j < n; j++) {
+    if (row[j].kind == moving)
+      index = j;
+    gap[j] = row[j - 1].radius + row[j].radius + 7;
+    row[j].low = fmaxf(row[j].low, row[j - 1].low + gap[j]);
+  }
+  for (int j = n - 1; j > 0; j--)
+    row[j - 1].high = fminf(row[j - 1].high, row[j].high - gap[j]);
+  if (row[0].low > row[0].high)
+    return 0;
+  for (int j = 0; j < index; j++) {
+    row[j].x = clamp(row[j].x, row[j].low, row[j].high);
+    row[j + 1].low = row[j].x + gap[j + 1];
+  }
+  // An insertion between two items also needs clearance on the far side.
+  for (int j = index + 1; j < n; j++)
+    row[j].low = row[j - 1].low + gap[j];
+  for (int j = n - 1; j > index; j--) {
+    row[j].x = clamp(row[j].x, row[j].low, row[j].high);
+    row[j - 1].high = row[j].x - gap[j];
+  }
+  row[index].x = clamp(x, row[index].low, row[index].high);
+  for (int j = 0; j < n; j++)
+    if (!fitsLedge(w, 1, row[j].kind, row[j].x))
+      return 0;
+  for (int j = 0; j < n; j++) {
+    Item *a = &s->toys.items[row[j].kind];
+    if (row[j].kind != moving && a->x == row[j].x)
+      continue;
+    a->base = shelf;
+    a->support = shelf.id;
+    a->x = row[j].x;
+    a->y = shelf.y;
+    a->vx = a->vy = a->squash = 0;
+  }
+  return 1;
+}
 // Snap to a support that can actually hold this item. Search for the
 // nearest open slot on that support before considering the other one.
 static inline void placeInRoom(Space *s, Layer k, int x, int y) {
@@ -527,6 +593,8 @@ static inline void placeInRoom(Space *s, Layer k, int x, int y) {
   float best = INFINITY;
   int choiceX = 0, choiceY = 0;
   int loft = s->world.count > 1 && x >= LOFT_LEFT - 80 && y < LOFT_Y + 98;
+  if (loft && arrangeLoft(s, k, x))
+    return;
   int sill = !loft && y < SILL_Y + 74;
   // Prefer the surface under the pointer. Only offer the upstairs
   // shelf when dragging there, so a low drop stays downstairs.
@@ -574,8 +642,12 @@ static inline void arrangeAt(RoomEditor *e, int x, int y) {
     slidePiece(d, e->selected, (x + e->shiftX) / 2);
   } else if (e->moving == MOVE_RUG)
     d->rugX = (int)clamp((x + e->shiftX) / 2, RUG_MIN, rugEnd(d));
-  else
+  else {
+    // A pass across the loft can shift neighboring items in the preview.
+    // Only the final drop counts. Leaving the shelf puts its occupants back.
+    e->draft.room.toys = e->history[e->index].toys;
     placeInRoom(&e->draft.room, (Layer)e->moving, x + e->shiftX, y + e->shiftY);
+  }
 }
 static inline void endArranging(RoomEditor *e, int cancel) {
   if (!e->moving)

@@ -1,5 +1,5 @@
 // Drive the real panel, decorator and layered windows from a temporary
-// profile on an isolated display. All input is addressed to the child.
+// profile on an isolated display. Only Deskies and our test window get input.
 #include "window_fixture.h"
 #include "../room_menu.h"
 
@@ -46,13 +46,6 @@ static int panelPage(int picking) {
     Sleep(10);
   }
   return 0;
-}
-static int petRowId(int i, int invite) {
-  if (i == SUNNY)
-    return 541 + invite;
-  if (i >= MISO)
-    return 570 + 2 * (i - MISO) + invite;
-  return (invite ? INVITE : CHOOSE) + i;
 }
 static int showPet(int i) {
   int id = petRowId(i, 0);
@@ -159,7 +152,139 @@ static int restored(Species id, PetSet mask) {
          back.family.adopted == EVERY_PET &&
          firstOfKind(&back.decor, FIRE_NEST) >= 0;
 }
-int main(void) {
+// Run this separately on an isolated Windows display. The test owns the
+// borderless window. Only the test's own window and Deskies receive input.
+enum { OPTIONS = 217, FRONT = 528, BEHIND = 529, SURFACES = PET_COUNT + 3 };
+static int groupProfile(int width, int height) {
+  World area = {.area = {0, 0, width, height, 0}, .scale = 3};
+  Home h;
+  Pet p;
+  emptyProfile(&h, &p, &area);
+  h.indoors = 0;
+  h.behind = 1;
+  h.family.adopted = EVERY_PET;
+  h.family.company = EVERY_PET ^ petBit(MOCHI);
+  p.species = MOCHI;
+  enterSpace(&h, &p);
+  setOutAll(&h.desk.world, &h.desk.toys, &p);
+  SessionRecord record;
+  return encodeSession(&record, &h, &p) &&
+         writeProfile(&files, record.bytes, SESSION_SIZE);
+}
+static int displayChoice(int id) {
+  HWND b = GetDlgItem(panel, id);
+  if (!b || !IsWindowVisible(b) || !IsWindowEnabled(b))
+    return 0;
+  // The foreground app must keep focus during this test. Use the same
+  // notification as the button without giving keyboard focus to Settings.
+  SendMessage(panel, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), (LPARAM)b);
+  return waitTitle(id == FRONT ? "In front of the active window"
+                               : "Behind the active window");
+}
+static int groupOrder(HWND screen, HWND *layer, int behind, int topmost) {
+  if (GetForegroundWindow() != screen ||
+      !!(GetWindowLong(screen, GWL_EXSTYLE) & WS_EX_TOPMOST) != topmost)
+    return 0;
+  RECT frame, box, intersection;
+  if (!GetWindowRect(screen, &frame))
+    return 0;
+  // One walk through the window list checks every surface. Bound the
+  // traversal because a window can move while the test collects samples.
+  int match = 0, below = 0, count = 0;
+  unsigned char seen[SURFACES] = {0};
+  for (HWND w = GetTopWindow(NULL); w && count++ < 2048;
+       w = GetWindow(w, GW_HWNDNEXT)) {
+    if (w == screen) {
+      below = 1;
+      continue;
+    }
+    for (int i = 0; i < SURFACES; i++) {
+      if (w != layer[i])
+        continue;
+      LONG flags = GetWindowLong(w, GWL_EXSTYLE);
+      if (seen[i] || below != behind || !IsWindowVisible(w) ||
+          !(flags & WS_EX_LAYERED) || !!(flags & WS_EX_TOPMOST) == behind ||
+          !GetWindowRect(w, &box) ||
+          !IntersectRect(&intersection, &frame, &box))
+        return 0;
+      seen[i] = 1;
+      match++;
+      break;
+    }
+  }
+  return below && match == SURFACES && GetForegroundWindow() == screen;
+}
+static int waitForGroup(HWND screen, HWND *layer, int behind, int topmost) {
+  int stable = 0;
+  ULONGLONG deadline = GetTickCount64() + 10000;
+  do {
+    MSG message;
+    while (PeekMessage(&message, NULL, 0, 0, PM_REMOVE)) {
+      TranslateMessage(&message);
+      DispatchMessage(&message);
+    }
+    stable = groupOrder(screen, layer, behind, topmost) ? stable + 1 : 0;
+    if (stable == 25) {
+      printf("PASS %d surfaces %s a %s borderless window, 25 consecutive "
+             "samples with focus retained\n",
+             SURFACES, behind ? "behind" : "in front of",
+             topmost ? "topmost" : "normal");
+      return 1;
+    }
+    Sleep(14);
+  } while (GetTickCount64() < deadline);
+  fprintf(stderr,
+          "Foreground %d, stable %d, expected behind %d and topmost %d\n",
+          GetForegroundWindow() == screen, stable, behind, topmost);
+  return 0;
+}
+static int borderlessGroup(void) {
+  int ok = 0, width = GetSystemMetrics(SM_CXSCREEN),
+      height = GetSystemMetrics(SM_CYSCREEN);
+  HWND screen = NULL;
+  CHECK(groupProfile(width, height) && launch(0));
+  click(panel, OPTIONS);
+  CHECK(waitTitle("Behind the active window") &&
+        visibleFriends(EVERY_PET ^ petBit(MOCHI)));
+  HWND layer[SURFACES] = {0};
+  for (int i = 0; i < PET_COUNT; i++)
+    layer[i] = i == MOCHI ? cat : guest(i);
+  layer[PET_COUNT] = bed;
+  layer[PET_COUNT + 1] = bowl;
+  layer[PET_COUNT + 2] = ball;
+  for (int i = 0; i < SURFACES; i++) {
+    DWORD pid = 0;
+    CHECK(layer[i] && GetWindowThreadProcessId(layer[i], &pid) &&
+          pid == child.dwProcessId);
+    for (int j = 0; j < i; j++)
+      CHECK(layer[i] != layer[j]);
+  }
+  screen =
+      CreateWindow(L"STATIC", L"Deskies borderless test", WS_POPUP | WS_VISIBLE,
+                   0, 0, width, height, NULL, NULL, NULL, NULL);
+  RECT r;
+  CHECK(screen && GetWindowRect(screen, &r) && r.left == 0 && r.top == 0 &&
+        r.right == width && r.bottom == height);
+  SetForegroundWindow(screen);
+  CHECK(waitForGroup(screen, layer, 1, 0));
+  CHECK(displayChoice(FRONT) && waitForGroup(screen, layer, 0, 0));
+  UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+  CHECK(SetWindowPos(screen, HWND_TOPMOST, 0, 0, 0, 0, flags));
+  CHECK(waitForGroup(screen, layer, 0, 1));
+  CHECK(displayChoice(BEHIND) && waitForGroup(screen, layer, 1, 1));
+  CHECK(SetWindowPos(screen, HWND_NOTOPMOST, 0, 0, 0, 0, flags));
+  CHECK(waitForGroup(screen, layer, 1, 0));
+  CHECK(displayChoice(FRONT) && waitForGroup(screen, layer, 0, 0));
+  CHECK(quit());
+  ok = 1;
+cleanup:
+  if (screen)
+    DestroyWindow(screen);
+  return ok;
+}
+int main(int argc, char **argv) {
+  if (argc > 2 || (argc == 2 && strcmp(argv[1], "--borderless")))
+    return 2;
   int status = 1;
   SetProcessDPIAware();
   setvbuf(stdout, NULL, _IONBF, 0);
@@ -167,7 +292,12 @@ int main(void) {
   // against that scaled grid, including on small desktops.
   CHECK(GetSystemMetrics(SM_CXSCREEN) >= 800 &&
         GetSystemMetrics(SM_CYSCREEN) >= 600);
-  CHECK(isolatedHome(&files) && seedFamily(&files, 0) && launch(1));
+  CHECK(isolatedHome(&files));
+  if (argc == 2) {
+    status = borderlessGroup() ? 0 : 1;
+    goto cleanup;
+  }
+  CHECK(seedFamily(&files, 0) && launch(1));
   CHECK(panelPage(0));
   for (int i = 0; i < PET_COUNT; i++)
     CHECK(!guest(i));

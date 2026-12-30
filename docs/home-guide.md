@@ -47,7 +47,9 @@ Use the arrows at the top of the picker, the wheel or **Page Up / Page Down**. T
 | 8 · Details | Press **D** for lighting, weather, string lights, curtains, wall art and shelf ornaments. **Pet portrait** captures the current Deskie and coat so you can hang other pets’ pictures in other rooms. |
 | View | Click **View**, press **V** to cycle forward or **Shift+V** to go back. Indoor rooms have 16 animated views, yards have eight. |
 
-Drag furniture to reorder it. Select a piece and press **Delete**, click **Remove**, or right-click the piece. Drag the bed, bowl and ball onto the floor, windowsill, bench or loft. **Ctrl+Z** and **Ctrl+Y** undo and redo changes. **Ctrl+S** or **Save layout** commits the draft. **Cancel** discards it. With a drag in progress, Esc first cancels the drag.
+Drag furniture to reorder it. Select a piece and press **Delete**, click **Remove**, or right-click the piece. Drag the bed, bowl and ball onto the floor, windowsill, bench or loft. All three fit upstairs together. Drag one past the others to change their order. If the spot is tight, its neighbors slide aside. Dragging away from the loft before you let go puts the other items back.
+
+**Ctrl+Z** and **Ctrl+Y** undo and redo changes. Each drop counts as one change, including any items it moved. **Ctrl+S** or **Save layout** commits the draft. **Cancel** discards it. With a drag in progress, Esc first cancels the drag.
 
 ## Starting themes
 

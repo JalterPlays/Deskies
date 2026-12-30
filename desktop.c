@@ -160,24 +160,24 @@ static void paintLayer(int k) {
 // Demote out of the topmost band before inserting behind a normal window.
 static void stackDeskies(int changed) {
   static HWND previous, previousActive;
-  static int wasBehind = -1;
+  static int wasBehind = -1, wasTopmost;
   if (home.indoors && !home.trip.active)
     return;
   int behind = home.behind;
   HWND active = GetForegroundWindow();
   HWND anchor = HWND_TOPMOST;
-  // A newly activated always-on-top app can move above our own topmost
-  // surfaces. Raise them once on a switch, without fighting other overlays.
-  if (!behind && active && active != previousActive &&
-      (GetWindowLong(active, GWL_EXSTYLE) & WS_EX_TOPMOST))
+  // The same foreground window can switch to always-on-top in place.
+  // Raise Deskies once on a change, without fighting other overlays.
+  int topmost = active && (GetWindowLong(active, GWL_EXSTYLE) & WS_EX_TOPMOST);
+  if (!behind && topmost && (active != previousActive || !wasTopmost))
     changed = 1;
   previousActive = active;
+  wasTopmost = topmost;
   if (behind) {
     DWORD owner = 0;
     GetWindowThreadProcessId(active, &owner);
     if (active && IsWindowVisible(active) && !IsIconic(active) &&
-        !desktopSurface(active) &&
-        !(GetWindowLong(active, GWL_EXSTYLE) & WS_EX_TOPMOST) &&
+        !desktopSurface(active) && !topmost &&
         (owner != GetCurrentProcessId() || active == controls.hwnd ||
          active == house.hwnd))
       anchor = active;
@@ -884,12 +884,10 @@ static void command(int action, Layer k) {
   if (action == CMD_JUMP)
     jumpCommand(&space->world, &p);
 }
-static void showMenu(HWND h, Layer k, POINT q) {
-  if (!home.indoors)
-    scan();
+static HMENU actionMenu(Layer k) {
   HMENU m = CreatePopupMenu();
   if (!m)
-    return;
+    return NULL;
   if (k == CAT) {
     AppendMenu(m, 0, CMD_STAY, p.paused ? L"Resume roaming" : L"Stay here");
     UINT grounded = p.support ? MF_ENABLED : MF_GRAYED;
@@ -946,8 +944,13 @@ static void showMenu(HWND h, Layer k, POINT q) {
     toWide(trick, 20, pets[p.species].trick);
     swprintf(label, 40, L"Trick - %ls", trick);
     AppendMenu(m, 0, CMD_TRICK, label);
-    if (home.indoors && firstOfKind(&home.decor, favoriteOf(p.species)) >= 0) {
-      toWide(label, 40, favoriteAction(favoriteOf(p.species)));
+    // The sofa and box already have their own commands above, including
+    // when they're Bean's or Pepper's favorite. Only add an extra action
+    // for furniture without a dedicated command.
+    int kind = favoriteOf(p.species);
+    const char *extra = favoriteAction(kind);
+    if (home.indoors && extra && firstOfKind(&home.decor, kind) >= 0) {
+      toWide(label, 40, extra);
       AppendMenu(m, 0, CMD_FAVORITE, label);
     }
   }
@@ -970,6 +973,14 @@ static void showMenu(HWND h, Layer k, POINT q) {
                  ? L"Update available..."
                  : L"Check for updates...");
   AppendMenu(m, 0, CMD_QUIT, L"Quit Deskies");
+  return m;
+}
+static void showMenu(HWND h, Layer k, POINT q) {
+  if (!home.indoors)
+    scan();
+  HMENU m = actionMenu(k);
+  if (!m)
+    return;
   menu = 1;
   SetForegroundWindow(h);
   int action =

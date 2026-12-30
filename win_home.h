@@ -21,7 +21,7 @@ typedef struct {
   const Home *home;
   const Pet *pet;
   RoomView view;
-  int scale, keyboard, route, width;
+  int scale, keyboard, route, width, canvas;
   ULONGLONG lastPaint;
   void (*travel)(void);
   void (*invite)(int, int);
@@ -117,15 +117,15 @@ static void drawHomeWindow(void) {
   if (house.editor.active)
     renderPicker(&house.editor);
 }
-static void refreshHome(int force) {
+static void refreshHomeAt(int force, const RECT *position) {
   HomeWindow *v = &house;
   if (!homeVisible())
     return;
   ULONGLONG now = GetTickCount64();
   const Home *h = v->home;
-  if (v->width != homeWidth())
-    fitHome(NULL);
-  if (!force && now - v->lastPaint < (h->indoors || v->editor.active ? 30 : 80))
+  int fit = position || v->width != homeWidth();
+  if (!force && !fit &&
+      now - v->lastPaint < (h->indoors || v->editor.active ? 30 : 80))
     return;
   v->lastPaint = now;
   RoomEditor *e = &v->editor;
@@ -184,7 +184,7 @@ static void refreshHome(int force) {
     if (!!IsWindowVisible(v->swatch[EC_REMOVE]) != remove) {
       if (!remove && GetFocus() == v->swatch[EC_REMOVE])
         SetFocus(v->hwnd);
-      ShowWindow(v->swatch[EC_REMOVE], remove ? SW_SHOWNOACTIVATE : SW_HIDE);
+      showPageControl(v->swatch[EC_REMOVE], remove);
     }
     if (!!IsWindowEnabled(v->button[HC_EDIT]) != (e->index > 0))
       EnableWindow(v->button[HC_EDIT], e->index > 0);
@@ -195,9 +195,15 @@ static void refreshHome(int force) {
   v->map.focus = v->keyboard ? mapFromWindow(GetFocus()) : MC_NONE;
   v->ui.focus = v->keyboard ? homeFromWindow(GetFocus()) : HC_NONE;
   drawHomeWindow();
+  // Build the new frame before exposing any extra space on screen.
+  if (fit)
+    fitHome(position);
+  // Like the panel, Home paints the artwork and button faces in one pass.
+  // The native buttons still handle focus, keyboard, clicks and accessibility.
   RedrawWindow(v->hwnd, NULL, NULL,
-               RDW_INVALIDATE | RDW_ALLCHILDREN | (force ? RDW_UPDATENOW : 0));
+               RDW_INVALIDATE | RDW_NOCHILDREN | (force ? RDW_UPDATENOW : 0));
 }
+static void refreshHome(int force) { refreshHomeAt(force, NULL); }
 static void homeRegion(HDC dc, int x, int y) {
   BITMAPINFO bitmap = {0};
   bitmap.bmiHeader = (BITMAPINFOHEADER){.biSize = sizeof(BITMAPINFOHEADER),
@@ -240,34 +246,37 @@ static void fitHome(const RECT *preferred) {
                 a.right - homeWidth() * s),
       y = clamp(preferred ? preferred->top : r.top, a.top,
                 a.bottom - HOME_H * s);
-  int resize = s != house.scale || house.width != homeWidth() ||
-               r.right - r.left != homeWidth() * s;
-  if (!resize && x == r.left && y == r.top &&
+  int canvas = canvasWidth(house.home);
+  int layout = s != house.scale || canvas != house.canvas;
+  if (!layout && house.width == homeWidth() && x == r.left && y == r.top &&
       r.right - r.left == homeWidth() * s && r.bottom - r.top == HOME_H * s)
     return;
   house.scale = s;
   house.width = homeWidth();
-  SetWindowPos(house.hwnd, NULL, x, y, homeWidth() * s, HOME_H * s,
-               SWP_NOZORDER | SWP_NOACTIVATE);
-  if (resize) {
+  house.canvas = canvas;
+  // Opening the picker usually just adds a strip beside the room. Only
+  // reposition its hundreds of hit targets if the room or scale changed.
+  if (layout) {
     for (HomeControl k = HC_TRAVEL; k < HC_COUNT; k++) {
       ButtonRect b = homeButtons[k];
       SetWindowPos(house.button[k], NULL, b.x * s, b.y * s, b.w * s, b.h * s,
-                   SWP_NOZORDER | SWP_NOACTIVATE);
+                   SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
     }
     for (int k = EC_FIRST; k < EC_COUNT; k++) {
       ButtonRect b = editButton((EditControl)k);
       b.x += wing(&house.home->decor);
       SetWindowPos(house.swatch[k], NULL, b.x * s, b.y * s, b.w * s, b.h * s,
-                   SWP_NOZORDER | SWP_NOACTIVATE);
+                   SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
     }
     for (MapControl k = MC_FIRST; k < MC_COUNT; k++) {
       ButtonRect b = mapButton(house.home, k);
       SetWindowPos(house.roomButtons[k], NULL, b.x * s, b.y * s, b.w * s,
-                   b.h * s, SWP_NOZORDER | SWP_NOACTIVATE);
+                   b.h * s, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
     }
-    house.lastPaint = 0;
   }
+  SetWindowPos(house.hwnd, NULL, x, y, homeWidth() * s, HOME_H * s,
+               SWP_NOZORDER | SWP_NOACTIVATE);
+  house.lastPaint = 0;
 }
 static void openHome(void) {
   ShowWindow(house.hwnd, IsIconic(house.hwnd) ? SW_RESTORE : SW_SHOW);
@@ -300,7 +309,7 @@ static void showBook(void) {
                (c != EC_REMOVE || (unsigned)e->selected < e->draft.decor.count);
     if (!show && GetFocus() == house.swatch[c])
       SetFocus(house.hwnd);
-    ShowWindow(house.swatch[c], show ? SW_SHOWNOACTIVATE : SW_HIDE);
+    showPageControl(house.swatch[c], show);
   }
 }
 static void openBook(EditControl c) {
@@ -317,6 +326,14 @@ static void openBook(EditControl c) {
         house.swatch[swatchFor(FURNITURE, favoriteOf(house.editor.species))]);
   }
   refreshHome(1);
+}
+// Present the existing panel art immediately on return from a planner,
+// then synchronize any changes to the controls and meters.
+static void restoreCarePanel(void) {
+  ShowWindow(controls.hwnd, SW_SHOWNOACTIVATE);
+  RedrawWindow(controls.hwnd, NULL, NULL,
+               RDW_INVALIDATE | RDW_NOCHILDREN | RDW_UPDATENOW);
+  refreshPanel(0, 1);
 }
 static void editorMode(EditControl action) {
   HomeWindow *v = &house;
@@ -351,12 +368,9 @@ static void editorMode(EditControl action) {
   v->keyboard = 0;
   SetFocus(v->hwnd);
   showBook();
-  fitHome(!e->active && v->restorePosition ? &v->beforeEdit : NULL);
-  refreshHome(1);
-  if (!e->active && v->restorePanel) {
-    ShowWindow(controls.hwnd, SW_SHOWNOACTIVATE);
-    refreshPanel(0, 1);
-  }
+  refreshHomeAt(1, !e->active && v->restorePosition ? &v->beforeEdit : NULL);
+  if (!e->active && v->restorePanel)
+    restoreCarePanel();
 }
 static void editorTick(float dt) {
   RoomEditor *e = &house.editor;
@@ -429,7 +443,7 @@ static void showRoomControls(void) {
     }
     if (!show && GetFocus() == w)
       SetFocus(v->hwnd);
-    ShowWindow(w, show ? SW_SHOWNOACTIVATE : SW_HIDE);
+    showPageControl(w, show);
   }
 }
 static void roomCommand(MapControl k) {
@@ -455,13 +469,10 @@ static void roomCommand(MapControl k) {
     v->keyboard = 0;
     SetFocus(v->hwnd);
   }
-  fitHome(NULL);
   showRoomControls();
   refreshHome(1);
-  if (!m->page && v->restorePanel) {
-    ShowWindow(controls.hwnd, SW_SHOWNOACTIVATE);
-    refreshPanel(0, 1);
-  }
+  if (!m->page && v->restorePanel)
+    restoreCarePanel();
 }
 // Follow the same transactional path as Visit in Rooms. If the save fails,
 // keep the old room and open the browser so the player can retry.
@@ -484,7 +495,6 @@ static void jumpRoom(int forward) {
     SetFocus(v->hwnd);
     showRoomControls();
   }
-  fitHome(NULL);
   refreshHome(1);
   if (!v->map.page && panelVisible())
     refreshPanel(0, 1);
@@ -527,6 +537,8 @@ static LRESULT CALLBACK homeEvents(HWND h, UINT message, WPARAM key,
     fitHome(NULL);
     refreshHome(1);
     return 0;
+  case WM_CTLCOLORBTN:
+    return (LRESULT)GetStockObject(NULL_BRUSH);
   case WM_ERASEBKGND:
     return 1;
   case WM_PAINT: {
@@ -577,6 +589,11 @@ static LRESULT CALLBACK homeEvents(HWND h, UINT message, WPARAM key,
     break;
   }
   case WM_DRAWITEM: {
+    // SetWindowText and EnableWindow can request a button redraw before
+    // the new room has been laid out. Never sample the old, narrower bitmap
+    // using the new positions. The pending parent paint covers the button.
+    if (v->width != homeWidth())
+      return TRUE;
     DRAWITEMSTRUCT *dis = (DRAWITEMSTRUCT *)data;
     MapControl mk = mapFromWindow(dis->hwndItem);
     if (mk && v->map.page) {
@@ -986,16 +1003,17 @@ static int createHomeWindow(HINSTANCE instance, const Home *home,
   int s = roomScale((RECT){a.x, a.y, a.r, a.b});
   v->scale = s;
   v->width = homeWidth();
+  v->canvas = canvasWidth(home);
   int x = clamp(a.x + s * 12, a.x, a.r - homeWidth() * s),
       y = clamp(a.y + s * 12, a.y, a.b - HOME_H * s);
   const WCHAR *name = L"DeskiesHome";
   if (!registerDeskiesClass(instance, name, homeEvents,
                             LoadCursor(NULL, IDC_ARROW)))
     return 0;
-  v->hwnd = CreateWindowEx(
-      WS_EX_APPWINDOW, name, L"Deskies Home",
-      WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU | WS_CLIPCHILDREN, x, y,
-      homeWidth() * s, HOME_H * s, NULL, NULL, instance, NULL);
+  v->hwnd =
+      CreateWindowEx(WS_EX_APPWINDOW, name, L"Deskies Home",
+                     WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU, x, y,
+                     homeWidth() * s, HOME_H * s, NULL, NULL, instance, NULL);
   if (!v->hwnd)
     return 0;
   setWindowIcons(v->hwnd);

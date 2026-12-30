@@ -12,7 +12,7 @@ WIN_HEADERS = roaming.h win_desktop.h win_settings.h resources.h win_panel.h win
 WIN_LIBS = -luser32 -lgdi32 -lcomdlg32 -ldwmapi -lwinhttp -lbcrypt -lversion -lshell32
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
-.PHONY: climbing smoke-displays smoke-settings all test sanitize preview windows smoke lineup soak release smoke-updates smoke-progress smoke-friendship smoke-weight friendship
+.PHONY: test-appearances smoke-collection climbing smoke-displays smoke-settings all test sanitize preview windows smoke lineup soak release smoke-updates smoke-progress smoke-friendship smoke-weight friendship
 all: test windows preview
 
 build:
@@ -126,6 +126,13 @@ build/test-guests: tests/guests.c tests/family_fixture.h $(HEADERS) $(PANEL_HEAD
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-rooms: tests/rooms.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+# Full Free Play cross-product. Run explicitly so routine builds stay fast.
+test-appearances: build/test-appearances
+	build/test-appearances
+
+build/test-appearances: tests/appearances.c tests/family_fixture.h roaming.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-family: tests/family.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
@@ -339,14 +346,27 @@ build/restart.exe: tests/windows_restart.c tests/save_fixture.h $(HOME_HEADERS) 
 build/home.exe: tests/windows_home.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
 
-build/rooms.exe: tests/windows_rooms.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
+build/rooms.exe: tests/windows_rooms.c tests/room_fixture.h tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
 
 build/family.exe: tests/windows_family.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
 
-# Run only on a disposable virtual display, never on the current desktop.
-smoke: windows build/smoke.exe build/restart.exe build/home.exe build/family.exe build/rooms.exe
+build/collection.exe: tests/windows_collection.c tests/room_fixture.h tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
+	$(WINCC) $(WARN) -O1 -s $< -luser32 -o $@
+
+build/menus.exe: tests/windows_menus.c desktop.c $(WIN_HEADERS) $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
+	$(WINCC) $(WARN) -O1 -s $< $(WIN_LIBS) -o $@
+
+# Run only on disposable virtual displays. The full collection tour runs in
+# real time, so keep it separate from the faster release checks.
+smoke-collection: windows build/collection.exe
+	cd build && timeout 600 xvfb-run -a -s '-screen 0 1280x800x24' wine64 collection.exe designs
+	cd build && timeout 2400 xvfb-run -a -s '-screen 0 1280x800x24' wine64 collection.exe favorites
+	cd build && timeout 2400 xvfb-run -a -s '-screen 0 1280x800x24' wine64 collection.exe climbs
+
+smoke: windows build/smoke.exe build/restart.exe build/home.exe build/family.exe build/rooms.exe build/menus.exe
+	cd build && timeout 90 xvfb-run -a -s '-screen 0 1280x800x24' wine64 menus.exe
 	cd build && timeout 165 xvfb-run -a -s '-screen 0 1280x800x24' bash -ec 'wine64 smoke.exe && wine64 restart.exe && wine64 home.exe'
 	cd build && timeout 100 xvfb-run -a -s '-screen 0 1280x800x24' wine64 family.exe
 	cd build && timeout 180 xvfb-run -a -s '-screen 0 1280x800x24' wine64 rooms.exe

@@ -102,7 +102,9 @@ static int rowFromWindow(HWND h) {
   return ROW_NONE;
 }
 static void toWide(WCHAR *out, int size, const char *text) {
-  MultiByteToWideChar(CP_UTF8, 0, text, -1, out, size);
+  if (size > 0 &&
+      (!text || !MultiByteToWideChar(CP_UTF8, 0, text, -1, out, size)))
+    out[0] = 0;
 }
 // Move the native hit targets between pages without erasing each one.
 // The parent commits the whole updated pixel canvas in a single paint.

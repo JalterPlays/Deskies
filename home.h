@@ -9,8 +9,10 @@ enum {
   ROOM_W = 640,
   ROOM_H = 560,
   SILL_Y = 364,
-  LOFT_LEFT = 656,
-  LOFT_RIGHT = 936,
+  // Leave a lip at both edges of the 320-unit wing. The 300-unit loft
+  // has room for all three physical items in any order, with gaps.
+  LOFT_LEFT = 650,
+  LOFT_RIGHT = 950,
   LOFT_Y = 158,
   LADDER_END = 464,
   HOME_W = 326,

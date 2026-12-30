@@ -77,6 +77,8 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(final[:2], ("releases/81", "PATCH"))
             self.assertFalse(final[2]["draft"])
             self.assertEqual(final[2]["make_latest"], expected)
+            for guide in ("field-guide", "home-guide"):
+                self.assertIn(f"/blob/{self.tag}/docs/{guide}.md)", final[2]["body"])
 
     def test_push_title_is_plain_text_from_this_commit_only(self):
         path = self.folder / "push.json"

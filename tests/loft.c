@@ -91,13 +91,98 @@ static void place(Layer k, int x) {
   assert(b->support == LOFT_ID && applyDecor(&e, &home, &p));
   assert(!resizeRoom(&home, &p, 0));
 }
-static void actions(void) {
+static const Layer orders[6][3] = {{BED, BOWL, BALL}, {BED, BALL, BOWL},
+                                   {BOWL, BED, BALL}, {BOWL, BALL, BED},
+                                   {BALL, BOWL, BED}, {BALL, BED, BOWL}};
+static void checkRow(Space *space, int n) {
+  int upstairs = 0;
+  for (Layer k = BED; k <= BALL; k++) {
+    Item *a = &space->toys.items[k];
+    if (a->support != LOFT_ID)
+      continue;
+    upstairs++;
+    assert(a->visible && a->base.id == LOFT_ID && a->y == LOFT_Y &&
+           fitsLedge(&space->world, 1, k, a->x));
+    for (Layer j = BED; j < k; j++) {
+      Item *b = &space->toys.items[j];
+      if (b->support == LOFT_ID)
+        assert(fabsf(b->x - a->x) >= (halfWidth(k) + halfWidth(j)) * 3 + 7);
+    }
+  }
+  assert(upstairs == n);
+}
+static void shareLoft(void) {
+  int drops = 0;
+  for (int order = 0; order < 6; order++) {
+    here(KIKO, 0);
+    e = (RoomEditor){0};
+    assert(beginDecorating(&e, &home));
+    const Layer *row = orders[order];
+    for (int j = 0; j < 3; j++) {
+      Layer k = row[j];
+      Item a = e.draft.room.toys.items[k];
+      Layout before = readLayout(&e);
+      int x = j == 0 ? 800 : LOFT_RIGHT;
+      for (int cancel = 1; cancel >= 0; cancel--) {
+        assert(startArranging(&e, a.x, a.y - 10));
+        assert((int)e.moving == (int)k);
+        arrangeAt(&e, x, LOFT_Y - 10);
+        checkRow(&e.draft.room, j + 1);
+        // Previewing a crowded shelf, then dragging away, must not
+        // permanently move the two objects that were already there.
+        arrangeAt(&e, 320, ROOM_H - 10);
+        checkRow(&e.draft.room, j);
+        for (Layer other = BED; other <= BALL; other++)
+          if (other != k)
+            assert(samePlacement(&before.toys.items[other],
+                                 &e.draft.room.toys.items[other]));
+        arrangeAt(&e, x, LOFT_Y - 10);
+        endArranging(&e, cancel);
+        if (!cancel)
+          undoDecor(&e, -1);
+        Layout after = readLayout(&e);
+        assert(e.index == j && sameLayout(&before, &after));
+      }
+      undoDecor(&e, 1);
+      assert(e.index == j + 1);
+      checkRow(&e.draft.room, j + 1);
+    }
+    const Item *a = e.draft.room.toys.items;
+    assert(a[row[0]].x < a[row[1]].x && a[row[1]].x < a[row[2]].x);
+    assert(applyDecor(&e, &home, &p));
+    saveAndLoad();
+    checkRow(s, 3);
+    assert(!resizeRoom(&home, &p, 0));
+    assert(addRoom(&home, &p, STUDIO));
+    saveAndLoad();
+    assert(goToRoom(&home, &p, 0));
+    checkRow(s, 3);
+    // Try every integer horizontal drop point from just left of the
+    // ladder to beyond the right edge, moving each item in turn.
+    for (int x = LOFT_LEFT - 80; x <= 960; x++)
+      for (Layer k = BED; k <= BALL; k++) {
+        placeInRoom(s, k, x, LOFT_Y);
+        checkRow(s, 3);
+        drops++;
+      }
+  }
+  printf("PASS %d crowded loft drops, all six item orders, preview, cancel, "
+         "undo, redo and active and inactive reloads\n",
+         drops);
+}
+static void actions(int packed) {
   for (int id = 0; id < PET_COUNT; id++)
     for (int build = -2; build <= 2; build++)
       for (Layer k = BED; k <= BALL; k++) {
         here(id, build);
-        place(k, id % 2 ? LOFT_LEFT : LOFT_RIGHT);
+        if (packed) {
+          const Layer *row = orders[(id + build + 6) % 6];
+          for (int j = 0; j < 3; j++)
+            place(row[j], j == 0 ? 800 : LOFT_RIGHT);
+        } else
+          place(k, id % 2 ? LOFT_LEFT : LOFT_RIGHT);
         saveAndLoad();
+        checkRow(s, packed ? 3 : 1);
         p.x = 73;
         const Item *a = &s->toys.items[k];
         assert(a->support == LOFT_ID && a->base.id == LOFT_ID &&
@@ -135,8 +220,12 @@ static void actions(void) {
                  s->toys.items[BED].support == LOFT_ID);
         }
       }
-  puts("PASS 960 upstairs bed, bowl and ball interactions with editor drags, "
-       "undo, redo, inactive rooms and restarts");
+  if (packed)
+    puts("PASS 960 visits to a fully occupied loft, every item, all 64 pets "
+         "and all five body shapes");
+  else
+    puts("PASS 960 upstairs bed, bowl and ball interactions with editor drags, "
+         "undo, redo, inactive rooms and restarts");
 }
 static void interrupted(void) {
   here(KIKO, 0);
@@ -174,7 +263,9 @@ static void interrupted(void) {
 }
 int main(void) {
   entrances();
-  actions();
+  shareLoft();
+  actions(0);
+  actions(1);
   interrupted();
   return 0;
 }
