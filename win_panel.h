@@ -7,9 +7,10 @@
 // A normal, non-topmost window, separate from the transparent pet surfaces.
 // Real child buttons give keyboard users and accessibility tools named
 // controls.
-enum { BUTTON_ID = 200, ROSTER_ID = 500 };
+enum { BUTTON_ID = 200, NAME_FIELD_ID = 300, ROSTER_ID = 500 };
 typedef struct {
-  HWND hwnd, button[UI_COUNT], row[PAGE_ROW_COUNT];
+  HWND hwnd, button[UI_COUNT], row[PAGE_ROW_COUNT], nameEdit;
+  HFONT nameFont;
   HICON icon, smallIcon;
   const Pet *pet;
   const Toys *toys;
@@ -19,7 +20,8 @@ typedef struct {
   void (*progressAction)(int);
   PanelState ui;
   PanelImage previous;
-  int scale, keyboard, sleeping, laser, clearing, settingOut, route;
+  int scale, keyboard, typingQuery, sleeping, laser, clearing, settingOut,
+      route;
   int lastValue[3], lastSpecies;
   PanelPage shownPage;
   unsigned shownRoster, shownFilter, shownCard;
@@ -121,6 +123,51 @@ static void showPageControl(HWND button, int visible) {
                SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE |
                    SWP_NOREDRAW | (visible ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
 }
+// A native single-line field provides mouse selection, a caret, undo,
+// clipboard and accessibility without capturing input outside the panel.
+static void fitNameField(PanelWindow *v) {
+  int s = v->scale;
+  ButtonRect b = nameField;
+  SetWindowPos(v->nameEdit, NULL, b.x * s, b.y * s, b.w * s, b.h * s,
+               SWP_NOZORDER | SWP_NOACTIVATE);
+  HFONT font =
+      CreateFontW(-13 * s, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+                  DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                  DEFAULT_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+  if (font) {
+    SendMessage(v->nameEdit, WM_SETFONT, (WPARAM)font, TRUE);
+    if (v->nameFont)
+      DeleteObject(v->nameFont);
+    v->nameFont = font;
+  }
+}
+static void selectPetName(PanelWindow *v) {
+  WCHAR name[PET_NAME_BYTES];
+  toWide(name, PET_NAME_BYTES, v->ui.rename.name);
+  SetWindowText(v->nameEdit, name);
+  SetFocus(v->nameEdit);
+  SendMessage(v->nameEdit, EM_SETSEL, 0, -1);
+}
+static void changedPetName(PanelWindow *v) {
+  WCHAR wide[65];
+  char input[65] = {0};
+  int n = GetWindowText(v->nameEdit, wide, 65);
+  for (int i = 0; i < n; i++) {
+    WCHAR c = wide[i];
+    input[i] = c == 0x2019 ? '\'' : c < 128 ? (char)c : '?';
+  }
+  input[n] = 0;
+  // Do not silently accept a truncated paste, including WM_SETTEXT.
+  if (GetWindowTextLength(v->nameEdit) > n)
+    memset(input, '?', PET_NAME_BYTES);
+  const char *last = v->ui.rename.issue;
+  int failed = v->ui.saveError;
+  editPetName(&v->ui, input);
+  if (last != v->ui.rename.issue || failed)
+    v->ui.settingsRevision++;
+  EnableWindow(v->row[PC_NAME_SAVE], !v->ui.rename.issue);
+  v->lastPaint = 0;
+}
 static void mealDescription(WCHAR text[80], const PanelState *ui, const Pet *p,
                             const Toys *t) {
   Species id = mealPet(t, p->species);
@@ -128,7 +175,7 @@ static void mealDescription(WCHAR text[80], const PanelState *ui, const Pet *p,
   toWide(food, 24, bondName(id, SNACK));
   if (t->round.total) {
     WCHAR name[16];
-    toWide(name, 16, pets[id].name);
+    toWide(name, 16, petName(&ui->progress, id));
     swprintf(text, 80, L"Feeding %d of %d - %ls - %ls", dinerNumber(t),
              t->round.total, name, food);
   } else if (partySize(ui) > 1)
@@ -142,7 +189,18 @@ static void syncProgressControls(PanelWindow *v) {
   PanelState *ui = &v->ui;
   for (int k = PC_FIRST; k < PAGE_ROW_COUNT; k++) {
     WCHAR name[32], text[APP_NAME_BYTES + 48];
-    if (k == PC_LIMIT)
+    if (k == PC_RENAME || k == PC_GUIDE_RENAME) {
+      Species id = k == PC_GUIDE_RENAME ? ui->guide : v->pet->species;
+      toWide(name, 32, petName(&ui->progress, id));
+      swprintf(text, 64, L"Rename %ls (F2)", name);
+    } else if (k == PC_NAME_DEFAULT) {
+      toWide(name, 32, pets[ui->rename.pet].name);
+      swprintf(text, 64, L"Use default name - %ls", name);
+    } else if (k == PC_NAME_CANCEL || k == PC_NAME_SAVE) {
+      wcscpy(text, k == PC_NAME_CANCEL ? L"Cancel" : L"Save name");
+      if (k == PC_NAME_SAVE)
+        EnableWindow(v->row[k], !ui->rename.issue);
+    } else if (k == PC_LIMIT)
       swprintf(text, 64, L"Deskies out - %d max", panelLimit(ui));
     else if (k >= PC_LESS_FIVE) {
       static const WCHAR *const labels[] = {L"Decrease by 5", L"Decrease by 1",
@@ -171,7 +229,7 @@ static void syncProgressControls(PanelWindow *v) {
       PairPanel *duo = &ui->pair;
       if (k == PC_PAIR_FIRST || k == PC_PAIR_SECOND) {
         Species id = duo->pet[k - PC_PAIR_FIRST];
-        toWide(name, 32, isPet(id) ? pets[id].name : "Friend");
+        toWide(name, 32, isPet(id) ? petName(&ui->progress, id) : "Friend");
         swprintf(text, 64, L"Change %ls player - %ls",
                  k == PC_PAIR_FIRST ? L"first" : L"second", name);
       } else if (k == PC_PAIR_JOIN)
@@ -292,7 +350,7 @@ static void syncProgressControls(PanelWindow *v) {
   WCHAR label[80], rank[20], name[16];
   const Growth *g = &ui->progress.pets[v->pet->species];
   toWide(rank, 20, friendRank[bondTier(g->bond)]);
-  toWide(name, 16, pets[v->pet->species].name);
+  toWide(name, 16, petName(&ui->progress, v->pet->species));
   swprintf(label, 80, L"Friendship with %ls - Bond %u, %ls", name, g->bond,
            rank);
   SetWindowText(v->button[UI_BOND], label);
@@ -338,7 +396,7 @@ static void syncRows(PanelWindow *v, int changed) {
       int invite = k >= RC_INVITE;
       Species i = (Species)(k - (invite ? RC_INVITE : RC_CHOOSE));
       WCHAR name[16];
-      toWide(name, 16, pets[i].name);
+      toWide(name, 16, petName(&v->ui.progress, i));
       const WCHAR *verb =
           invite ? (i == id                    ? L"Controlling"
                     : (v->company & petBit(i)) ? L"Dismiss"
@@ -357,7 +415,7 @@ static void syncRows(PanelWindow *v, int changed) {
     } else if (k >= GC_PREV) {
       Species card = v->ui.guide;
       WCHAR value[32];
-      toWide(value, 32, pets[card].name);
+      toWide(value, 32, petName(&v->ui.progress, card));
       if (k >= GC_COAT) {
         toWide(value, 32, coatName[card][k - GC_COAT]);
         swprintf(label, 64, L"Preview coat - %ls", value);
@@ -405,8 +463,19 @@ static void syncRows(PanelWindow *v, int changed) {
   if (switching) {
     for (int k = UC_PRIMARY; k <= UC_BACK; k++)
       showPageControl(v->row[k], page == UPDATES_PAGE);
-    if (v->keyboard) {
-      if (page == GUIDE_PAGE)
+    if (page == RENAME_PAGE) {
+      ShowWindow(v->nameEdit, SW_SHOWNOACTIVATE);
+      selectPetName(v);
+    } else if (old == RENAME_PAGE)
+      ShowWindow(v->nameEdit, SW_HIDE);
+    if (v->keyboard && page != RENAME_PAGE) {
+      if (old == RENAME_PAGE && page == CARE_PAGE)
+        SetFocus(v->button[UI_RENAME]);
+      else if (old == RENAME_PAGE && page == STYLE_PAGE)
+        SetFocus(v->row[PC_RENAME]);
+      else if (old == RENAME_PAGE && page == GUIDE_PAGE)
+        SetFocus(v->row[PC_GUIDE_RENAME]);
+      else if (page == GUIDE_PAGE)
         SetFocus(v->row[GC_PICK]);
       else if (old == GUIDE_PAGE && (page == INDEX_PAGE || page == PETS_PAGE) &&
                rosterActionable(&v->ui, id, RC_CHOOSE + (int)v->ui.guide))
@@ -498,8 +567,10 @@ static void refreshPanel(double dt, int force) {
     v->ui.ready = 0;
     return;
   }
-  if (v->ui.page != INDEX_PAGE)
+  if (v->ui.page != INDEX_PAGE) {
     v->ui.pair.picking = 0;
+    v->typingQuery = 0;
+  }
   if (v->ui.page == BOND_PLAY_PAGE && !bonding(v->pet))
     v->ui.page = BOND_PAGE;
   updateMeters(&v->ui, v->pet, dt);
@@ -553,10 +624,12 @@ static void refreshPanel(double dt, int force) {
   if (changed) {
     v->lastSpecies = id;
     WCHAR label[64], name[16], trick[20];
-    toWide(name, 16, pets[id].name);
+    toWide(name, 16, petName(&v->ui.progress, id));
     toWide(trick, 20, pets[id].trick);
     swprintf(label, 64, L"Pet %ls", name);
     SetWindowText(v->button[UI_PET], label);
+    swprintf(label, 64, L"Rename %ls (F2)", name);
+    SetWindowText(v->button[UI_RENAME], label);
     swprintf(label, 64, L"Trick - %ls", trick);
     SetWindowText(v->button[UI_TRICK], label);
   }
@@ -633,7 +706,7 @@ static void refreshPanel(double dt, int force) {
     v->lastActivity = activity;
     WCHAR title[192], name[16], size[16];
     toWide(size, 16, shapeName[shape]);
-    toWide(name, 16, pets[id].name);
+    toWide(name, 16, petName(&v->ui.progress, id));
     swprintf(title, 192,
              L"Deskies - %ls | Fullness %d%%, Happiness %d%%, Energy %d%% | "
              L"Weight %ls",
@@ -652,7 +725,7 @@ static void refreshPanel(double dt, int force) {
     } else if (v->ui.page == GUIDE_PAGE) {
       Species card = v->ui.guide;
       WCHAR animal[32], coat[24], piece[32], snack[24], game[24], trick[24];
-      toWide(name, 16, pets[card].name);
+      toWide(name, 16, petName(&v->ui.progress, card));
       toWide(animal, 32, pets[card].animal);
       toWide(coat, 24, coatName[card][v->ui.previewCoat]);
       toWide(piece, 32, finishName[FURNITURE][favoriteOf(card)]);
@@ -669,8 +742,8 @@ static void refreshPanel(double dt, int force) {
       PairPanel *duo = &v->ui.pair;
       WCHAR left[16], right[16], activity[40];
       Species a = duo->pet[0], b = duo->pet[1];
-      toWide(left, 16, isPet(a) ? pets[a].name : "Friend");
-      toWide(right, 16, isPet(b) ? pets[b].name : "Friend");
+      toWide(left, 16, isPet(a) ? petName(&v->ui.progress, a) : "Friend");
+      toWide(right, 16, isPet(b) ? petName(&v->ui.progress, b) : "Friend");
       toWide(activity, 40, duo->playing ? pairName(duo->playing) : duo->hint);
       swprintf(title, 192, L"Deskies - Together | %ls + %ls | %ls | %ls", left,
                right, v->ui.indoors ? L"Home" : L"Desktop", activity);
@@ -713,6 +786,16 @@ static void refreshPanel(double dt, int force) {
       toWide(stage, 20, stageName[v->pet->stage]);
       swprintf(title, 192, L"Deskies - Customize | %ls | %ls | %ls | %ls", name,
                coat, stage, size);
+    } else if (v->ui.page == RENAME_PAGE) {
+      Species target = v->ui.rename.pet;
+      WCHAR original[16], problem[48];
+      toWide(name, 16, petName(r, target));
+      toWide(original, 16, pets[target].name);
+      toWide(problem, 48, v->ui.saveError ? "Save failed" : v->ui.rename.issue);
+      swprintf(
+          title, 192,
+          L"Deskies - Rename %ls | Default %ls | Up to 12 characters%ls%ls",
+          name, original, problem[0] ? L" | " : L"", problem);
     } else if (v->ui.page == IGNORED_PAGE)
       swprintf(title, 192, L"Deskies - Ignored apps | %d of %d",
                v->ui.ignoreCount, MAX_IGNORED);
@@ -832,6 +915,7 @@ static void fitPanel(void) {
                SWP_NOZORDER | SWP_NOACTIVATE);
   if (resize) {
     shapePanel(v, s);
+    fitNameField(v);
     for (Control k = UI_FEED; k < UI_COUNT; k++) {
       ButtonRect b = buttons[k];
       SetWindowPos(v->button[k], NULL, b.x * s, b.y * s, b.w * s, b.h * s,
@@ -870,6 +954,15 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
   case WM_APP + 1:
     openPanel();
     return 0;
+  case WM_CTLCOLOREDIT:
+    if ((HWND)data == v->nameEdit) {
+      HDC dc = (HDC)key;
+      SetTextColor(dc, RGB(57, 36, 63));
+      SetBkColor(dc, RGB(255, 251, 234));
+      SetDCBrushColor(dc, RGB(255, 251, 234));
+      return (LRESULT)GetStockObject(DC_BRUSH);
+    }
+    break;
   case WM_CTLCOLORBTN:
     return (LRESULT)GetStockObject(NULL_BRUSH);
   case WM_ERASEBKGND:
@@ -877,6 +970,11 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
   case WM_PAINT: {
     PAINTSTRUCT ps;
     HDC dc = BeginPaint(h, &ps);
+    if (v->ui.page == RENAME_PAGE) {
+      ButtonRect b = nameField;
+      int s = v->scale;
+      ExcludeClipRect(dc, b.x * s, b.y * s, (b.x + b.w) * s, (b.y + b.h) * s);
+    }
     paintPanelRegion(dc, 0, 0);
     EndPaint(h, &ps);
     return 0;
@@ -925,6 +1023,11 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
     return TRUE;
   }
   case WM_COMMAND: {
+    if (data && (HWND)data == v->nameEdit && HIWORD(key) == EN_CHANGE &&
+        v->ui.page == RENAME_PAGE) {
+      changedPetName(v);
+      return 0;
+    }
     Control k = controlFromWindow((HWND)data);
     int row = rowFromWindow((HWND)data);
     if (row && v->ui.page == UPDATES_PAGE && v->updateAction &&
@@ -1007,6 +1110,35 @@ static int panelKey(MSG *message) {
     return 0;
   UINT vk = (UINT)message->wParam;
   PanelState *ui = &controls.ui;
+  if (vk == VK_F2 && (ui->page == CARE_PAGE || ui->page == STYLE_PAGE ||
+                      ui->page == GUIDE_PAGE)) {
+    if (!(message->lParam & (1u << 30))) {
+      controls.keyboard = 1;
+      int row = ui->page == STYLE_PAGE ? PC_RENAME : PC_GUIDE_RENAME;
+      if (ui->page == CARE_PAGE)
+        SendMessage(controls.button[UI_RENAME], BM_CLICK, 0, 0);
+      else if (progressButton(ui, row))
+        controls.progressAction(row);
+    }
+    return 1;
+  }
+  if (ui->page == RENAME_PAGE) {
+    if (vk == VK_ESCAPE ||
+        (vk == VK_RETURN &&
+         (message->hwnd == controls.nameEdit || message->hwnd == h))) {
+      if (!(message->lParam & (1u << 30)))
+        controls.progressAction(vk == VK_ESCAPE ? PC_NAME_CANCEL
+                                                : PC_NAME_SAVE);
+      return 1;
+    }
+    if (message->hwnd == controls.nameEdit && vk != VK_TAB) {
+      if (vk == 'A' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+        SendMessage(controls.nameEdit, EM_SETSEL, 0, -1);
+        return 1;
+      }
+      return 0;
+    }
+  }
   if (ui->page == GUIDE_PAGE && controls.rosterAction) {
     int k = vk == VK_ESCAPE                      ? GC_BACK
             : vk == VK_LEFT || vk == VK_PRIOR    ? GC_PREV
@@ -1029,13 +1161,20 @@ static int panelKey(MSG *message) {
           controls.rosterAction(RC_INDEX);
         else
           controls.rosterAction(RC_CLEAR);
+        controls.typingQuery = 1;
       }
       return 1;
     }
-    if (!ctrl && (petLetter(vk) ||
+    // Preserve number shortcuts on an empty grid. Ctrl+F also lets
+    // players start a search with a digit. The keypad always types.
+    int keypad = vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9;
+    int digit = vk >= '0' && vk <= '9';
+    if (!ctrl && ((vk >= 'A' && vk <= 'Z') || keypad ||
                   (ui->page == INDEX_PAGE &&
-                   (vk == VK_BACK || (vk == VK_SPACE && ui->petQuery[0]))))) {
-      petSearch(ui, vk);
+                   (vk == VK_BACK || (vk == VK_SPACE && ui->petQuery[0]) ||
+                    (digit && (ui->petQuery[0] || controls.typingQuery ||
+                               ui->pair.picking)))))) {
+      petSearch(ui, keypad ? '0' + vk - VK_NUMPAD0 : vk);
       controls.keyboard = 1;
       refreshPanel(0, 1);
       int match = nextMatch(ui, ROW_NONE, 1);
@@ -1045,6 +1184,7 @@ static int panelKey(MSG *message) {
     }
     if (ui->page == INDEX_PAGE) {
       if (vk == VK_ESCAPE) {
+        controls.typingQuery = 0;
         if (initial)
           controls.rosterAction(ui->petQuery[0] || ui->filter ? RC_CLEAR
                                 : ui->pair.picking            ? RC_BACK
@@ -1133,7 +1273,8 @@ static int panelKey(MSG *message) {
       SendMessage(h, WM_CLOSE, 0, 0);
     return 1;
   }
-  int k = controlFromWindow(message->hwnd) || rowFromWindow(message->hwnd);
+  int k = controlFromWindow(message->hwnd) || rowFromWindow(message->hwnd) ||
+          message->hwnd == controls.nameEdit;
   if (vk == VK_TAB || vk == VK_LEFT || vk == VK_RIGHT || vk == VK_DOWN ||
       vk == VK_UP) {
     int back = vk == VK_LEFT || vk == VK_UP ||
@@ -1204,7 +1345,8 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                                                 L"Settings",
                                                 L"Friendship",
                                                 L"Weight",
-                                                L"Together"};
+                                                L"Together",
+                                                L"Rename pet (F2)"};
   for (Control k = UI_FEED; k < UI_COUNT; k++) {
     ButtonRect b = buttons[k];
     v->button[k] =
@@ -1228,6 +1370,14 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
     if (!v->row[k])
       return 0;
   }
+  v->nameEdit = CreateWindowExW(
+      0, L"EDIT", L"", WS_CHILD | WS_TABSTOP | ES_CENTER | ES_AUTOHSCROLL, 0, 0,
+      0, 0, v->hwnd, (HMENU)(UINT_PTR)NAME_FIELD_ID, instance, NULL);
+  if (!v->nameEdit)
+    return 0;
+  // Allow an overlong paste to be corrected without silently saving part.
+  SendMessage(v->nameEdit, EM_SETLIMITTEXT, 64, 0);
+  fitNameField(v);
   updateMeters(&v->ui, pet, 0);
   renderPanel(pet, toys, &v->ui);
   ShowWindow(v->hwnd, SW_SHOWNOACTIVATE);
@@ -1237,4 +1387,6 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
 static void destroyPanel(void) {
   if (controls.hwnd)
     DestroyWindow(controls.hwnd);
+  if (controls.nameFont)
+    DeleteObject(controls.nameFont);
 }

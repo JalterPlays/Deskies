@@ -118,10 +118,10 @@ static void roomCard(const RoomMenu *m, const Home *h, MapControl k) {
   }
   char label[ROOM_NAME_BYTES + 3];
   snprintf(label, sizeof label, "%s",
-           personal ? pets[rosterOrder[i]].name
+           personal ? petName(&h->progress, rosterOrder[i])
            : add    ? roomThemes[i].name
                     : h->rooms.slots[i].name);
-  if (textSpan(label, 1, 0) > 66) {
+  if (!personal && textSpan(label, 1, 0) > 66) {
     int j = strlen(label);
     do {
       strcpy(label + --j, "..");
@@ -136,7 +136,13 @@ static void roomCard(const RoomMenu *m, const Home *h, MapControl k) {
     stampFace(id, chosen ? SMILE : BRIGHT, x + 5, y + 39, 20, 17,
               roomFacePixel);
   }
-  centerText(x + (personal ? 49 : 36), y + 48, label, 0, line);
+  if (personal && textSpan(label, 1, 0) > 40) {
+    int split = (int)strlen(label) / 2;
+    centerText(x + 49, y + 50, label + split, 0, line);
+    label[split] = 0;
+    centerText(x + 49, y + 40, label, 0, line);
+  } else
+    centerText(x + (personal ? 49 : 36), y + 48, label, 0, line);
   if (m->focus == k)
     for (int j = 6; j < 68; j += 3)
       dot(x + j, y + 58, INK);
@@ -182,8 +188,16 @@ static void mapActionArt(const RoomMenu *m, const Home *h, MapControl k) {
     stampFace(id, BRIGHT, x + 7, y + 1, 23, 16, roomFacePixel);
     centerText(x + b.w / 2 + 7, y + (b.h - 11) / 2, label, 1, line);
     glint(x + b.w - 13, y + 9, 4);
-  } else
-    centerText(x + b.w / 2, y + (b.h - 11) / 2, label, 1, line);
+  } else {
+    if (k == MC_PIN && textSpan(label, 1, 0) > b.w - 6) {
+      if (h->rooms.pinned[m->pet] == m->selected + 1)
+        strcpy(label, "Unpin pet");
+      else
+        snprintf(label, sizeof label, "Pin %s", petName(&h->progress, m->pet));
+    }
+    centerText(x + b.w / 2, y + (b.h - 11) / 2, label,
+               textSpan(label, 1, 1) <= b.w - 5, line);
+  }
   if (m->focus == k)
     for (int j = 5; j < b.w - 5; j += 4)
       rect(x + j, y + 3, 2, 1, 0x533977);
@@ -226,15 +240,18 @@ static void mapGrid(const RoomMenu *m, const Home *h) {
       paintAs(id, 1.35, ROAM);
       paintCoat(h->progress.pets[id].coat);
       stampFace(id, SMILE, 16, 103, 57, 39, roomFacePixel);
-      centerText(44, 147, pets[id].name, 1, INK);
+      const char *who = petName(&h->progress, id);
+      centerText(44, 147, who, textSpan(who, 1, 1) <= 69, INK);
     }
     char name[ROOM_NAME_BYTES];
-    uniqueRoomName(h, petRooms[id].name, name, sizeof name);
+    char title[ROOM_NAME_BYTES];
+    uniqueRoomName(h, petRoomTitle(h, id, title), name, sizeof name);
     centerText(160, 173, name, 1, INK);
     snprintf(s, sizeof s, "%s  +  %s", finishName[FURNITURE][favoriteOf(id)],
              finishName[FURNITURE][petRooms[id].companion]);
     centerText(160, 190, s, 0, 0x6a425a);
-    snprintf(s, sizeof s, "Framed portrait   %s   %s coat", pets[id].name,
+    snprintf(s, sizeof s, "Framed portrait   %s   %s coat",
+             petName(&h->progress, id),
              coatName[id][h->progress.pets[id].coat]);
     centerText(160, 213, warning ? warning : s, 0,
                warning ? 0xad3653 : 0x226659);
@@ -311,9 +328,9 @@ static void mapGrid(const RoomMenu *m, const Home *h) {
              (!cursor && h->rooms.pinned[m->pet] == m->selected + 1)) {
       snprintf(s, sizeof s,
                h->rooms.pinned[m->pet] == m->selected + 1
-                   ? "%s returns here when sent home or chosen indoors."
+                   ? "%s returns here when sent home."
                    : "Make this room the default for %s.",
-               pets[m->pet].name);
+               petName(&h->progress, m->pet));
       tip = s;
     }
     centerText(160, 185, warning ? warning : tip, 0,

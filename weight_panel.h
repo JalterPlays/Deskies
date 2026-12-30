@@ -78,8 +78,7 @@ static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
   uiSprite(1, 27, 0, 0, 48, 48, 2);
   if (p->activity == EAT)
     activityIcon(p->species, SNACK, 82, 108);
-  uiText(96, 38, pets[p->species].name, 2, 1, INK);
-  uiText(96, 36, pets[p->species].name, 2, 1, 0xffedc6);
+  nameTitle(96, 36, 92, petName(&ui->progress, p->species), 0, 0);
   uiText(97, 55, stageName[p->stage], 1, 0, 0xb9f6e1);
   uiRound(95, 68, 92, 19, 3, INK);
   uiRound(96, 69, 90, 16, 2, shapeColors[size]);

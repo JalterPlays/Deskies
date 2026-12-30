@@ -1,4 +1,5 @@
 #pragma once
+#include "pet_names.h"
 
 // Recipes produce ordinary, editable rooms. Unlocks and pins are independent
 // of the catalog, and future recipe changes never replace a saved design.
@@ -100,12 +101,40 @@ static const PetRoom petRooms[PET_COUNT] = {
                14, 14, 1, 5},
 };
 
+// Only new rooms use today's name. Existing rooms have their own titles,
+// which the player may already have edited. If the full theme would be too
+// long for the room directory, use the whole nickname on its own.
+static inline const char *petRoomTitle(const Home *h, Species id,
+                                       char title[ROOM_NAME_BYTES]) {
+  const char *original = petRooms[id].name;
+  const char *who = h->progress.names[id];
+  if (!*who)
+    return original;
+  const char *suffix = original + strlen(pets[id].name);
+  // The possessive in "Pickles' Igloo" belongs to the original name.
+  // A new name gets its own ending. "Waffle Station" needs no ending.
+  size_t length = strlen(who);
+  const char *ending = "";
+  if (*suffix == '\'') {
+    suffix += suffix[1] == 's' ? 2 : 1;
+    if (who[length - 1] != '\'')
+      ending = "'s";
+  }
+  if (length + strlen(ending) + strlen(suffix) >= ROOM_NAME_BYTES)
+    return who;
+  strcpy(title, who);
+  strcat(title, ending);
+  strcat(title, suffix);
+  return title;
+}
+
 static inline RoomSlot makePetRoom(const Home *h, Species id) {
   if (!isPet(id))
     return (RoomSlot){0};
   const PetRoom *plan = &petRooms[id];
   RoomSlot slot = makeRoom(h, plan->theme);
-  nameRoom(&slot, plan->name);
+  char title[ROOM_NAME_BYTES];
+  nameRoom(&slot, petRoomTitle(h, id, title));
   Decor *d = &slot.decor;
   d->wall = plan->wall;
   d->flooring = plan->floor;

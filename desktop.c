@@ -405,6 +405,20 @@ static void requestQuit(void) {
   }
   DestroyWindow(views[CAT].hwnd);
 }
+// Refresh already-created guest windows only when names can change.
+// Newly invited guests take their current name when the layer is created.
+static void updateGuestNames(void) {
+  for (int i = 0; i < PET_COUNT; i++) {
+    HWND w = views[LAYER_COUNT + i].hwnd;
+    if (!w)
+      continue;
+    WCHAR name[16], title[52];
+    toWide(name, 16, petName(&home.progress, (Species)i));
+    swprintf(title, 52, L"Deskies friend - %ls", name);
+    SetWindowText(w, title);
+  }
+  controls.lastSpecies = -1;
+}
 static void syncSpace(void) {
   space = currentSpace(&home);
   controls.toys = &space->toys;
@@ -437,7 +451,7 @@ static void syncSpace(void) {
     controls.ui.page = CARE_PAGE;
   if (views[CAT].hwnd) {
     WCHAR name[16], title[48];
-    toWide(name, 16, pets[p.species].name);
+    toWide(name, 16, petName(&home.progress, p.species));
     swprintf(title, 48, L"Deskies - %ls", name);
     SetWindowText(views[CAT].hwnd, title);
   }
@@ -795,6 +809,11 @@ static void fromPanel(Control k) {
   if (drag.hwnd || menu)
     return;
   if (k == UI_SAVE_QUIT) {
+    if (controls.ui.page == RENAME_PAGE) {
+      fromProgress(PC_NAME_SAVE);
+      if (controls.ui.page == RENAME_PAGE)
+        return;
+    }
     requestQuit();
     return;
   }
@@ -812,6 +831,10 @@ static void fromPanel(Control k) {
   }
   if (home.trip.active)
     return;
+  if (k == UI_RENAME) {
+    beginRename(&controls.ui, p.species);
+    return;
+  }
   if (k == UI_TOGETHER) {
     openPairPanel(&controls.ui, &home, &p);
     return;
@@ -1449,7 +1472,7 @@ static int createLayer(HINSTANCE instance, int k) {
     swprintf(caption, 52, L"Deskies - Together %d", k - PAIR_VIEW + 1);
   else if (k >= LAYER_COUNT) {
     WCHAR name[16];
-    toWide(name, 16, pets[k - LAYER_COUNT].name);
+    toWide(name, 16, petName(&home.progress, (Species)(k - LAYER_COUNT)));
     swprintf(caption, 52, L"Deskies friend - %ls", name);
   }
   v->hwnd = CreateWindowEx(flags,

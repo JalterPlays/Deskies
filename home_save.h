@@ -2,6 +2,7 @@
 #include "home.h"
 #include "save.h"
 #include "room_save.h"
+#include "pet_names.h"
 
 // Bytes 0..91 retain care, both play areas and the destination from v2.
 // v3 had a single style at 94 and centre at 100. v4 stores a count at 94,
@@ -20,20 +21,22 @@
 // Version 11 extends each of the two profiles independently. The low
 // mask byte and all eight legacy records stay at their original offsets.
 _Static_assert(SUNNY == 7 && MISO == 8 && (int)YUZU == V11_PETS &&
-                   (int)PETER == V12_PETS && PET_COUNT == 66 &&
-                   PET_COUNT <= V11_PETS + 8,
+                   (int)PETER == V12_PETS && (int)PET_COUNT == V13_PETS &&
+                   PET_NAME_BYTES == 13 && PET_COUNT <= V11_PETS + 8,
                "Review saved roster sizes before adding a pet");
 static inline int savedPets(int version) {
   return version < 10    ? ORIGINAL_PETS
          : version == 10 ? V10_PETS
          : version == 11 ? V11_PETS
          : version == 12 ? V12_PETS
+         : version == 13 ? V13_PETS
                          : PET_COUNT;
 }
 static inline int profileBytes(int version) {
   return version == 10   ? V10_PROFILE_SIZE
          : version == 11 ? V11_PROFILE_SIZE
          : version == 12 ? V12_PROFILE_SIZE
+         : version == 13 ? V13_PROFILE_SIZE
                          : PROFILE_SIZE;
 }
 static inline int extendedPet(int i) {
@@ -97,7 +100,8 @@ static inline int validProgress(const Progress *r, PetSet owned) {
     const Growth *g = &r->pets[i];
     // A first completion moves the score one past its unlock threshold.
     unsigned beforeReward = g->bond ? g->bond - 1 : 0;
-    if (g->coat >= COAT_COUNT || g->fixedStage > AGE_COUNT ||
+    if (!validSavedName(r->names[i], (Species)i, owned) ||
+        g->coat >= COAT_COUNT || g->fixedStage > AGE_COUNT ||
         g->calendar > ELDER_SECONDS || g->bond > MAX_BOND ||
         g->keepsakes >= (1u << bondTier(beforeReward)) ||
         !isfinite(g->active) || g->active < 0 || g->active > ELDER_SECONDS ||
@@ -111,6 +115,7 @@ static inline int encodeProgress(uint8_t *profile, const Progress *r,
                                  PetSet owned) {
   if (!validProgress(r, owned))
     return 0;
+  memcpy(profile + PET_NAMES_AT, r->names, sizeof r->names);
   uint8_t *d = profile + PROGRESS_AT;
   put32(d, r->coins);
   d[4] = r->levels;
@@ -130,6 +135,8 @@ static inline int decodeProgress(const uint8_t *profile, Progress *r,
   const uint8_t *d = profile + PROGRESS_AT;
   if (d[6] > 1 || d[7])
     return 0;
+  if (profile[7] >= 14)
+    memcpy(r->names, profile + PET_NAMES_AT, sizeof r->names);
   r->coins = take32(d);
   r->levels = d[4];
   r->stars = d[5];
@@ -414,6 +421,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
                     : d[7] == 10              ? HOME_V10_SIZE
                     : d[7] == 11              ? HOME_V11_SIZE
                     : d[7] == 12              ? HOME_V12_SIZE
+                    : d[7] == 13              ? HOME_V13_SIZE
                     : d[7] == SESSION_VERSION ? SESSION_SIZE
                                               : 0;
   if (n != expected || take32(d + 88) > 1 ||

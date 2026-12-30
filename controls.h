@@ -3,6 +3,7 @@
 #include "toys.h"
 #include "updates.h"
 #include "preferences.h"
+#include "pet_names.h"
 
 // Stable child-control IDs for the Win32 panel. The preview drives the same
 // commands and layout. Coordinates are in whole pixels of the original art.
@@ -36,6 +37,7 @@ typedef enum {
   UI_BOND,
   UI_WEIGHT,
   UI_TOGETHER,
+  UI_RENAME,
   UI_COUNT
 } Control;
 typedef struct {
@@ -51,7 +53,9 @@ static const ButtonRect buttons[UI_COUNT] = {
     [UI_PETS] = {147, 28, 45, 17},    [UI_TRICK] = {63, 249, 51, 26},
     [UI_UPDATES] = {147, 64, 45, 17}, [UI_GOALS] = {9, 85, 178, 18},
     [UI_SETTINGS] = {6, 5, 20, 17},   [UI_BOND] = {147, 46, 45, 17},
-    [UI_WEIGHT] = {9, 103, 178, 21},  [UI_TOGETHER] = {67, 166, 62, 16}};
+    [UI_WEIGHT] = {9, 103, 178, 21},  [UI_TOGETHER] = {67, 166, 62, 16},
+    [UI_RENAME] = {68, 28, 78, 24}};
+static const ButtonRect nameField = {15, 146, 166, 19};
 
 // The pages share a title bar. Disjoint IDs keep controls on a
 // hidden page from issuing commands, even during a page transition.
@@ -74,7 +78,8 @@ typedef enum {
   IGNORED_PAGE,
   PERFORMANCE_PAGE,
   LIMIT_PAGE,
-  TOGETHER_PAGE
+  TOGETHER_PAGE,
+  RENAME_PAGE
 } PanelPage;
 enum {
   ROW_NONE,
@@ -145,6 +150,11 @@ enum {
   PC_ALL_OUT,
   PC_LIMIT_CANCEL,
   PC_LIMIT_SAVE,
+  PC_RENAME,
+  PC_GUIDE_RENAME,
+  PC_NAME_DEFAULT,
+  PC_NAME_CANCEL,
+  PC_NAME_SAVE,
   PAGE_ROW_COUNT
 };
 static inline int petPage(Species id) { return petRow(id) / ROSTER_ROWS; }
@@ -215,6 +225,14 @@ static inline ButtonRect pageRect(int k) {
     return (ButtonRect){9 + 45 * (k - PC_LESS_FIVE), 130, 43, 27};
   if (k == PC_DEFAULT_OUT || k == PC_ALL_OUT)
     return (ButtonRect){k == PC_DEFAULT_OUT ? 9 : 101, 161, 86, 25};
+  if (k == PC_RENAME)
+    return (ButtonRect){97, 98, 89, 21};
+  if (k == PC_GUIDE_RENAME)
+    return (ButtonRect){95, 28, 95, 22};
+  if (k == PC_NAME_DEFAULT)
+    return (ButtonRect){9, 198, 178, 26};
+  if (k == PC_NAME_CANCEL || k == PC_NAME_SAVE)
+    return (ButtonRect){k == PC_NAME_CANCEL ? 9 : 101, 247, 86, 26};
   if (k == PC_LIMIT_CANCEL || k == PC_LIMIT_SAVE)
     return (ButtonRect){k == PC_LIMIT_CANCEL ? 9 : 101, 247, 86, 26};
   if (k >= PC_RATE && k < PC_LIMIT)
@@ -521,6 +539,13 @@ typedef struct {
   Performance performance;
   int maxOut, draftLimit;
   PanelPage limitFrom;
+  struct {
+    PanelPage from;
+    Species pet;
+    char name[PET_NAME_BYTES];
+    unsigned length;
+    const char *issue;
+  } rename;
   PanelPage guideFrom;
   unsigned previewCoat;
   const char *guideRoom;
@@ -540,6 +565,41 @@ typedef struct {
   double noticeUntil;
 } PanelState;
 #include "pet_index.h"
+// Keep typing, Reset and Cancel completely outside both saved profiles.
+static inline void editPetName(PanelState *ui, const char *input) {
+  while (*input == ' ')
+    input++;
+  size_t n = strlen(input);
+  while (n && input[n - 1] == ' ')
+    n--;
+  ui->rename.length = (unsigned)n;
+  ui->rename.name[0] = 0;
+  ui->saveError = 0;
+  if (n >= PET_NAME_BYTES) {
+    ui->rename.issue = "Use up to 12 characters";
+    return;
+  }
+  memcpy(ui->rename.name, input, n);
+  ui->rename.name[n] = 0;
+  ui->rename.issue = NULL;
+  if (!validPetName(ui->rename.name))
+    ui->rename.issue = !n ? "Enter a name"
+                       : strspn(ui->rename.name, " .-'") == n
+                           ? "Add a letter or number"
+                           : "Use A-Z, 0-9, spaces, . - or '";
+}
+static inline int beginRename(PanelState *ui, Species id) {
+  if (ui->travelling || !isPet(id) || !(ui->adopted & petBit(id)) ||
+      (ui->page != CARE_PAGE && ui->page != STYLE_PAGE &&
+       !(ui->page == GUIDE_PAGE && id == ui->guide)))
+    return 0;
+  ui->rename.pet = id;
+  ui->rename.from = ui->page;
+  ui->page = RENAME_PAGE;
+  ui->settingError = NULL;
+  editPetName(ui, petName(&ui->progress, id));
+  return 1;
+}
 static inline int panelLimit(const PanelState *ui) {
   return ui->maxOut ? ui->maxOut : DEFAULT_OUT;
 }
@@ -605,8 +665,13 @@ static inline int progressButton(const PanelState *ui, int k) {
     return k == PC_BACK || (k >= PC_RATE && k < PC_LIMIT);
   case MODE_PAGE:
     return k == PC_PROGRESSION || k == PC_FREE || k == PC_BACK;
+  case GUIDE_PAGE:
+    return k == PC_GUIDE_RENAME && isPet(ui->guide) &&
+           (ui->adopted & petBit(ui->guide));
+  case RENAME_PAGE:
+    return k == PC_NAME_DEFAULT || k == PC_NAME_CANCEL || k == PC_NAME_SAVE;
   case STYLE_PAGE:
-    return (k >= PC_COAT && k < PC_STAGE) ||
+    return k == PC_RENAME || (k >= PC_COAT && k < PC_STAGE) ||
            (ui->freePlay && (k == PC_STAGE || k == PC_WEIGHT)) ||
            k == PC_RETURN;
   case DISPLAY_PAGE:

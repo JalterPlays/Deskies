@@ -306,7 +306,7 @@ static void pagesAndAges(void) {
                : page == SETTINGS_PAGE    ? 9
                : page == LIMIT_PAGE       ? 8
                : page == PERFORMANCE_PAGE ? PERFORMANCE_COUNT + 1
-               : page == STYLE_PAGE       ? 4 + 2 * funded
+               : page == STYLE_PAGE       ? 5 + 2 * funded
                : page == DISPLAY_PAGE || page == IGNORED_PAGE ? APP_ROWS + 4
                : page == MODE_PAGE || page == GOALS_PAGE || page == WEIGHT_PAGE
                    ? 3
@@ -316,8 +316,9 @@ static void pagesAndAges(void) {
       }
     }
   }
-  puts("PASS all 390 growth looks, every pose, panel hit targets, keyboard "
-       "focus and purchase visibility");
+  printf("PASS all %d growth looks, every pose, panel hit targets, keyboard "
+         "focus and purchase visibility\n",
+         PET_COUNT * AGE_COUNT);
 }
 int main(void) {
   adoptionRules();

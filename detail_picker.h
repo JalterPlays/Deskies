@@ -156,7 +156,7 @@ static void detailPicker(const RoomEditor *e, EditControl focus) {
     char portrait[40];
     if (row == WALL_PRINT && id == PET_PRINT) {
       snprintf(portrait, sizeof portrait, "%s's portrait",
-               pets[over ? e->species : d->portrait].name);
+               petName(&e->draft.progress, over ? e->species : d->portrait));
       label = portrait;
     }
     roomText(200 - textSpan(label, 1, 0), v, label, 0, 0x70415d);

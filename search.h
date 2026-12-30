@@ -1,11 +1,11 @@
 #pragma once
-#include "species.h"
+#include "pet_names.h"
 #include <string.h>
 
 static inline int petLetter(int c) {
   if (c >= 'A' && c <= 'Z')
     return c - 'A' + 'a';
-  return c >= 'a' && c <= 'z' ? c : 0;
+  return nameAlnum(c) ? c : 0;
 }
 // Search ignores spaces, punctuation and case, including in "T. rex".
 static inline int petContains(const char *text, const char *query) {
@@ -43,9 +43,10 @@ static inline void typeSearch(char *query, size_t cap, int c) {
 
 // Find pet names and breeds in either catalog. Keep the keyboard buffer in
 // lower case so typed plurals and two-word names work with the same query.
-static inline int animalName(Species id, const char *q) {
+static inline int animalName(const Progress *r, Species id, const char *q) {
   const char *animal = pets[id].animal;
-  if (petContains(pets[id].name, q) || petContains(animal, q))
+  if ((r->names[id][0] && petContains(r->names[id], q)) ||
+      petContains(pets[id].name, q) || petContains(animal, q))
     return 1;
   size_t n = strlen(q);
   if (n >= 3 && n < 32 && q[n - 1] == 's') {

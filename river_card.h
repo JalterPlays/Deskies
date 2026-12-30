@@ -76,7 +76,17 @@ static void riverNote(const Pet *pet, const PanelState *ui) {
   uiRound(143, 184, 26, 5, 2, 0x8ed375);
   uiRound(150, 181, 10, 5, 2, 0xfc94a3);
   uiRound(153, 179, 4, 5, 2, 0xffefe6);
-  centeredLine(202, "Chai, Yuzu & Peter", 1, 1, INK);
-  centeredLine(214, "Find Chai on the Wild page.", 1, 0, OUTLINE);
+  char group[48], hint[48];
+  const char *chai = petName(&ui->progress, CHAI);
+  const char *yuzu = petName(&ui->progress, YUZU);
+  const char *peter = petName(&ui->progress, PETER);
+  snprintf(group, sizeof group, "%s, %s & %s", chai, yuzu, peter);
+  if (textSpan(group, 1, 0) > 168)
+    snprintf(group, sizeof group, "%s & %s", yuzu, peter);
+  snprintf(hint, sizeof hint, "Find %s on the Wild page.", chai);
+  if (textSpan(hint, 1, 0) > 168)
+    snprintf(hint, sizeof hint, "%s is on Wild.", chai);
+  centeredLine(202, group, 1, textSpan(group, 1, 1) <= 168, INK);
+  centeredLine(214, hint, 1, 0, OUTLINE);
   centeredLine(226, "Pair friends in Together.", 1, 0, INK);
 }

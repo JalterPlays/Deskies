@@ -66,9 +66,19 @@ An uninstalled download stays in memory until you quit. Only **Save & restart** 
 
 - **Free Play** is available on the starter screen and under **Settings → Play mode**. All 66 pets and their friendship activities are ready to use. Each pet starts as an Adult. Open **Customize** to cycle through life stages and body shapes. The selected stage stays fixed. Feeding and play can still change a pet’s weight.
 - **Progression** lets you raise a starter, earn coins and unlock new animals. You can return to it at any time, even if you switched modes before adopting your starter.
-- Each mode keeps its own pets, care, invitations, toys and set of rooms. Free Play leaves your coins and bond progress in Progression untouched. Desktop settings apply to both modes.
+- Each mode keeps its own pets, names, care, invitations, toys and set of rooms. Free Play leaves your coins and bond progress in Progression untouched. Desktop settings apply to both modes.
 
 Use **Pets** to choose a companion, then **Settings → Customize** to pick one of three coats. Coats are free in both modes. The tier groups related pets on the roster. For example, both Biscuit the corgi and Sunny the golden retriever are Tier 2 dogs. Unlocks in Progression use the level and price shown on each pet’s card. The five Tier 1 cats include a Siamese, a Persian and a Scottish Fold. The eight Tier 2 dogs include a husky, a poodle and a dachshund.
+
+### Rename a Deskie
+
+All 66 Deskies start with their original names. Click the name beside the portrait on the care panel, press **F2** there or open **Settings → Customize → Rename**. To name another pet without switching companions, right-click its entry in **Pets** and click its name in the **Guide**. In Progression you can rename a pet after adopting it.
+
+Type up to 12 characters using letters A–Z, numbers, spaces, apostrophes, hyphens and periods. Include at least one letter or number. Choose **Save name** or press **Enter**. **Cancel** or **Esc** discards the draft. To go back, choose **Use default** and save.
+
+Each mode remembers its own names. Search for either the current name or the original in **Pets** and **Decorate**. Two pets can share a name and still keep separate care, friendship, coats and room pins.
+
+![Peter becomes Teddy on the care panel and in Pets, then returns to Peter with Use default](docs/rename.gif)
 
 ### Find a pet
 
@@ -76,7 +86,7 @@ Use **Pets** to choose a companion, then **Settings → Customize** to pick one 
 | --- | --- |
 | **Pets** | Browse Classic, Farm, Wild, Legends, Pals, Safari, Grove, Beyond and River. Scroll, use the side arrows or press Page Up / Page Down to change collections. Keys **1–8** select a row in the visible collection. |
 | **Find** or **Ctrl+F** | Show all 66 portraits. Start typing directly from Pets for the same search. You can search a name, breed, animal or group and filter by All, Owned, Ready or Invited. Try `monkeys`, `snakes` or `mythical creatures`. |
-| The portrait grid | Arrow keys move between matching pets. Enter chooses the highlighted pet. **1–9** opens the corresponding collection. Esc clears a search or goes back. |
+| The portrait grid | Arrow keys move between matching pets. Enter chooses the highlighted pet. **1–9** opens a collection on an empty grid. Press **Ctrl+F** to start a name with a digit. Esc clears a search or goes back. |
 | **Guide**, right-click or **F1** | See the pet in motion and find a room containing its favorite piece. Use the wheel or arrow buttons to browse matches. Click a coat or press **1–3** to preview it. **Settings → Customize** applies a coat. |
 
 [All pets, adoption prices, favorite pieces and games](docs/field-guide.md) · [The three coats for every Deskie](docs/coats-198.png)
@@ -335,9 +345,9 @@ Each new pet starts at Regular weight with 37% fullness, 58% happiness and 76% e
 
 The desktop and every room keep the positions of their beds, bowls and balls and any remaining food. Positions scale with the usable desktop. If a ledge is gone, gravity takes over. The ball starts at rest and the laser starts off. Home reopens at its default window position with your saved room order, pins, designs, views and placements.
 
-Deskies saves when you adopt, switch, earn a star, finish a friendship activity, grow into a new stage, change the window setting or invitations, edit the room list, choose **Save layout**, finish a trip, hide the panel, quit or end your Windows session. It also saves about once a minute during play. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. That original filename now covers every pet. The file stays on the computer running Deskies. There is no account or online sync.
+Deskies saves when you adopt, switch, rename a pet, earn a star, finish a friendship activity, grow into a new stage, change the window setting or invitations, edit the room list, choose **Save layout**, finish a trip, hide the panel, quit or end your Windows session. It also saves about once a minute during play. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. That original filename now covers every pet. The file stays on the computer running Deskies. There is no account or online sync.
 
-The **version 12** save reads format 11 from 0.12.8 and keeps both modes, each pet’s care, growth, friendship and coat, the two floor plans, unfinished meal portions and desktop preferences together. A 0.12.6 save (format 10) keeps its two separate modes. Your original room becomes the first room in each existing mode. Free Play gains the full roster. Older formats 1–9 import into Progression. Profiles without weight or Home data start with Regular weight or a furnished room. Keep a copy of your old save if you plan to go back to an older app.
+The **version 14** save adds an optional name for each Deskie in each mode. Saves from 0.12.8 through 0.12.11 keep both modes, each pet’s care, growth, friendship and coat, both floor plans, unfinished meal portions and desktop preferences. Existing pets retain their original names until you choose a new one. A 0.12.6 save (format 10) keeps its two separate modes. Your original room becomes the first room in each existing mode. Free Play gains the full roster. Older formats 1–9 import into Progression. Profiles without weight or Home data start with Regular weight or a furnished room. Keep a copy of your old save if you plan to go back to an older app.
 
 Deskies writes and flushes a temporary file before replacing the main save and refreshing `Mochi.bak`. If the main file is missing or damaged, Deskies tries the backup and shows **Save recovered** on success. If both copies are missing or damaged, it starts with defaults. An inaccessible or newer file opens read-only. **Save unavailable** warns if saving fails. When quitting, you can cancel and keep playing or exit without saving.
 
@@ -420,7 +430,7 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | `make smoke-updates` | Tests the embedded icons, launch checks, notifications, retries, failed verification, saving, rollback and a real restart in an isolated test folder under Wine |
 | `make smoke-settings` | Exercises mode changes, custom coats, group meals and exclusions with two click-through overlay windows in a separate process |
 | `make smoke-displays` | Tests side-by-side and stacked displays in Wine. Disconnect and reconnect one screen, hide a game of tag behind another window, then use the right-click menu to send all 66 pets down and back up the stack. |
-| `make test` | Runs all 66 pets through movement, care, toys, group meals, climbing, display changes, play modes, friendship, furniture, rooms, yards, lofts, save migration, damaged saves and preview replays |
+| `make test` | Runs all 66 pets through naming, movement, care, toys, group meals, climbing, display changes, play modes, friendship, furniture, rooms, yards, lofts, save migration, damaged saves and preview replays |
 | `make test-appearances` | Reloads each of the 5,940 Free Play looks in both room widths, plays all 64 furniture activities and uses the bed, food bowl and ball on a full loft. Allow several minutes. |
 | `make soak` | Simulates two 24-hour runs. One covers desktop travel, window changes, goals and friends. The other fills both homes, switches modes, edits occupied rooms and checks saved data across hundreds of restarts. |
 | `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation, save format, tests and animation renderers |
@@ -462,7 +472,7 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 ## Project layout
 
 - `assets/Deskies.ico` contains 11 sizes from 16 to 256 pixels. `deskies.rc` embeds it in the executable for Explorer, both taskbar windows and the update notification.
-- `species.h` keeps stable pet IDs, names, tiers and coats. `coats.h`, `poses.h`, `wild_face.h`, `wild_body.h`, `silhouettes.h`, `features.h` and `markings.h` draw the pets. `stride.h`, `wild_motion.h` and `play_pose.h` handle movement. `tricks.h`, `wild_tricks.h` and `extra_tricks.h` animate tricks. `climbing.h`, `wild_climb.h` and `edges.h` cover climbing and hanging. `perches.h` handles takeoffs and moving ledges. `screens.h` handles monitor crossings.
+- `species.h` keeps stable pet IDs, default names, tiers and coats. `pet_names.h` validates and looks up saved names. `coats.h`, `poses.h`, `wild_face.h`, `wild_body.h`, `silhouettes.h`, `features.h` and `markings.h` draw the pets. `stride.h`, `wild_motion.h` and `play_pose.h` handle movement. `tricks.h`, `wild_tricks.h` and `extra_tricks.h` animate tricks. `climbing.h`, `wild_climb.h` and `edges.h` cover climbing and hanging. `perches.h` handles takeoffs and moving ledges. `screens.h` handles monitor crossings.
 - `progress.h` defines adoption costs, stars, the shared wallet and each pet’s growth clock. `progress_page.h` draws the starter, adoption, and Goals pages. `settings_page.h` and `win_settings.h` handle the settings pages.
 - `friendship.h` defines the unlocks, favorite snacks, games and tap timing. `bond_art.h` draws the interactions and `bond_panel.h` renders the Bond page and play controls.
 - `together.h` and `pair_moves.h` coordinate both participants. `pair_art.h` draws contact poses and props. `pair_controls.h` and `pair_panel.h` handle player choice, invitations and automatic play.
@@ -476,7 +486,7 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `decor.h` defines the furniture and position limits. `placement.h` adds, moves and removes individual pieces. `room_editor.h` manages the draft, snapping and history. `picker.h`, `item_picker.h`, `detail_picker.h` and `yard_picker.h` draw the editor pages.
 - `views.h`, `extra_scenery.h`, `horizons.h`, `yards.h` and `ambience.h` draw views, outdoor settings, sky, weather and lighting. `finishes.h`, `furnishings.h`, `favorites.h`, `retreats.h`, `studio_art.h`, `arcade.h` and `haven.h` cover finishes and furniture.
 - `home_play.h` chooses furniture visits, plans approaches, handles sofa naps and box hiding, animates climbing, and shares ball and fish coordinates with the artwork and input code.
-- `save.h` validates care and toy layouts. `home_save.h` and `room_save.h` read versions 1–11 and store both game modes, all pets, rooms, pins and settings. `win_save.h` manages local files and recovery.
+- `save.h` validates care and toy layouts. `home_save.h` and `room_save.h` read versions 1–14 and store both game modes, pet names, rooms, pins and settings. `win_save.h` manages local files and recovery.
 - `panel.h`, `letters.h` and `icons.h` draw the panel. `win_panel.h` hosts it in a separate Win32 window with named buttons and keyboard support.
 - `toys.h` handles decisions, object physics, pointer play, eating, bed use and interruptions. `props.h` draws the objects and thought bubbles.
 - `pixel.h` draws the 48×48 poses, expressions and effects. The desktop displays them at 3× scale.

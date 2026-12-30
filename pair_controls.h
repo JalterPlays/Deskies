@@ -63,7 +63,7 @@ static inline PairArrival invitation(const Home *h, const Pet *lead,
       Species id = s->pet[i];
       int pin = floor->pinned[id];
       if ((wanted & petBit(id)) && pin && pin != (int)floor->current + 1) {
-        snprintf(s->hint, sizeof s->hint, "%s in %s", pets[id].name,
+        snprintf(s->hint, sizeof s->hint, "%s in %s", petName(&h->progress, id),
                  floor->slots[pin - 1].name);
         return OTHER_ROOM;
       }
@@ -100,9 +100,10 @@ static inline PairArrival invitation(const Home *h, const Pet *lead,
     if (newPlayers == wanted && starCount(wanted) > 1)
       strcpy(s->join, "Invite both");
     else
-      snprintf(
-          s->join, sizeof s->join, "Invite %s",
-          pets[(newPlayers & petBit(s->pet[0])) ? s->pet[0] : s->pet[1]].name);
+      snprintf(s->join, sizeof s->join, "Invite %s",
+               petName(&h->progress, (newPlayers & petBit(s->pet[0]))
+                                         ? s->pet[0]
+                                         : s->pet[1]));
     return CAN_INVITE;
   }
   if ((wanted & h->family.placed) != wanted) {

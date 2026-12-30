@@ -90,6 +90,37 @@ static void uiText(int x, int y, const char *text, int scale, int bold,
   }
 }
 
+// Keep every letter on screen. The largest supported name spans 71
+// pixels at normal weight, even with twelve wide capital letters.
+static void nameTitle(int x, int y, int width, const char *name, int editable,
+                      int hot) {
+  int room = width - (editable ? 13 : 0);
+  int scale = textSpan(name, 2, 0) <= room ? 2 : 1;
+  int bold = textSpan(name, scale, 1) <= room;
+  int length = textSpan(name, scale, bold);
+  int pencil = editable && length <= room;
+  int top = y + (scale == 1 ? 4 : 0);
+  if (hot && editable) {
+    uiRound(x - 1, y - 2, width + 1, 20, 3, 0x503568);
+    if (!pencil) {
+      name = "Rename";
+      bold = 1;
+      length = textSpan(name, scale, bold);
+      pencil = 1;
+    }
+  }
+  uiText(x, top + scale, name, scale, bold, INK);
+  uiText(x, top, name, scale, bold, hot ? HILITE : 0xffedc6);
+  if (pencil) {
+    int a = x + length + 3, b = y + 3;
+    for (int i = 0; i < 7; i++)
+      uiBox(a + i, b + 6 - i, 4, 4, INK);
+    for (int i = 0; i < 7; i++)
+      uiBox(a + i + 1, b + 7 - i, 2, 2, i > 4 ? 0xff9896 : 0xffd467);
+    uiBox(a, b + 8, 2, 2, HILITE);
+    uiBox(a + 5, b + 2, 2, 2, HILITE);
+  }
+}
 static void heartBadge(int x, int y, int color) {
   for (int j = 0; j < 9; j++) {
     int w = j < 2 ? j + 4 : j < 4 ? 5 : 8 - j;
@@ -228,13 +259,14 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
     uiBox(2, 82, 192, 2, INK);
     return;
   }
-  uiText(69, 36, pets[p->species].name, 2, 1, INK);
-  uiText(69, 34, pets[p->species].name, 2, 1, 0xffedc6);
+  nameTitle(69, 33 + (ui->pressed == UI_RENAME), 76,
+            petName(&ui->progress, p->species), 1, ui->hot == UI_RENAME);
   char with[24];
   const char *subtitle = stageName[p->stage];
   if (p->pair.pose && isPet(p->pair.partner)) {
-    snprintf(with, sizeof with, "With %s", pets[p->pair.partner].name);
-    subtitle = with;
+    const char *partner = petName(&ui->progress, p->pair.partner);
+    snprintf(with, sizeof with, "With %s", partner);
+    subtitle = textSpan(with, 1, 0) > 74 ? partner : with;
   }
   uiText(70, 55, subtitle, 1, 0, INK);
   uiText(70, 54, subtitle, 1, 0, 0xbaf6e1);
@@ -468,6 +500,8 @@ static inline void renderPanel(const Pet *p, const Toys *t,
       modePage(p, ui);
     else if (ui->page == STYLE_PAGE)
       stylePage(p, ui);
+    else if (ui->page == RENAME_PAGE)
+      renamePage(p, ui);
     else if (ui->page == DISPLAY_PAGE || ui->page == IGNORED_PAGE)
       listPage(p, ui);
     else if (ui->page == TOGETHER_PAGE)
@@ -487,7 +521,7 @@ static inline void renderPanel(const Pet *p, const Toys *t,
       guidePage(p, ui);
     else
       indexPage(p, ui);
-    if (inRoster(ui, ui->focusRow))
+    if (inRoster(ui, ui->focusRow) || progressButton(ui, ui->focusRow))
       b = panelRow(ui, ui->focusRow);
   } else if (ui->page == PETS_PAGE) {
     roster(p, ui);
@@ -517,7 +551,10 @@ static inline void renderPanel(const Pet *p, const Toys *t,
       (ui->page == CARE_PAGE || titleControl(ui->focus)))
     b = buttons[ui->focus];
   if (b.w && ui->focus != UI_WEIGHT) {
-    int color = ui->focus == UI_PET ? HILITE : 0x3c3586;
+    int color = ui->focus == UI_PET || ui->focus == UI_RENAME ||
+                        ui->focusRow == PC_GUIDE_RENAME
+                    ? HILITE
+                    : 0x3c3586;
     for (int x = 4; x < b.w - 3; x += 3) {
       uiBox(b.x + x, b.y + 2, 2, 1, color);
       uiBox(b.x + x, b.y + b.h - 4, 2, 1, color);

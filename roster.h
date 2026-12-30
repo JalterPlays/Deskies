@@ -62,11 +62,14 @@ static void roster(const Pet *p, const PanelState *ui) {
                 : fmod(p->time + .53 * i, 3.9) < .11 ? DREAM
                                                      : BRIGHT;
     miniFace((Species)i, mood, r.x + 4, y + 1, 32, 20);
-    uiText(r.x + 38, y + 3, a->name, 1, 1, INK);
+    const char *name = petName(&ui->progress, (Species)i);
+    int wide = textSpan(name, 1, 1) > 43;
+    uiText(r.x + 38, y + 3, name, 1, 1, INK);
     char tier[8];
     snprintf(tier, sizeof tier, "T%u", petTier[i]);
-    uiRound(r.x + 82, y + 2, 13, 10, 2, a->accent);
-    uiText(r.x + 83, y + 3, tier, 1, 0, INK);
+    int tierX = r.x + (wide ? 126 : 82);
+    uiRound(tierX, y + 2, 13, 10, 2, a->accent);
+    uiText(tierX + 1, y + 3, tier, 1, 0, INK);
     uiText(r.x + 38, y + 12, rosterBreed((Species)i), 1, 0, OUTLINE);
     char cost[20];
     int ready = canAdopt(&ui->progress, ui->adopted, (Species)i);
@@ -74,7 +77,7 @@ static void roster(const Pet *p, const PanelState *ui) {
     snprintf(cost, sizeof cost, level ? "Lv %u" : "%u",
              level ? adoption[i].level : adoption[i].coins);
     const char *tag = active ? "Active" : adopted ? "Switch" : cost;
-    uiRound(r.x + 96, y + 4, 44, 15, 3,
+    uiRound(r.x + 96, y + (wide ? 11 : 4), 44, wide ? 10 : 15, 3,
             active    ? 0x99e7bc
             : adopted ? 0xe8d9ff
             : ready   ? 0xffda72
@@ -82,8 +85,8 @@ static void roster(const Pet *p, const PanelState *ui) {
     int amount = !adopted && !level;
     if (amount)
       smallCoin(r.x + 100, y + 6);
-    uiText(r.x + 96 + (44 + 13 * amount - textSpan(tag, 1, 0)) / 2, y + 8, tag,
-           1, 0, INK);
+    uiText(r.x + 96 + (44 + 13 * amount - textSpan(tag, 1, 0)) / 2,
+           y + (wide ? 12 : 8), tag, 1, 0, INK);
     if (!adopted) {
       int x = b.x + 15, v = b.y + 12;
       uiRound(b.x, b.y, b.w, b.h, 3, 0xe0c0a5);

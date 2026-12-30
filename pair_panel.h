@@ -34,11 +34,14 @@ static void playerCard(const PanelState *ui, int side, double now) {
   } else {
     uiIcon(b.x + 29, top + 13, ICON_PAW);
   }
-  uiRound(b.x + 4, top + 43, b.w - 8, 14, 2, PAPER);
-  const char *name = owned ? pets[id].name : "Friend";
-  int change = ui->pair.arrival != NEED_FRIEND;
-  int x = b.x + (b.w - textSpan(name, 1, 1)) / 2 - 2 * change;
-  uiText(x, top + 46, name, 1, 1, INK);
+  const char *name = owned ? petName(&ui->progress, id) : "Friend";
+  int bold = textSpan(name, 1, 1) <= 56;
+  int length = textSpan(name, 1, bold);
+  int pad = length > 64 ? 1 : 4;
+  uiRound(b.x + pad, top + 43, b.w - 2 * pad, 14, 2, PAPER);
+  int change = ui->pair.arrival != NEED_FRIEND && length <= 56;
+  int x = b.x + (b.w - length) / 2 - 3 * change;
+  uiText(x, top + 46, name, 1, bold, INK);
   if (change)
     for (int d = -2; d <= 2; d++)
       uiBox(b.x + b.w - 10 - abs(d), top + 49 + d, 2, 1, 0x815186);

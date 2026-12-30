@@ -6,6 +6,8 @@
 
 In **Pets**, type a name, breed or group. Try `monkeys`, `snakes`, `farm animals` or `mythical creatures`. Right-click a match or press **F1** to watch a trick and preview all three coats. Use **Settings → Customize** to keep a coat.
 
+The tables below use the original names. Click an owned pet’s name in the **Guide** or press **F2** to rename it. You can still search for either name. [See how to rename or restore a pet](../README.md#rename-a-deskie).
+
 Search for `climbers`, `jumpers` or `flyers` to find a pet by movement. Search for `leapers` to see the high jumpers. The green word next to **Trick** shows how each pet travels. [See the movement preview](../README.md#climbing-jumping-and-flying).
 
 In **Progression**, one starter is free. The adoption column lists the level and coin price for every other pet. **Feed** serves the [favorite food](deskies-menu.png) listed in the table from the start. Bond 6 unlocks the hand-fed snack activity and Bond 12 unlocks the three-tap game. **Free Play** opens the whole collection immediately. The tier is the number after **T**.

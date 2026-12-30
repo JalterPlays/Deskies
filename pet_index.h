@@ -62,8 +62,8 @@ static inline int matchesPet(const PanelState *ui, Species id) {
   if (ui->filter == SHOW_INVITED && !(ui->company & petBit(id)))
     return 0;
   const char *q = ui->petQuery;
-  return !*q || animalName(id, q) || petContains(collection[petPage(id)], q) ||
-         movementMatch(id, q);
+  return !*q || animalName(&ui->progress, id, q) ||
+         petContains(collection[petPage(id)], q) || movementMatch(id, q);
 }
 static inline int countMatches(const PanelState *ui);
 static inline int rosterActionable(const PanelState *ui, Species current,

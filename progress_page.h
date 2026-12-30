@@ -231,9 +231,9 @@ static void goalsPage(const Pet *p, const PanelState *ui) {
   centeredLine(159, "5 coins each + 5 per level", 1, 0, OUTLINE);
   uiRound(9, 173, 178, 68, 4, 0xb09acb);
   uiRound(9, 173, 178, 66, 4, 0xe9ddfa);
-  snprintf(text, sizeof text, "%s  -  %s", pets[p->species].name,
+  snprintf(text, sizeof text, "%s  -  %s", petName(&ui->progress, p->species),
            stageName[stage]);
-  centeredLine(179, text, 1, 1, INK);
+  centeredLine(179, text, 1, textSpan(text, 1, 1) <= 170, INK);
   unsigned full = stage == AGE_ELDER
                       ? 154
                       : 154 * (growthSeconds(g) - stageStart[stage]) /

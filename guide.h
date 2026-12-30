@@ -1,7 +1,7 @@
 #pragma once
 #include "decor_names.h"
 
-// A read-only card uses the same live trick, coats, toys and keepsakes as
+// The guide uses the same live trick, coats, toys and keepsakes as
 // the pet. It never simulates turns, starts a meal or changes a save.
 static void guidePage(const Pet *p, const PanelState *ui) {
   Species id = ui->guide;
@@ -18,8 +18,8 @@ static void guidePage(const Pet *p, const PanelState *ui) {
                   : owned && ui->members ? ui->members[id].care.weight
                                          : 0;
   showcase(id, age, weight, p->time, 1, 27, 2, 1, ui->previewCoat);
-  uiText(97, 35, pets[id].name, 2, 1, INK);
-  uiText(97, 33, pets[id].name, 2, 1, 0xffedc6);
+  nameTitle(97, 31 + (ui->pressedRow == PC_GUIDE_RENAME), 92,
+            petName(&ui->progress, id), owned, ui->hotRow == PC_GUIDE_RENAME);
   if (id == PETER) {
     uiText(98, 50, "Cavalier King", 1, 0, HILITE);
     uiText(98, 60, "Charles Spaniel", 1, 0, HILITE);

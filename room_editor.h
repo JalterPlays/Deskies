@@ -374,9 +374,11 @@ static inline void findItem(RoomEditor *e, int c) {
   // Keep the other tiles lit so the player can still pick any partial match.
   for (int i = 0; i < PET_COUNT; i++) {
     int k = favoriteOf((Species)i);
-    if (animalName((Species)i, q)) {
+    if (animalName(&e->draft.progress, (Species)i, q)) {
+      const char *name = petName(&e->draft.progress, (Species)i);
       e->matched[k] = 1;
-      if (petContains(q, pets[i].name) && petContains(pets[i].name, q))
+      if ((petContains(q, name) && petContains(name, q)) ||
+          (petContains(q, pets[i].name) && petContains(pets[i].name, q)))
         e->bestMatch = k;
       // Two capybaras have different favorites. Prefer the one in the room.
       if ((e->bestMatch < 0 || e->species == (Species)i) &&

@@ -112,8 +112,7 @@ static void friendshipPage(const Pet *p, const PanelState *ui) {
   }
   render(portrait);
   uiSprite(1, 27, 0, 0, 48, 48, 2);
-  uiText(96, 38, pets[p->species].name, 2, 1, INK);
-  uiText(96, 36, pets[p->species].name, 2, 1, 0xffedc6);
+  nameTitle(96, 36, 92, petName(&ui->progress, p->species), 0, 0);
   uiText(97, 56, stageName[p->stage], 1, 0, 0xb9f6e1);
   uiRound(95, 69, 90, 18, 3, INK);
   uiRound(96, 70, 88, 15, 2, 0xffccd2);
@@ -203,8 +202,8 @@ static void bondPlayPage(const Pet *p, const PanelState *ui) {
   centeredLine(212 + down, prompt, 1, 1, INK);
   char count[36];
   if (waiting && k == SPECIAL)
-    snprintf(count, sizeof count, "Tap here or %s - %d left",
-             pets[p->species].name, needed - b->taps);
+    snprintf(count, sizeof count, "Tap %s - %d left",
+             petName(&ui->progress, p->species), needed - b->taps);
   const char *help = waiting && k == SPECIAL ? count
                      : waiting               ? "Click here or tap your pet"
                      : b->queued             ? "Getting ready to play"

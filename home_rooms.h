@@ -67,7 +67,7 @@ static const struct {
 static inline int nameCharacter(int c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
          (c >= '0' && c <= '9') || c == ' ' || c == '-' || c == '\'' ||
-         c == '!' || c == '&';
+         c == '!' || c == '&' || c == '.';
 }
 static inline int validRoomName(const char *s) {
   for (int i = 0; i < ROOM_NAME_BYTES; i++) {

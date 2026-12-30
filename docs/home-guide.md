@@ -13,6 +13,8 @@
 
 ## Manage the floor plan
 
+[Renaming a pet](../README.md#rename-a-deskie) changes the name suggested for new pet rooms. Existing room titles stay as you set them. Use the original name or the new one in the furniture search to find a favorite piece.
+
 Each play mode holds up to **16 rooms**, including the first living room. The 90 designs are starting points. Every new room, expansion, toy and decoration is free in both modes. The selected room is the place your pets use. Other rooms keep their layouts, toys and remaining food while you’re away.
 
 | In Home | What happens |

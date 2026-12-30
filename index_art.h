@@ -81,8 +81,12 @@ static void indexPage(const Pet *p, const PanelState *ui) {
            ui->pair.picking == 1 ? "Pick the left Deskie"
                                  : "Pick the right Deskie",
            1, 1, OUTLINE);
-  else if (!ui->petQuery[0] && !ui->filter)
-    uiText(56, 210, "Yuzu & Peter", 1, 0, OUTLINE);
+  else if (!ui->petQuery[0] && !ui->filter) {
+    snprintf(text, sizeof text, "%s & %s", petName(&ui->progress, YUZU),
+             petName(&ui->progress, PETER));
+    uiText(56, 210, textSpan(text, 1, 0) <= 130 ? text : "River", 1, 0,
+           OUTLINE);
+  }
   uiRound(6, 230, 184, 19, 3, 0x59467e);
   if (k == ROW_NONE) {
     const char *none = ui->petQuery[0] ? "No matches. Try another name."
@@ -93,12 +97,16 @@ static void indexPage(const Pet *p, const PanelState *ui) {
     centeredLine(250, "Use X to clear", 1, 0, OUTLINE);
   } else {
     Species id = (Species)(k - RC_CHOOSE);
-    const Personality *a = &pets[id];
+    const char *name = petName(&ui->progress, id);
     int owned = !!(ui->adopted & petBit(id));
-    uiText(11, 235, a->name, 1, 1, 0xffda85);
-    uiText(16 + textSpan(a->name, 1, 1), 235, compactBreed(id), 1, 0, HILITE);
     const char *group = collection[petPage(id)];
-    uiText(185 - textSpan(group, 1, 0), 235, group, 1, 0, 0xb8f3d6);
+    int breed = textSpan(compactBreed(id), 1, 0);
+    int bold = textSpan(name, 1, 1) + breed <= 169;
+    int x = 16 + textSpan(name, 1, bold);
+    uiText(11, 235, name, 1, bold, 0xffda85);
+    uiText(x, 235, compactBreed(id), 1, 0, HILITE);
+    if (x + breed + 4 <= 185 - textSpan(group, 1, 0))
+      uiText(185 - textSpan(group, 1, 0), 235, group, 1, 0, 0xb8f3d6);
     if (owned) {
       const char *status = ui->pair.picking             ? "Play together"
                            : id == p->species           ? "Active"

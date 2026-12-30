@@ -73,6 +73,7 @@ typedef enum {
 // Keep species IDs stable across adoption, invitations, meals and room pins.
 // GCC and Zig's x64 target both provide a two-word unsigned integer.
 enum {
+  PET_NAME_BYTES = 13, // up to 12 characters in the pixel font, plus NUL
   ROSTER_ROWS = 8,
   ROSTER_PAGES = (PET_COUNT + ROSTER_ROWS - 1) / ROSTER_ROWS
 };

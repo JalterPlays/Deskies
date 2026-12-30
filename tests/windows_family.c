@@ -23,6 +23,18 @@ enum {
   DONE = 516,
   FAVORITES = 426,
   PORTRAIT = 206,
+  RENAME = 221,
+  NAME_FIELD = 300,
+  PLAY_MODE = 546,
+  CUSTOMIZE = 547,
+  PROGRESSION = 548,
+  FREE_PLAY = 549,
+  STYLE_DONE = 530,
+  STYLE_RENAME = 824,
+  GUIDE_RENAME = 825,
+  DEFAULT_NAME = 826,
+  CANCEL_NAME = 827,
+  SAVE_NAME = 828,
   FOOD = 201,
   ROOMS = 305,
   MAP = 700
@@ -288,6 +300,111 @@ cleanup:
     DestroyWindow(screen);
   return ok;
 }
+// Exercise the shipping controls in a separate fresh profile. Use only
+// this process's own panel handles, including for typing and shortcuts.
+static int names(void) {
+  CHECK(launch(1) && panelPage(0));
+  CHECK(label(panel, RENAME, L"Rename Mochi (F2)") &&
+        !shown(panel, NAME_FIELD));
+  HWND edit = GetDlgItem(panel, NAME_FIELD);
+  press(panel, VK_F2);
+  CHECK(waitTitle("Rename Mochi") && shown(panel, NAME_FIELD) &&
+        label(panel, NAME_FIELD, L"Mochi"));
+  SendMessage(edit, WM_CHAR, 'P', 1);
+  CHECK(label(panel, NAME_FIELD, L"P"));
+  press(edit, VK_ESCAPE);
+  CHECK(panelPage(0) && !shown(panel, NAME_FIELD) &&
+        label(panel, PORTRAIT, L"Pet Mochi"));
+  click(panel, RENAME);
+  const WCHAR *invalid[] = {L"",    L"    ",    L"Foo?",
+                            L"...", L"O\x2605", L"1234567890123"};
+  for (unsigned i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+    SendMessage(edit, WM_SETTEXT, 0, (LPARAM)invalid[i]);
+    CHECK(!IsWindowEnabled(GetDlgItem(panel, SAVE_NAME)));
+    click(panel, SAVE_NAME);
+    CHECK(shown(panel, NAME_FIELD));
+  }
+  SendMessage(edit, WM_SETTEXT, 0, (LPARAM)L"  Mr. Paws  ");
+  CHECK(IsWindowEnabled(GetDlgItem(panel, SAVE_NAME)));
+  CHECK(CreateDirectory(files.pending, NULL));
+  click(panel, SAVE_NAME);
+  CHECK(waitTitle("Save failed") && shown(panel, NAME_FIELD) &&
+        label(panel, NAME_FIELD, L"  Mr. Paws  ") &&
+        label(panel, PORTRAIT, L"Pet Mochi"));
+  CHECK(RemoveDirectory(files.pending));
+  press(edit, VK_RETURN);
+  CHECK(panelPage(0) && waitTitle("Mr. Paws | Fullness") &&
+        label(panel, PORTRAIT, L"Pet Mr. Paws") &&
+        FindWindow(L"DeskiesMochi", L"Deskies - Mr. Paws") == cat);
+  click(panel, RENAME);
+  click(panel, DEFAULT_NAME);
+  CHECK(label(panel, NAME_FIELD, L"Mochi"));
+  click(panel, CANCEL_NAME);
+  CHECK(label(panel, PORTRAIT, L"Pet Mr. Paws"));
+  click(panel, PETS);
+  CHECK(label(panel, CHOOSE, L"Playing with Mr. Paws"));
+  click(panel, OPEN_GUIDE);
+  CHECK(shown(panel, GUIDE_RENAME));
+  click(panel, GUIDE_NEXT);
+  CHECK(waitTitle("Guide | Biscuit") && !shown(panel, GUIDE_RENAME));
+  click(panel, GUIDE_RENAME);
+  CHECK(!shown(panel, NAME_FIELD));
+  click(panel, GUIDE_BACK);
+  click(panel, DONE);
+  click(panel, OPTIONS);
+  click(panel, PLAY_MODE);
+  click(panel, FREE_PLAY);
+  CHECK(label(panel, PORTRAIT, L"Pet Mochi"));
+  click(panel, PETS);
+  click(panel, OPEN_GUIDE);
+  click(panel, GUIDE_PREV);
+  CHECK(waitTitle("Guide | Peter") && shown(panel, GUIDE_RENAME));
+  click(panel, GUIDE_RENAME);
+  CHECK(label(panel, NAME_FIELD, L"Peter"));
+  for (const char *q = "O'Malley-7"; *q; q++)
+    SendMessage(edit, WM_CHAR, *q, 1);
+  click(panel, SAVE_NAME);
+  CHECK(waitTitle("Guide | O'Malley-7") &&
+        label(panel, GUIDE_PICK, L"Switch to O'Malley-7"));
+  click(panel, GUIDE_BACK);
+  CHECK(label(panel, petRowId(PETER, 1), L"Invite O'Malley-7"));
+  typeFind("OMALLEY7");
+  CHECK(waitTitle("1 match | omalley7") &&
+        IsWindowEnabled(GetDlgItem(panel, petRowId(PETER, 0))));
+  click(panel, PET_CLEAR);
+  typeFind("PETER");
+  CHECK(waitTitle("1 match | peter") &&
+        IsWindowEnabled(GetDlgItem(panel, petRowId(PETER, 0))));
+  click(panel, DONE);
+  CHECK(label(panel, PORTRAIT, L"Pet Mochi") && quit() && launch(1));
+  CHECK(label(panel, petRowId(PETER, 0), L"Switch to O'Malley-7"));
+  click(panel, OPTIONS);
+  click(panel, PLAY_MODE);
+  click(panel, PROGRESSION);
+  CHECK(label(panel, PORTRAIT, L"Pet Mr. Paws") &&
+        label(panel, petRowId(PETER, 0), L"Meet Peter"));
+  click(panel, OPTIONS);
+  click(panel, CUSTOMIZE);
+  click(panel, STYLE_RENAME);
+  CHECK(label(panel, NAME_FIELD, L"Mr. Paws"));
+  click(panel, DEFAULT_NAME);
+  click(panel, SAVE_NAME);
+  CHECK(waitTitle("Customize | Mochi"));
+  click(panel, STYLE_DONE);
+  CHECK(panelPage(0) && quit() && launch(1));
+  CHECK(label(panel, PORTRAIT, L"Pet Mochi"));
+  click(panel, RENAME);
+  SendMessage(GetDlgItem(panel, NAME_FIELD), WM_SETTEXT, 0,
+              (LPARAM)L"Mochi Jr.");
+  CHECK(quit() && launch(1) && label(panel, PORTRAIT, L"Pet Mochi Jr.") &&
+        quit());
+  puts("PASS names on care, Customize and Guide, locked pet, keyboard, "
+       "validation, failed save, cancel, both searches, modes and restart");
+  return 1;
+cleanup:
+  RemoveDirectory(files.pending);
+  return 0;
+}
 int main(int argc, char **argv) {
   if (argc > 2 || (argc == 2 && strcmp(argv[1], "--borderless")))
     return 2;
@@ -303,6 +420,9 @@ int main(int argc, char **argv) {
     status = borderlessGroup() ? 0 : 1;
     goto cleanup;
   }
+  CHECK(names());
+  releaseHome(&files);
+  CHECK(isolatedHome(&files));
   CHECK(seedFamily(&files, 0) && launch(1));
   CHECK(panelPage(0));
   for (int i = 0; i < PET_COUNT; i++)
@@ -482,6 +602,25 @@ int main(int argc, char **argv) {
        "invitations "
        "and restart outside");
   HWND dog = guest(BISCUIT);
+  click(panel, PETS);
+  CHECK(showPet(BISCUIT));
+  press(GetDlgItem(panel, petRowId(BISCUIT, 0)), VK_F1);
+  CHECK(waitTitle("Guide | Biscuit"));
+  click(panel, GUIDE_RENAME);
+  SendMessage(GetDlgItem(panel, NAME_FIELD), WM_SETTEXT, 0, (LPARAM)L"Pepito");
+  click(panel, SAVE_NAME);
+  CHECK(waitTitle("Guide | Pepito") && IsWindowVisible(dog) &&
+        FindWindow(L"DeskiesFriend", L"Deskies friend - Pepito") == dog &&
+        label(panel, PORTRAIT, L"Pet Ember"));
+  click(panel, GUIDE_RENAME);
+  click(panel, DEFAULT_NAME);
+  click(panel, SAVE_NAME);
+  CHECK(guest(BISCUIT) == dog);
+  click(panel, GUIDE_BACK);
+  click(panel, DONE);
+  CHECK(panelPage(0));
+  puts("PASS named and restored an invited desktop friend without changing the "
+       "lead");
   RECT r1, r2;
   CHECK(GetWindowRect(dog, &r1));
   SendMessage(dog, WM_LBUTTONDOWN, MK_LBUTTON, 0);

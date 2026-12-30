@@ -61,6 +61,7 @@ typedef struct {
   unsigned coins, levels, stars;
   uint64_t lastClock;
   Growth pets[PET_COUNT];
+  char names[PET_COUNT][PET_NAME_BYTES]; // empty uses the built-in name
 } Progress;
 static const struct {
   unsigned level, coins;

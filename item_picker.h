@@ -146,7 +146,8 @@ static void itemPicker(const RoomEditor *e, EditControl choice) {
   roomText(68, 201, finishName[FURNITURE][pick], 1, INK);
   roomText(68, 214, itemAction(pick), 0, 0x643d65);
   if (pick == fav)
-    snprintf(line, sizeof line, "%s's favorite", pets[e->species].name);
+    snprintf(line, sizeof line, "%s's favorite",
+             petName(&e->draft.progress, e->species));
   else if (copies[pick])
     snprintf(line, sizeof line, "%d in this room", copies[pick]);
   else {
@@ -154,11 +155,12 @@ static void itemPicker(const RoomEditor *e, EditControl choice) {
     for (int i = 0; i < PET_COUNT; i++)
       if (favoriteOf((Species)i) == pick) {
         owner = i;
-        if (e->query[0] && animalName((Species)i, e->query))
+        if (e->query[0] && animalName(&e->draft.progress, (Species)i, e->query))
           break;
       }
     if (owner >= 0)
-      snprintf(line, sizeof line, "%s loves this", pets[owner].name);
+      snprintf(line, sizeof line, "%s loves this",
+               petName(&e->draft.progress, (Species)owner));
     else
       snprintf(line, sizeof line, "On page %d", 1 + pick / FURNITURE_PAGE);
   }

@@ -212,8 +212,11 @@ static inline void renderPicker(const RoomEditor *e) {
         panel(9, v + 1, 11, 10, 2, 0x8b3d4a);
         glint(14, v + 5, 3);
         char label[42];
-        snprintf(label, sizeof label, "%s's pick", pets[e->species].name);
-        roomText(23, v + 2, label, 1, INK);
+        const char *who = petName(&e->draft.progress, e->species);
+        snprintf(label, sizeof label, "%s's pick", who);
+        int space = 160 - textSpan(piece, 1, 0);
+        const char *title = textSpan(label, 1, 0) <= space ? label : who;
+        roomText(23, v + 2, title, textSpan(title, 1, 1) <= space, INK);
         roomText(187 - textSpan(piece, 1, 0), v + 2, piece, 0, 0x70415d);
         if (page != e->page) {
           int s = page > e->page ? 1 : -1;

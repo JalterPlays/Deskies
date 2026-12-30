@@ -181,9 +181,12 @@ static inline void mapLabel(char *s, size_t size, const RoomMenu *m,
   const FloorPlan *r = &h->rooms;
   if (mapCard(k)) {
     unsigned i = mapIndex(m, k);
-    const char *name = m->page == MAP_ADD ? templateLabel(m, i)
-                       : i < r->count     ? r->slots[i].name
-                                          : "Add room";
+    char title[ROOM_NAME_BYTES];
+    const char *name = m->page == MAP_ADD && m->design && i < PET_COUNT
+                           ? petRoomTitle(h, rosterOrder[i], title)
+                       : m->page == MAP_ADD ? templateLabel(m, i)
+                       : i < r->count       ? r->slots[i].name
+                                            : "Add room";
     snprintf(s, size, "%u. %s", i + 1, name);
     return;
   }
@@ -192,7 +195,7 @@ static inline void mapLabel(char *s, size_t size, const RoomMenu *m,
   case MC_PIN:
     snprintf(s, size, "%s %s",
              r->pinned[m->pet] == m->selected + 1 ? "Unpin" : "Pin for",
-             pets[m->pet].name);
+             petName(&h->progress, m->pet));
     return;
   case MC_PETS:
     text = m->design ? "Room themes" : "Pet rooms";

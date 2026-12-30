@@ -69,6 +69,7 @@ static void switchMode(PanelState *ui, int freePlay) {
       ui->rewardUntil = 0;
   house.ui.hint = 0;
   house.savedUntil = 0;
+  updateGuestNames();
   syncSpace();
   if (!home.family.adopted)
     ShowWindow(house.hwnd, SW_HIDE);
@@ -153,8 +154,47 @@ static void changeDisplay(PanelState *ui, int index) {
   }
   populateList(ui, ui->list.first);
 }
+static void renameAction(PanelState *ui, int k) {
+  if (k == PC_RENAME || k == PC_GUIDE_RENAME) {
+    beginRename(ui, k == PC_GUIDE_RENAME ? ui->guide : p.species);
+    return;
+  }
+  Species id = ui->rename.pet;
+  if (k == PC_NAME_DEFAULT) {
+    editPetName(ui, pets[id].name);
+    selectPetName(&controls);
+    return;
+  }
+  if (k == PC_NAME_SAVE) {
+    if (ui->rename.issue) {
+      SetFocus(controls.nameEdit);
+      return;
+    }
+    if (strcmp(ui->rename.name, petName(&home.progress, id))) {
+      Home next = home;
+      if (!setPetName(&next.progress, next.family.adopted, id,
+                      ui->rename.name) ||
+          !saveSession(&saves, &next, &p)) {
+        ui->saveError = 1;
+        ui->settingsRevision++;
+        SetFocus(controls.nameEdit);
+        return;
+      }
+      home.progress = next.progress;
+      updateGuestNames();
+      syncSpace();
+      if (ui->rename.from == GUIDE_PAGE && ui->guideFrom == INDEX_PAGE &&
+          !matchesPet(ui, id))
+        ui->petQuery[0] = 0;
+      refreshHome(1);
+    }
+  }
+  ui->page = ui->rename.from;
+}
 static void desktopAction(PanelState *ui, int k) {
-  if (k == PC_LIMIT) {
+  if (k >= PC_RENAME) {
+    renameAction(ui, k);
+  } else if (k == PC_LIMIT) {
     openLimit(ui);
   } else if (k >= PC_LESS_FIVE && k <= PC_ALL_OUT) {
     ui->draftLimit = nextLimit(ui->draftLimit, k);

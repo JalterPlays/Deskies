@@ -201,7 +201,57 @@ static void fromV12(void) {
   puts("PASS v0.12.10 migration in both orders, settings, Yuzu's pins, "
        "partial portions and Peter in Free Play and Progression");
 }
+// Unmodified v0.12.11 (4f75ccb) wrote this synthetic save. Both profiles
+// own Peter and Yuzu, with distinct coats, pins, and a full Home.
+static void fromV13(void) {
+  uint8_t data[HOME_V13_SIZE];
+  FILE *f = fopen("tests/fixtures/deskies-v13.bin", "rb");
+  assert(f && fread(data, sizeof data, 1, f) == 1 && fgetc(f) == EOF);
+  fclose(f);
+  assert(data[7] == 13 && data[V13_PROFILE_SIZE + 7] == 13);
+  for (int active = 0; active < 2; active++) {
+    h = (Home){.desk.world = world};
+    assert(decodeSession(data, sizeof data, &h, &lead) == RECORD_OK);
+    for (int pass = 0; pass < 2; pass++) {
+      int freeMode = active != pass;
+      assert(h.freePlay == freeMode && h.family.adopted == EVERY_PET);
+      assert(h.rooms.count == MAX_ROOMS &&
+             h.rooms.pinned[PETER] == (freeMode ? 12 : 4));
+      assert(h.rooms.pinned[YUZU] == (freeMode ? 8 : 16));
+      assert(h.prefs.display == ALL_SCREENS && h.prefs.manualPairs &&
+             h.prefs.performance == PERF_SAVER && petLimit(&h.prefs) == 17 &&
+             !strcmp(h.prefs.ignored[0], "IgnoreOverlay.exe"));
+      assert(lead.species == (freeMode ? ASTRA : PETER));
+      if (freeMode)
+        assert(h.desk.toys.round.total == V13_PETS &&
+               h.desk.toys.round.left[PETER] == 1 &&
+               lifeStage(&h.progress.pets[PETER]) == AGE_OLD &&
+               h.progress.pets[PETER].coat == 2);
+      else
+        assert(h.progress.coins == 89 && h.progress.pets[PETER].bond == 12 &&
+               lead.coat == 1 && lead.care.weight == 45 &&
+               h.decor.portrait == PETER);
+      for (int i = 0; i < PET_COUNT; i++)
+        assert(petName(&h.progress, (Species)i) == pets[i].name);
+      const char *name = freeMode ? "Sir Paws" : "Mr. Pickles";
+      assert(setPetName(&h.progress, h.family.adopted, PETER, name));
+      reload();
+      assert(!strcmp(petName(&h.progress, PETER), name));
+      switchGame();
+    }
+    assert(!strcmp(petName(&h.progress, PETER),
+                   active ? "Sir Paws" : "Mr. Pickles"));
+    uint8_t tmp[V13_PROFILE_SIZE];
+    memcpy(tmp, data, sizeof tmp);
+    memcpy(data, data + sizeof tmp, sizeof tmp);
+    memcpy(data + sizeof tmp, tmp, sizeof tmp);
+    put32(data + sizeof data - 4, checksumBytes(data, sizeof data - 4));
+  }
+  puts("PASS v0.12.11 in both orders, original names, independent renames, "
+       "pins, portraits, care and a 66-pet meal");
+}
 int main(void) {
+  fromV13();
   fromV12();
   FILE *f = fopen("tests/fixtures/deskies-v11.bin", "rb");
   assert(f && fread(legacy, 1, sizeof legacy, f) == sizeof legacy &&

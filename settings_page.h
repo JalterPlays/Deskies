@@ -42,7 +42,7 @@ static void settingsPage(const Pet *p, const PanelState *ui) {
   const char *values[] = {ui->screen[0] ? ui->screen : "Main",
                           count,
                           modeName(ui->freePlay),
-                          pets[p->species].name,
+                          petName(&ui->progress, p->species),
                           performanceNames[ui->performance],
                           max};
   for (int i = 0; i < 6; i++) {
@@ -89,7 +89,8 @@ static void settingsPage(const Pet *p, const PanelState *ui) {
               j == 2 ? 0xffce62 : 0x48c896);
       }
     }
-    uiText(i == 4 ? 37 : 39, y + 9, menuNames[i], 1, 1, INK);
+    int bold = i != 3 || textSpan(values[i], 1, 0) <= 63;
+    uiText(i == 4 ? 37 : 39, y + 9, menuNames[i], 1, bold, INK);
     uiText(168 - textSpan(values[i], 1, 0), y + 9, values[i], 1, 0, 0x694770);
     for (int j = -3; j <= 3; j++)
       uiBox(178 - abs(j), y + 13 + j, 2, 1, INK);
@@ -213,11 +214,12 @@ static void stylePage(const Pet *p, const PanelState *ui) {
   render(sample);
   // Draw all 48 rows so long ears, antlers and crests stay intact.
   uiSprite(1, 27, 0, 0, 48, 48, 2);
-  uiText(97, 42, pets[p->species].name, 2, 1, 0xffedc6);
+  nameTitle(97, 34, 90, petName(&ui->progress, p->species), 0, 0);
   snprintf(line, sizeof line, "Tier %u", petTier[p->species]);
-  uiText(98, 64, line, 1, 1, 0xaff5d4);
-  uiText(98, 78, compactBreed(p->species), 1, 0, HILITE);
-  uiText(98, 95, stageName[p->stage], 1, 0, 0xffdf85);
+  uiText(98, 57, line, 1, 1, 0xaff5d4);
+  uiText(98, 70, compactBreed(p->species), 1, 0, HILITE);
+  uiText(98, 83, stageName[p->stage], 1, 0, 0xffdf85);
+  progressAction(ui, PC_RENAME, "Rename", 0xffdb88);
   for (int i = 0; i < COAT_COUNT; i++) {
     int k = PC_COAT + i, chosen = p->coat == (unsigned)i;
     ButtonRect r = pageRect(k);
@@ -252,6 +254,42 @@ static void stylePage(const Pet *p, const PanelState *ui) {
                  ui->freePlay ? "Tap a choice to change it"
                               : "Choose a coat above");
   progressAction(ui, PC_RETURN, "Done", 0xa6ead2);
+}
+static void renamePage(const Pet *p, const PanelState *ui) {
+  Species id = ui->rename.pet;
+  const Growth *g = &ui->progress.pets[id];
+  double weight = id == p->species ? p->care.weight
+                  : ui->members    ? ui->members[id].care.weight
+                                   : 0;
+  const char *name =
+      ui->rename.issue ? petName(&ui->progress, id) : ui->rename.name;
+  starSky(121, p->time);
+  uiRound(10, 110, 78, 9, 4, 0x392e5d);
+  uiRound(13, 108, 72, 8, 4, pets[id].accent);
+  showcase(id, lifeStage(g), weight, p->time, 1, 27, 2, 0, g->coat);
+  uiText(98, 38, "Rename", 1, 1, 0xbff3d6);
+  nameTitle(97, 53, 92, name, 0, 0);
+  uiText(98, 78, compactBreed(id), 1, 0, HILITE);
+  uiText(98, 94, modeName(ui->freePlay), 1, 0, 0xffdf85);
+  char label[40];
+  uiText(11, 128, "Pet name", 1, 1, INK);
+  snprintf(label, sizeof label, "%u/%d", ui->rename.length, PET_NAME_BYTES - 1);
+  uiText(185 - textSpan(label, 1, 0), 128, label, 1, 0,
+         ui->rename.issue ? 0xa93248 : OUTLINE);
+  uiRound(9, 140, 178, 31, 4, ui->rename.issue ? 0xc24c57 : 0x615084);
+  uiRound(11, 142, 174, 27, 3, HILITE);
+  // The Windows text field occupies the inside of this frame.
+  if (!ui->rename.issue)
+    centeredLine(nameField.y + (nameField.h - 18) / 2, name, 2, 1, INK);
+  centeredLine(
+      179, ui->rename.issue ? ui->rename.issue : "A-Z, 0-9, spaces, . - and '",
+      1, 0, ui->rename.issue ? 0xa93248 : OUTLINE);
+  snprintf(label, sizeof label, "Use default  -  %s", pets[id].name);
+  progressAction(ui, PC_NAME_DEFAULT, label, 0xe5d5fc);
+  settingMessage(ui, 230, "Enter to save  /  Esc to cancel");
+  progressAction(ui, PC_NAME_CANCEL, "Cancel", 0xffc9ab);
+  progressAction(ui, PC_NAME_SAVE, "Save name",
+                 ui->rename.issue ? 0xe0c8b4 : 0xa6ead2);
 }
 // Collapse unsupported UTF-8 glyphs for the pixel font. Native buttons
 // retain the complete Unicode name for accessibility and identification.
