@@ -210,8 +210,9 @@ static void records(void) {
   saved.bytes[7]++;
   assert(decodeSession(saved.bytes, SESSION_SIZE, &h, &p) == RECORD_NEWER);
   assert(!memcmp(&before, &h, sizeof h) && !memcmp(&pet, &p, sizeof p));
-  puts("PASS v1 migration, both layouts, shared care, midair saves, "
-       "truncation, all 3,936 flipped bits and atomic validation");
+  printf("PASS v1 migration, both layouts, shared care, midair saves, "
+         "truncation, all %d flipped bits and atomic validation\n",
+         8 * SESSION_SIZE);
 }
 
 int main(void) {

@@ -33,6 +33,14 @@ static void progressStrip(const PanelState *ui, double now) {
           ui->hot == UI_GOALS ? 0xfff8df
           : earning           ? 0xffdf85
                               : 0xe9dcff);
+  if (ui->freePlay) {
+    activityStar(20, y + 8, 1);
+    uiText(32, y + 5, "Free Play", 1, 1, INK);
+    uiText(102, y + 5, "Customize", 1, 0, INK);
+    for (int j = -3; j <= 3; j++)
+      uiBox(180 - abs(j), y + 8 + j, 2, 1, INK);
+    return;
+  }
   char text[32];
   snprintf(text, sizeof text, "Lv %u", ui->progress.levels + 1);
   uiText(14, y + 5, text, 1, 1, INK);
@@ -88,7 +96,8 @@ static void showcase(Species id, LifeStage stage, double weight, double now,
     sample.activity = TRICK;
     sample.trick.duration = 1.8f;
     sample.elapsed = t - 1.3f;
-    if (id == CLOVER || id == MOCHI || id == MAPLE || id == EMBER)
+    if (id == CLOVER || id == MOCHI || id == MAPLE || id == EMBER ||
+        id == SUNNY)
       y -= (int)(5 * sinf(3.14159f * trickProgress(&sample)));
   } else if (!demo && t < .72f)
     sample.love = .72f - t;
@@ -97,8 +106,10 @@ static void showcase(Species id, LifeStage stage, double weight, double now,
 }
 static void starterPage(const Pet *p, const PanelState *ui) {
   starSky(72, p->time);
-  centeredLine(36, "First friend", 2, 1, 0xffedc6);
-  centeredLine(55, "Pick your free Deskie", 1, 0, HILITE);
+  centeredLine(36, "Progression", 2, 1, 0xffedc6);
+  centeredLine(
+      55, ui->saveError ? "Save failed. Try again." : "Pick your free starter",
+      1, 0, ui->saveError ? 0xffc1aa : HILITE);
   for (int i = 0; i < STARTERS; i++) {
     const Personality *a = &pets[i];
     int k = PC_FIRST + i;
@@ -115,14 +126,13 @@ static void starterPage(const Pet *p, const PanelState *ui) {
     uiRound(138, y + 14, 40, 19, 2, 0xabf0d4);
     uiText(145, y + 20, "Meet", 1, 1, INK);
   }
-  centeredLine(250, "Earn coins as you play", 1, 1, INK);
-  centeredLine(263, "to bring more friends home", 1, 0, OUTLINE);
+  progressAction(ui, PC_QUICK, "Free Play  -  All pets", 0xbfeddc);
 }
 static const char *const talents[PET_COUNT] = {
     "Pounces on the laser dot", "Fetches the ball for you",
     "Does a joyful double hop", "Runs off with the ball",
     "Rolls and munches bamboo", "Slides on a fluffy belly",
-    "Flies and sneezes sparks"};
+    "Flies and sneezes sparks", "Bounds and brings it back"};
 static void offerPage(const Pet *p, const PanelState *ui) {
   Species id = ui->offer;
   const Personality *a = &pets[id];
@@ -134,8 +144,10 @@ static void offerPage(const Pet *p, const PanelState *ui) {
   uiRound(33, 135, 130, 11, 5, a->accent);
   uiRound(62, 136, 72, 8, 3, 0x966b84);
   showcase(id, AGE_BABY, 0, p->time, 50, 49, 2, 1);
-  centeredLine(162, talents[id], 1, 1, INK);
   char line[40];
+  snprintf(line, sizeof line, "Tier %u  -  %s", petTier[id], a->animal);
+  centeredLine(144, line, 1, 1, HILITE);
+  centeredLine(161, talents[id], 1, 1, INK);
   if (starter)
     centeredLine(180, "Your first pet is free!", 1, 0, OUTLINE);
   else {
@@ -206,40 +218,4 @@ static void goalsPage(const Pet *p, const PanelState *ui) {
   progressAction(ui, PC_FRIENDSHIP, text, 0xffb5c0);
   progressAction(ui, PC_PETS, "Pets", 0xffdb88);
   progressAction(ui, PC_DONE, "Done", 0x9eebcb);
-}
-static void settingsPage(const Pet *p, const PanelState *ui) {
-  starSky(76, p->time);
-  centeredLine(35, "Settings", 2, 1, 0xffedc6);
-  centeredLine(57, "Desktop pets and toys", 1, 0, HILITE);
-  for (int i = 0; i < 2; i++) {
-    int k = i ? PC_BEHIND : PC_FRONT;
-    ButtonRect r = pageRect(k);
-    int y = r.y + (ui->pressedRow == k);
-    int selected = ui->behind == i;
-    pageCard(r, k, selected ? 0xb9efd7 : 0xffefd5, ui);
-    for (int layer = 0; layer < 2; layer++) {
-      if (layer == i) {
-        uiRound(15, y + 15, 51, 34, 3, INK);
-        uiRound(16, y + 16, 49, 32, 2, 0xb5b3ed);
-        uiBox(16, y + 22, 49, 1, INK);
-        for (int j = 0; j < 3; j++)
-          uiBox(19 + 4 * j, y + 18, 2, 2, HILITE);
-        uiBox(22, y + 30, 34, 2, 0x7974ad);
-        uiBox(22, y + 36, 22, 2, 0x7974ad);
-      } else
-        showcase(p->species, p->stage, p->care.weight, p->time, 36, y + 2, 1,
-                 0);
-    }
-    uiText(87, y + 13, i ? "Behind" : "In front of", 1, 1, INK);
-    uiText(87, y + 30, "the active", 1, 0, OUTLINE);
-    uiText(87, y + 40, "window", 1, 0, OUTLINE);
-    uiRound(163, y + 21, 15, 15, 5, INK);
-    uiRound(165, y + 23, 11, 11, 4, HILITE);
-    if (selected)
-      uiRound(167, y + 25, 7, 7, 2, 0x248667);
-  }
-  centeredLine(
-      222, ui->saveError ? "Could not save setting" : "Applies to all Deskies",
-      1, 0, OUTLINE);
-  progressAction(ui, PC_RETURN, "Done", 0xa6ead2);
 }

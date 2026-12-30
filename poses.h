@@ -198,6 +198,18 @@ static void dragonFlight(Pet p, float t) {
 }
 static void trickPose(Pet p) {
   float t = trickProgress(&p);
+  if (p.species == SUNNY) {
+    float run = clamp((t - .14f) / .70f, 0, 1),
+          f = run < .5f ? 2 * run : 2 * run - 1;
+    if (t < .14f || t > .84f)
+      bowPose(p);
+    else {
+      jumpPose(1, f, 0);
+      if (f > .25f && f < .7f)
+        fleck(6, 12, 'y');
+    }
+    return;
+  }
   if (p.species == BISCUIT) {
     digPose(p);
     return;

@@ -6,10 +6,14 @@ static void roster(const Pet *p, const PanelState *ui) {
   uiText(10, 31, "Pets", 1, 1, 0xffedc6);
   char header[20];
   snprintf(header, sizeof header, "Lv %u", ui->progress.levels + 1);
-  uiText(55, 31, header, 1, 1, 0xbff8dd);
-  smallCoin(96, 29);
-  snprintf(header, sizeof header, "%u", ui->progress.coins);
-  uiText(112, 31, header, 1, 0, 0xffedc6);
+  if (ui->freePlay)
+    uiText(62, 31, "Free Play", 1, 1, 0xbff8dd);
+  else {
+    uiText(55, 31, header, 1, 1, 0xbff8dd);
+    smallCoin(96, 29);
+    snprintf(header, sizeof header, "%u", ui->progress.coins);
+    uiText(112, 31, header, 1, 0, 0xffedc6);
+  }
   uiText(155, 31, "Invite", 1, 0, HILITE);
   int count = 0;
   for (int i = 0; i < PET_COUNT; i++) {
@@ -22,9 +26,10 @@ static void roster(const Pet *p, const PanelState *ui) {
     count += invited;
     int y = r.y + (ui->pressedRow == k);
     pageCard(r, k, active ? 0xffdea0 : 0xffefd5, ui);
-    uiRound(r.x + 3, y + 2, 34, 22, 3, a->accent);
+    uiRound(r.x + 3, y + 2, 34, 19, 3, a->accent);
     memset(pixels, 0, sizeof pixels);
     paintAs((Species)i, p->time, ROAM);
+    paintCoat(ui->progress.pets[i].coat);
     brush.stage = lifeStage(&ui->progress.pets[i]);
     if (active || (adopted && ui->members)) {
       const Pet *pet = active ? p : &ui->members[i];
@@ -34,25 +39,28 @@ static void roster(const Pet *p, const PanelState *ui) {
                 : fmod(p->time + .53 * i, 3.9) < .11 ? DREAM
                                                      : BRIGHT;
     face(22, i == CLOVER || i == EMBER ? 3 : 2, mood);
-    uiSprite(r.x + 4, y + 1, 6, 0, 32, 24, 1);
+    uiSprite(r.x + 4, y + 1, 6, 1, 32, 20, 1);
     paintAs(MOCHI, 0, ROAM);
-    uiText(r.x + 41, y + 4, a->name, 1, 1, INK);
-    uiText(r.x + 41, y + 14, a->animal, 1, 0, OUTLINE);
+    uiText(r.x + 39, y + 3, a->name, 1, 1, INK);
+    char breed[28];
+    snprintf(breed, sizeof breed, "T%u %s", petTier[i],
+             i == SUNNY ? "Golden" : a->animal);
+    uiText(r.x + 39, y + 12, breed, 1, 0, OUTLINE);
     char cost[12];
     int ready = canAdopt(&ui->progress, ui->adopted, (Species)i);
     int level = ui->progress.levels + 1 < adoption[i].level;
     snprintf(cost, sizeof cost, level ? "Lv %u" : "%u",
              level ? adoption[i].level : adoption[i].coins);
     const char *tag = active ? "Active" : adopted ? "Switch" : cost;
-    uiRound(r.x + 96, y + 5, 44, 15, 3,
+    uiRound(r.x + 96, y + 4, 44, 15, 3,
             active    ? 0x99e7bc
             : adopted ? 0xe8d9ff
             : ready   ? 0xffda72
                       : 0xe8d2c1);
     int amount = !adopted && !level;
     if (amount)
-      smallCoin(r.x + 100, y + 7);
-    uiText(r.x + 96 + (44 + 13 * amount - textSpan(tag, 1, 0)) / 2, y + 9, tag,
+      smallCoin(r.x + 100, y + 6);
+    uiText(r.x + 96 + (44 + 13 * amount - textSpan(tag, 1, 0)) / 2, y + 8, tag,
            1, 0, INK);
     if (!adopted) {
       int x = b.x + 15, v = b.y + 12;

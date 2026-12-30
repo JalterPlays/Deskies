@@ -1,4 +1,4 @@
-// Seven miniature desktops share the application's physics, care and
+// Eight miniature desktops share the application's physics, care and
 // rendering. The window and cursor are scripted inputs to each simulation.
 #include "preview_cards.h"
 
@@ -100,7 +100,7 @@ static void playFrame(int id, int sceneId, int n) {
   } else if (sceneId == BALL_SCENE) {
     if (!local)
       playCommand(w, toys, p, UI_BALL);
-    if (id == BISCUIT && toys->focus == BALL)
+    if (isDog((Species)id) && toys->focus == BALL)
       pointAt(w, toys, p, 1, 25, 106);
   } else if (sceneId == BED_SCENE && local == 115 && p->activity == NAP)
     playCommand(w, toys, p, UI_BED);
@@ -124,8 +124,8 @@ static void playFrame(int id, int sceneId, int n) {
       game->done |= game->seen && p->activity == SWAT;
       break;
     case BALL_SCENE:
-      game->seen |= id == MAPLE || id == BISCUIT ? toys->carrying
-                                                 : p->activity == BAT_BALL;
+      game->seen |= id == MAPLE || isDog((Species)id) ? toys->carrying
+                                                      : p->activity == BAT_BALL;
       game->done |= game->seen && !toys->focus && toys->hits == 2;
       break;
     case FOOD_SCENE:
@@ -155,7 +155,8 @@ static void miniature(int id, int x, int y, float t) {
       {0x5d549d, 0xffb398, 0x986698, 0x503864},
       {0x377693, 0xffeab8, 0x5c9a8e, 0x225363},
       {0x34458f, 0x91e8ec, 0x5c83b0, 0x2a417a},
-      {0x372663, 0xef9cbb, 0x9058a0, 0x432760}};
+      {0x372663, 0xef9cbb, 0x9058a0, 0x432760},
+      {0x5054a0, 0xffd793, 0xb78494, 0x485781}};
   const int *c = hues[id];
   int sx = x + 95 - 13 * (id % 4), sy = y + 32 + (id % 2) * 11;
   for (int j = 0; j < 86; j++)
@@ -333,7 +334,7 @@ int main(int argc, char **argv) {
     }
   }
   if (trace)
-    puts("PASS 49 desktop scenes, including all seven pets riding moving "
+    puts("PASS 56 desktop scenes, including all eight pets riding moving "
          "ledges, falling, playing, eating, napping and greeting");
   return 0;
 }

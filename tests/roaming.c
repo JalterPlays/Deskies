@@ -1,0 +1,218 @@
+#include "../roaming.h"
+#include "../panel.h"
+#include <assert.h>
+#include <stdio.h>
+static Displays desks = {
+    .count = 4,
+    .entries = {{{0, 0, 1280, 800, 0}, 101, 1, 1280, 840},
+                {{-1440, -120, 0, 780, 0}, 102, 2, 1440, 900},
+                {{320, -1080, 2240, -48, 0}, 103, 3, 1920, 1080},
+                {{1650, 700, 2610, 1920, 0}, 104, 4, 960, 1280}}};
+static Home h;
+static Pet p;
+static World *w = &h.desk.world;
+static void setup(uint64_t display) {
+  h = (Home){.desk.world.scale = 3, .prefs.display = display};
+  p = freshPet(CLOVER, (Care){23, 79, 86, 0}, 1);
+  furnishRoom(&h);
+  adopt(&h.family, CLOVER, 1);
+  assert(applyDisplays(&h, &p, &desks));
+  enterSpace(&h, &p);
+  p.y = w->area.b;
+  p.support = FLOOR_ID;
+  p.nextStretch = p.nextTrick = p.nextClimb = p.nextCross = 999;
+  w->frames[0] = 10;
+  w->frames[1] = 11;
+}
+static void within(const Pet *q) {
+  assert(q->screen >= 0 && q->screen < w->screenCount);
+  assert(isfinite(q->x) && isfinite(q->y));
+  if (q->activity == SCREEN_JUMP) {
+    // At a shared seam half of a sprite can be on either screen.
+    int seen = 0;
+    for (int i = 0; i < w->screenCount; i++) {
+      Box a = w->screens[i];
+      if (q->x >= a.x && q->x <= a.r && q->y >= a.y && q->y <= a.b)
+        seen = 1;
+    }
+    assert(seen);
+    return;
+  }
+  Box a = workArea(w, q->screen);
+  assert(q->x >= a.x + 15 * w->scale && q->x <= a.r - 15 * w->scale);
+  assert(q->y <= a.b && q->y >= a.y + 42 * w->scale);
+}
+static void screens(void) {
+  setup(102);
+  assert(w->screenCount == 1 && w->area.x == -1440);
+  assert(!crossTo(w, &p, 1, 1));
+  assert(!overlapsDesktop(w, (Box){10, 20, 1200, 800, 0}));
+  assert(overlapsDesktop(w, (Box){-50, 20, 1200, 800, 0}));
+  setOutAll(w, &h.desk.toys, &p);
+  p.paused = 1;
+  float bed = h.desk.toys.items[BED].x;
+  Displays one = desks;
+  one.count = 1;
+  assert(applyDisplays(&h, &p, &one));
+  assert(h.prefs.display == 102 && w->area.x == 0 && p.paused);
+  within(&p);
+  assert(applyDisplays(&h, &p, &desks));
+  assert(w->area.x == -1440 && fabsf(h.desk.toys.items[BED].x - bed) <= 1);
+  assert(!applyDisplays(&h, &p, &desks));
+  assert(h.desk.toys.food == BOWL_BITES);
+  setup(ALL_SCREENS);
+  assert(w->screenCount == 4);
+  assert(screenAt(w, 1500, 400) == -1);
+  for (int i = 0; i < 4; i++)
+    for (int j = 0; j < 4; j++) {
+      if (i == j)
+        continue;
+      Box a = w->screens[i];
+      p.screen = i;
+      p.x = (a.x + a.r) / 2;
+      p.y = a.b;
+      assert(crossTo(w, &p, j, 1));
+      int air = 0;
+      for (int frame = 0; frame < 2500 && crossing(&p); frame++) {
+        advanceSpace(&h, &p, .008f);
+        within(&p);
+        air += p.activity == SCREEN_JUMP;
+        assert(sameArea(w->area, desks.entries[0].area));
+      }
+      assert(air > 30 && p.screen == j && p.support == FLOOR_ID &&
+             p.y == w->screens[j].b);
+    }
+  for (int i = 0; i < 4; i++)
+    for (int j = 0; j < 4; j++)
+      for (int side = 0; side < 2; side++) {
+        if (i == j)
+          continue;
+        Box a = w->screens[i];
+        p.screen = i;
+        p.x = side ? a.r - 72 : a.x + 72;
+        p.y = a.y + 130;
+        p.support = 0;
+        assert(crossTo(w, &p, j, 0));
+        for (int frame = 0; frame < 350 && crossing(&p); frame++) {
+          advanceSpace(&h, &p, .008f);
+          within(&p);
+        }
+        assert(!crossing(&p) && p.screen == j);
+      }
+  assert(crossTo(w, &p, 1, 0));
+  advanceSpace(&h, &p, .008f);
+  assert(applyDisplays(&h, &p, &one) && !crossing(&p) && !p.screen);
+  within(&p);
+  puts("PASS pinning, disconnect, reconnect, toy remapping, twelve run-ups and "
+       "24 direct jumps with negative, stacked, offset and separated displays");
+}
+static void routes(void) {
+  for (int id = 0; id < PET_COUNT; id++)
+    for (int side = -1; side <= 1; side += 2) {
+      setup(0);
+      p.species = (Species)id;
+      p.x = side == 1 ? 135 : 1160;
+      w->count = 1;
+      w->windows[0] = (Box){300, 180, 980, 620, 10};
+      Route r = frameRoute(w, &p, w->frames[0]);
+      assert(r.side == side && followRoute(&p, r));
+      unsigned long long seen = 0;
+      for (int n = 0; n < 4000 && (p.activity == APPROACH || onWall(&p)); n++) {
+        seen |= 1ULL << p.activity;
+        advanceSpace(&h, &p, .008f);
+        within(&p);
+      }
+      Activity sequence[] = {APPROACH,   SPRING,       CLIMB,
+                             MANTLE,     CRAWL_TOP,    CRAWL_OVER,
+                             CRAWL_DOWN, CRAWL_CORNER, CRAWL_UNDER};
+      for (unsigned j = 0; j < sizeof sequence / sizeof *sequence; j++)
+        assert((seen >> sequence[j]) & 1);
+      assert(!onWall(&p) && !p.support);
+      setup(0);
+      p.x = side == 1 ? 140 : 1140;
+      w->count = 1;
+      w->windows[0] = (Box){256, 8, 940, 635, 11};
+      assert(followRoute(&p, frameRoute(w, &p, 11)));
+      int down = 0;
+      for (int n = 0; n < 3500 && p.activity != CRAWL_UNDER; n++) {
+        advanceSpace(&h, &p, .008f);
+        within(&p);
+        assert(p.activity != MANTLE);
+        if (p.activity == CRAWL_OVER || p.activity == CRAWL_DOWN)
+          assert(p.dir == p.route.side);
+        down += p.activity == CRAWL_DOWN;
+      }
+      assert(down > 0 && p.activity == CRAWL_UNDER);
+      w->count = 0;
+      advanceSpace(&h, &p, .008f);
+      assert(!p.support && !onWall(&p));
+      setup(0);
+      p.x = side == 1 ? 140 : 1140;
+      Route screen = monitorRoute(w, &p);
+      assert(screen.side == -side && followRoute(&p, screen));
+      int grips = 0;
+      for (int n = 0; n < 1800 && (p.activity == APPROACH || onWall(&p)); n++) {
+        advanceSpace(&h, &p, .008f);
+        within(&p);
+        if (p.activity == CLIMB) {
+          assert(p.x == (side == 1 ? 48 : 1232));
+          grips++;
+        }
+      }
+      assert(grips > 80 && !onWall(&p) && !p.support && p.vx * side > 0);
+    }
+  setup(0);
+  w->windows[0] = (Box){24, 24, 1256, 624, 10};
+  w->count = 1;
+  assert(followRoute(&p, frameRoute(w, &p, 10)) && p.route.underneath);
+  for (int n = 0; n < 1500 && p.activity != CRAWL_UNDER; n++)
+    advanceSpace(&h, &p, .008f);
+  assert(p.activity == CRAWL_UNDER);
+  w->windows[0].b += 6;
+  advanceSpace(&h, &p, .008f);
+  assert(p.y == w->windows[0].b + 126);
+  w->windows[0].b += 120;
+  advanceSpace(&h, &p, .008f);
+  assert(!onWall(&p));
+  assert(!frameRoute(w, &p, 10).side);
+  puts("PASS Home and panel circuits both ways with and without headroom, both "
+       "monitor sides, underside-only access and moving or disappearing "
+       "targets");
+}
+static void wandering(void) {
+  setup(ALL_SCREENS);
+  for (int i = 0; i < PET_COUNT; i++) {
+    if (i == CLOVER)
+      continue;
+    adopt(&h.family, (Species)i, 1);
+    assert(toggleFriend(&h, &p, (Species)i));
+  }
+  w->windows[0] = (Box){210, 75, 640, 640, 10};
+  w->windows[1] = (Box){760, 142, 1152, 714, 11};
+  w->windows[2] = (Box){-1050, 240, -300, 650, 407};
+  w->count = 3;
+  unsigned visited = 0;
+  int guests = 0, climbs = 0;
+  for (int i = 0; i < 72000; i++) {
+    advanceSpace(&h, &p, .008f);
+    for (int j = 0; j < PET_COUNT; j++) {
+      Pet *q = j == (int)p.species ? &p : &h.family.members[j];
+      within(q);
+      visited |= 1u << q->screen;
+      guests += q != &p && q->screen != 0;
+      climbs += onWall(q);
+    }
+    if (i % 5000 == 4999)
+      choosePet(&h, &p, (Species)((p.species + 1) % PET_COUNT));
+  }
+  assert(visited == 15 && guests > 3000 && climbs > 3000);
+  puts("PASS eight independent pets roamed all four work areas, kept their own "
+       "floors and changed leads safely");
+}
+int main(void) {
+  srand(8);
+  screens();
+  routes();
+  wandering();
+  return 0;
+}

@@ -31,6 +31,8 @@ static const char *const stageName[AGE_COUNT] = {"Baby",  "Teen", "Young Adult",
 typedef struct {
   unsigned calendar, bond;
   double active;
+  unsigned coat,
+      fixedStage;     // 0 means natural growth, 1..6 select a Free Play stage
   unsigned keepsakes; // one filled heart for each first completed interaction
 } Growth;
 
@@ -62,10 +64,10 @@ typedef struct {
 } Progress;
 static const struct {
   unsigned level, coins;
-} adoption[PET_COUNT] = {[MOCHI] = {2, 20},  [BISCUIT] = {2, 20},
-                         [CLOVER] = {2, 20}, [MAPLE] = {4, 50},
-                         [BAMBOO] = {6, 80}, [PICKLES] = {8, 120},
-                         [EMBER] = {12, 180}};
+} adoption[PET_COUNT] = {[MOCHI] = {2, 20},   [BISCUIT] = {2, 20},
+                         [CLOVER] = {2, 20},  [MAPLE] = {4, 50},
+                         [BAMBOO] = {6, 80},  [PICKLES] = {8, 120},
+                         [EMBER] = {12, 180}, [SUNNY] = {2, 20}};
 
 static inline int firstWithPet(Growth *g, BondAction action) {
   if (!bondAvailable(g->bond, action) || (g->keepsakes & (1u << action)))
@@ -81,6 +83,8 @@ static inline unsigned growthSeconds(const Growth *g) {
   return n > ELDER_SECONDS ? ELDER_SECONDS : n;
 }
 static inline LifeStage lifeStage(const Growth *g) {
+  if (g->fixedStage && g->fixedStage <= AGE_COUNT)
+    return (LifeStage)(g->fixedStage - 1);
   unsigned age = growthSeconds(g);
   int i = AGE_ELDER;
   while (i && age < stageStart[i])

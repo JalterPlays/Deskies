@@ -49,11 +49,11 @@ static void click(HWND window, int id) {
 }
 // Pass -1 to exercise the chooser itself. Other Home tests pick Mochi
 // explicitly on first launch and expect ordinary care controls afterwards.
-static int launch(int indoors) {
+static inline int launchApp(int indoors, const WCHAR *path) {
   STARTUPINFO start = {.cb = sizeof start};
   if (FindWindow(L"DeskiesMochi", NULL) ||
-      !CreateProcess(L"Deskies.exe", NULL, NULL, NULL, FALSE, 0, NULL, NULL,
-                     &start, &child))
+      !CreateProcess(path, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &start,
+                     &child))
     return 0;
   CloseHandle(child.hThread);
   WaitForInputIdle(child.hProcess, 4000);
@@ -87,6 +87,9 @@ static int launch(int indoors) {
       return 1;
   }
   return 0;
+}
+static inline int launch(int indoors) {
+  return launchApp(indoors, L"Deskies.exe");
 }
 static int quit(void) {
   if (!PostMessage(GetDlgItem(panel, QUIT), BM_CLICK, 0, 0) ||

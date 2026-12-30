@@ -182,6 +182,9 @@ static void elapsed(void) {
     passTime(&c, 1, 0, 1);
   assert(c.hunger == 100 && c.happiness == 0 && c.energy == 0);
   passTime(&c, 60, 1, 0);
+  assert(bodyShape(&c) == SKINNY && c.energy == 70);
+  c.weight = 0;
+  passTime(&c, 10, 1, 0);
   assert(c.energy == 100);
   puts("PASS independent of frame rate, two-hour drift and clamping to 0-100");
 }

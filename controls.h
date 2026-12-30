@@ -2,6 +2,7 @@
 #include "decor.h"
 #include "toys.h"
 #include "updates.h"
+#include "preferences.h"
 
 // Stable child-control IDs for the Win32 panel. The preview drives the same
 // commands and layout. Coordinates are in whole pixels of the original art.
@@ -63,7 +64,11 @@ typedef enum {
   SETTINGS_PAGE,
   BOND_PAGE,
   BOND_PLAY_PAGE,
-  WEIGHT_PAGE
+  WEIGHT_PAGE,
+  MODE_PAGE,
+  STYLE_PAGE,
+  DISPLAY_PAGE,
+  IGNORED_PAGE
 } PanelPage;
 enum {
   ROW_NONE,
@@ -91,13 +96,29 @@ enum {
   PC_TO_GOALS,
   PC_MEAL,
   PC_BALL,
+  PC_QUICK,
+  PC_SCREEN,
+  PC_IGNORE,
+  PC_MODE,
+  PC_STYLE,
+  PC_PROGRESSION,
+  PC_FREE,
+  PC_COAT,
+  PC_STAGE = PC_COAT + COAT_COUNT,
+  PC_WEIGHT,
+  PC_ENTRY,
+  PC_PREV = PC_ENTRY + APP_ROWS,
+  PC_MORE,
+  PC_NEXT,
+  PC_BACK,
   PAGE_ROW_COUNT
 };
 static inline ButtonRect rosterRect(int k) {
   if (k >= RC_CHOOSE && k < RC_SOLO) {
     int invite = k >= RC_INVITE;
     int row = k - (invite ? RC_INVITE : RC_CHOOSE);
-    return (ButtonRect){invite ? 157 : 9, 44 + 29 * row, invite ? 30 : 145, 27};
+    return (ButtonRect){invite ? 157 : 9, 43 + 26 * petRow((Species)row),
+                        invite ? 30 : 145, 24};
   }
   if (k == RC_SOLO)
     return (ButtonRect){9, 251, 45, 24};
@@ -116,12 +137,26 @@ static inline ButtonRect pageRect(int k) {
     return (ButtonRect){9, 78 + (k - PC_FIRST) * 55, 178, 51};
   if (k == PC_BUY || k == PC_GOALS)
     return (ButtonRect){9, 212, 178, 30};
-  if (k == PC_CANCEL || k == PC_RETURN)
+  if (k == PC_CANCEL || k == PC_RETURN || k == PC_BACK || k == PC_QUICK)
     return (ButtonRect){9, 247, 178, 26};
   if (k == PC_PETS || k == PC_DONE || k == PC_TO_GOALS)
     return (ButtonRect){k == PC_DONE ? 101 : 9, 247, 86, 26};
   if (k == PC_FRONT || k == PC_BEHIND)
-    return (ButtonRect){9, k == PC_FRONT ? 83 : 151, 178, 61};
+    return (ButtonRect){k == PC_FRONT ? 9 : 101, 68, 86, 29};
+  if (k >= PC_SCREEN && k <= PC_STYLE)
+    return (ButtonRect){9, 102 + (k - PC_SCREEN) * 33, 178, 30};
+  if (k == PC_PROGRESSION || k == PC_FREE)
+    return (ButtonRect){9, k == PC_PROGRESSION ? 74 : 154, 178, 74};
+  if (k >= PC_COAT && k < PC_STAGE)
+    return (ButtonRect){9 + 60 * (k - PC_COAT), 117, 58, 56};
+  if (k == PC_STAGE || k == PC_WEIGHT)
+    return (ButtonRect){9, k == PC_STAGE ? 178 : 207, 178, 26};
+  if (k >= PC_ENTRY && k < PC_PREV)
+    return (ButtonRect){9, 68 + (k - PC_ENTRY) * 29, 178, 26};
+  if (k == PC_PREV || k == PC_NEXT)
+    return (ButtonRect){k == PC_PREV ? 9 : 144, 215, 43, 22};
+  if (k == PC_MORE)
+    return (ButtonRect){56, 215, 84, 22};
   if (k == PC_MEAL || k == PC_BALL)
     return (ButtonRect){k == PC_MEAL ? 9 : 101, 210, 86, 30};
   if (k == PC_FRIENDSHIP)
@@ -167,7 +202,7 @@ static inline SetupAction setupAction(const Toys *t) {
   if (!t->items[BED].visible || !t->items[BALL].visible ||
       !t->items[BOWL].visible)
     return SET_OUT_ALL;
-  return t->food ? ALL_READY : STOCK_BOWL;
+  return t->food || t->round.total ? ALL_READY : STOCK_BOWL;
 }
 static inline int controlEnabled(Control action, const Toys *t) {
   if (action == UI_SET_OUT)
@@ -178,7 +213,7 @@ static inline int controlEnabled(Control action, const Toys *t) {
 static inline int selected(Control action, const Toys *t, const Pet *p) {
   switch (action) {
   case UI_FEED:
-    return t->focus == BOWL;
+    return t->focus == BOWL || t->round.total;
   case UI_BALL:
     return t->focus == BALL;
   case UI_BED:
@@ -257,7 +292,7 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
   if (p->hello > 0)
     return "Hello, friend!";
   if (t->carrying)
-    return p->species == BISCUIT ? "Fetch!" : "Stolen ball!";
+    return isDog(p->species) ? "Fetch!" : "Stolen ball!";
   if (p->activity == NAP)
     return "Sweet dreams";
   if (visiting(p)) {
@@ -327,6 +362,10 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
   }
   if (p->activity == STRETCH)
     return "Big stretch";
+  if (crossing(p))
+    return "Screen hopping";
+  if (p->activity >= CRAWL_TOP && p->activity <= CRAWL_UNDER)
+    return "Crawling";
   if (onWall(p) || p->activity == APPROACH)
     return "Climbing";
   if (p->activity == CHASE || p->activity == SWAT)
@@ -351,8 +390,13 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
 }
 
 typedef struct {
+  int first, count, total;
+  unsigned selected;
+  char rows[APP_ROWS][APP_NAME_BYTES];
+} ChoiceList;
+typedef struct {
   Control hot, pressed, focus;
-  int ready, indoors, travelling;
+  int ready, indoors, travelling, capacity, freePlay;
   PanelPage page;
   UpdateInfo update;
   int hotRow, pressedRow, focusRow;
@@ -361,6 +405,11 @@ typedef struct {
   Progress progress;
   Species offer;
   int behind, saveError, reward, levelUp;
+  ChoiceList list;
+  unsigned settingsRevision;
+  int ignoreCount;
+  char screen[28];
+  const char *settingError;
   double rewardUntil, unlockUntil, growthUntil, friendshipUntil;
   int firstPlay;
   Species feedbackPet;
@@ -368,10 +417,16 @@ typedef struct {
   const char *notice;
   double noticeUntil;
 } PanelState;
+static inline int partySize(const PanelState *ui) {
+  return 1 + (ui->indoors || ui->travelling ? 0 : starCount(ui->company));
+}
+static inline int dinerNumber(const Toys *t) {
+  return t->round.total ? 1 + t->round.total - waitingForFood(&t->round) : 0;
+}
 static inline int progressButton(const PanelState *ui, int k) {
   switch (ui->page) {
   case START_PAGE:
-    return !ui->adopted && k >= PC_FIRST && k < PC_BUY;
+    return !ui->adopted && ((k >= PC_FIRST && k < PC_BUY) || k == PC_QUICK);
   case OFFER_PAGE:
     return k == PC_CANCEL ||
            k == (canAdopt(&ui->progress, ui->adopted, ui->offer) ? PC_BUY
@@ -385,7 +440,20 @@ static inline int progressButton(const PanelState *ui, int k) {
   case WEIGHT_PAGE:
     return k == PC_MEAL || k == PC_BALL || k == PC_RETURN;
   case SETTINGS_PAGE:
-    return k == PC_FRONT || k == PC_BEHIND || k == PC_RETURN;
+    return k == PC_FRONT || k == PC_BEHIND || k == PC_RETURN ||
+           (k >= PC_SCREEN && k <= PC_STYLE);
+  case MODE_PAGE:
+    return k == PC_PROGRESSION || k == PC_FREE || k == PC_BACK;
+  case STYLE_PAGE:
+    return (k >= PC_COAT && k < PC_STAGE) ||
+           (ui->freePlay && (k == PC_STAGE || k == PC_WEIGHT)) ||
+           k == PC_RETURN;
+  case DISPLAY_PAGE:
+  case IGNORED_PAGE:
+    return (k >= PC_ENTRY && k < PC_ENTRY + ui->list.count) ||
+           (k == PC_PREV && ui->list.first > 0) ||
+           (k == PC_NEXT && ui->list.first + ui->list.count < ui->list.total) ||
+           k == PC_MORE || k == PC_BACK;
   default:
     return 0;
   }
@@ -409,7 +477,9 @@ static inline int allowedWhileJumping(Control k) {
   return titleControl(k) || k == UI_HOME || k == UI_UPDATES;
 }
 static inline void updateMeters(PanelState *ui, const Pet *p, double dt) {
-  double goal[] = {100. - p->care.hunger, p->care.happiness, p->care.energy};
+  ui->capacity = energyLimit(&p->care);
+  double goal[] = {100. - p->care.hunger, p->care.happiness,
+                   fmin(ui->capacity, p->care.energy)};
   for (int i = 0; i < 3; i++) {
     // Ease the display only. The simulation always uses the actual level.
     double gap = goal[i] - ui->value[i];
@@ -418,6 +488,7 @@ static inline void updateMeters(PanelState *ui, const Pet *p, double dt) {
     else
       ui->value[i] += gap * (1 - exp(-12 * dt));
   }
+  ui->value[2] = fmin(ui->capacity, ui->value[2]);
   ui->ready = 1;
 }
 static inline int meterNumber(const PanelState *ui, int n) {

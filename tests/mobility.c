@@ -5,9 +5,9 @@
 // Measure the simulation rather than the labels drawn by the panel.
 static void movement(void) {
   const double weights[] = {-95, -55, 0, 55, 95};
-  const double pace[] = {1, 1, 1, .85, .70};
-  const double lift[] = {1, 1, 1, .80, .60};
-  const double effort[] = {1, 1, 1, 1.25, 1.50};
+  const double pace[] = {.8, .9, 1, .85, .70};
+  const double lift[] = {.7, .85, 1, .80, .60};
+  const double effort[] = {1.35, 1.15, 1, 1.25, 1.50};
   for (int i = 0; i < PET_COUNT; ++i)
     for (int k = SKINNY; k <= ROUND; ++k)
       for (int scale = 1; scale <= 4; scale++) {
@@ -15,6 +15,7 @@ static void movement(void) {
         World *w = &s->world;
         w->scale = scale;
         p.care.weight = weights[k];
+        p.care.energy = 62;
         p.wait = 3;
         p.nextTrick = 999;
         Pet start = p;
@@ -58,7 +59,7 @@ static void movement(void) {
                .01);
       }
   puts("PASS measured walking, cursor pursuit, toy chase, manual jumps, laser "
-       "peaks and energy costs for seven pets at five weights and four scales");
+       "peaks and energy costs for eight pets at five weights and four scales");
 }
 
 static void stamina(void) {
@@ -104,42 +105,96 @@ static void stamina(void) {
        "consistent energy across shape changes and recovery on a ball hit");
 }
 
+static void underfed(void) {
+  for (int k = SKINNY; k <= SLIM; k++) {
+    Care c = {.energy = 100, .weight = k == SKINNY ? -96 : -61, .hunger = 99};
+    int limit = k == SKINNY ? 70 : 85;
+    passTime(&c, 5, 1, 0);
+    assert(c.energy == limit && energyLimit(&c) == limit);
+    adjustCare(&c, 0, 0, 12);
+    assert(c.energy == limit);
+    eatFood(&c, 45);
+    assert(energyLimit(&c) > limit && c.energy == limit);
+    passTime(&c, 2, 1, 0);
+    assert(c.energy == limit + 6);
+    eatFood(&c, 45);
+    passTime(&c, 600, 1, 0);
+    assert(bodyShape(&c) == REGULAR && c.energy == 100);
+  }
+  for (int i = 0; i < 4; i++) {
+    Care a = {.energy = 58,
+              .weight = (double[]){-79.5, -39.5, -80.5, -40.5}[i],
+              .hunger = i < 2 ? 100 : 0},
+         b = a;
+    passTime(&a, 30, 0, 1);
+    for (int j = 0; j < 6000; j++)
+      passTime(&b, .005, 0, 1);
+    assert(fabs(a.energy - b.energy) < 1e-7);
+    assert(fabs(a.weight - b.weight) < 1e-7);
+  }
+  // Reaching a cap partway through a long tick must still leave
+  // the rest of the tick to spend (or regain) energy at the new rate.
+  for (int k = 1; k <= 2; k++)
+    for (int mode = 0; mode < 3; mode++) {
+      int sleep = mode == 2, move = mode == 1;
+      Care a = {.energy = 100,
+                .hunger = sleep ? 0 : 100,
+                .weight = -40. * k + (sleep ? -.92 : .5)},
+           b = a;
+      passTime(&a, 30, sleep, move);
+      for (int j = 0; j < 6000; j++)
+        passTime(&b, .005, sleep, move);
+      double cap = k == 1 ? 85. : 70.;
+      double expected =
+          sleep ? cap + 3. * (30. - .92 * 30.)
+                : cap - 22.5 * (move ? .18 * (k == 1 ? 1.15 : 1.35) : .055);
+      assert(fabs(a.energy - expected) < 1e-7 &&
+             fabs(a.energy - b.energy) < 1e-7);
+    }
+  puts("PASS Slim and Skinny energy limits, meals, nap recovery and effort "
+       "across thresholds in both directions");
+}
 static void accessToCare(void) {
-  for (int i = 0; i < PET_COUNT; i++)
-    for (int indoors = 0; indoors < 2; indoors++)
-      for (int rate = 0; rate < 2; rate++) {
-        setup(indoors, (Species)i);
-        World *w = &s->world;
-        float dt = rate ? .04f : .005f;
-        p.care = (Care){76, 80, 25, 96};
-        p.nextTrick = 999;
-        p.x = w->area.r - 80;
-        if (!indoors) {
-          w->count = 1;
-          w->windows[0] = (Box){200, 312, 690, 780, 42};
+  for (int thin = 0; thin < 2; thin++)
+    for (int i = 0; i < PET_COUNT; i++)
+      for (int indoors = 0; indoors < 2; indoors++)
+        for (int rate = 0; rate < 2; rate++) {
+          setup(indoors, (Species)i);
+          World *w = &s->world;
+          float dt = rate ? .04f : .005f;
+          p.care = (Care){76, 80, 25, thin ? -96 : 96};
+          p.nextTrick = 999;
+          p.x = w->area.r - 80;
+          if (!indoors) {
+            w->count = 1;
+            w->windows[0] = (Box){200, 312, 690, 780, 42};
+          }
+          Box a = w->windows[0];
+          s->toys.items[BOWL] = (Item){.visible = 1,
+                                       .support = a.id,
+                                       .base = a,
+                                       .x = a.x + 108,
+                                       .y = a.y};
+          s->toys.items[BED] = (Item){.visible = 1,
+                                      .support = FLOOR_ID,
+                                      .x = w->area.r - 125,
+                                      .y = w->area.b};
+          s->toys.food = 3;
+          for (int n = 0; n * dt < 25 && s->toys.food; n++) {
+            advanceSpace(&home, &p, dt);
+            bounds(w, &p);
+          }
+          assert(!s->toys.food && p.support == a.id && p.care.hunger < 33);
+          p.care.energy = 12;
+          for (int n = 0; n * dt < 25 && !s->toys.inBed; n++) {
+            advanceSpace(&home, &p, dt);
+            bounds(w, &p);
+          }
+          assert(s->toys.inBed && p.support == FLOOR_ID && p.activity == NAP);
+          assert(bodyShape(&p.care) == (thin ? SLIM : ROUND));
         }
-        Box a = w->windows[0];
-        s->toys.items[BOWL] = (Item){
-            .visible = 1, .support = a.id, .base = a, .x = a.x + 108, .y = a.y};
-        s->toys.items[BED] = (Item){.visible = 1,
-                                    .support = FLOOR_ID,
-                                    .x = w->area.r - 125,
-                                    .y = w->area.b};
-        s->toys.food = 3;
-        for (int n = 0; n * dt < 25 && s->toys.food; n++) {
-          advanceSpace(&home, &p, dt);
-          bounds(w, &p);
-        }
-        assert(!s->toys.food && p.support == a.id && p.care.hunger < 33);
-        p.care.energy = 12;
-        for (int n = 0; n * dt < 25 && !s->toys.inBed; n++) {
-          advanceSpace(&home, &p, dt);
-          bounds(w, &p);
-        }
-        assert(s->toys.inBed && p.support == FLOOR_ID && p.activity == NAP);
-        assert(bodyShape(&p.care) == ROUND);
-      }
-  puts("PASS all seven Round pets independently reach food on a ledge and a "
+  puts("PASS all eight underfed and Round pets independently reach food on a "
+       "ledge and a "
        "bed below, indoors and out at two frame rates");
 }
 
@@ -203,7 +258,7 @@ static void specialMoves(void) {
       assert(!home.trip.active && p.support == (dir ? SILL_ID : FLOOR_ID));
     }
   }
-  puts("PASS Round pets complete all seven tricks, climb the cat tower and "
+  puts("PASS Round pets complete all eight tricks, climb the cat tower and "
        "make the round trip from Home to the desktop");
 }
 
@@ -211,6 +266,7 @@ int main(void) {
   srand(17);
   movement();
   stamina();
+  underfed();
   accessToCare();
   climbing();
   specialMoves();

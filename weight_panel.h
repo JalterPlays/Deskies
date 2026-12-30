@@ -93,10 +93,10 @@ static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
   uiBox(97, 107, (88 * full + 50) / 100, 5, 0xffc261);
 
   weightScale(&p->care);
-  int heavy = size > REGULAR;
-  if (heavy)
+  int changed = size != REGULAR;
+  if (changed)
     weightModifiers(size);
-  int top = heavy ? 180 : 170;
+  int top = changed ? 180 : 170;
   uiRound(9, top, 178, 206 - top, 4, 0xe5baa1);
   uiRound(9, top, 178, 204 - top, 4, 0xffe6ba);
   const char *first, *second;
@@ -105,13 +105,15 @@ static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
              t->food == 1 ? "bite" : "bites");
     first = line;
     second = "Food past 100% adds weight.";
+  } else if (size < REGULAR) {
+    snprintf(line, sizeof line, "My energy tops out at %d%%.",
+             energyLimit(&p->care));
+    first = line;
+    second = "Meals help me get stronger.";
   } else if (p->care.hunger >= VERY_HUNGRY_AT) {
     first = "I'm hungry! At 20% or less";
     second = "I lose weight over time.";
-  } else if (size < REGULAR) {
-    first = "Regular meals help me";
-    second = "fill out again.";
-  } else if (heavy) {
+  } else if (changed) {
     first = "I use more energy to play.";
     second = "Games help me slim down.";
   } else if (extraBowl(&p->care)) {
@@ -121,9 +123,10 @@ static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
     first = "A bowl adds 45% fullness.";
     second = "I slim down at 20% or less.";
   }
-  centeredLine(heavy ? 183 : 177, first, 1, 0, INK);
-  centeredLine(heavy ? 194 : 189, second, 1, 0, OUTLINE);
-  progressAction(ui, PC_MEAL, mealLabel(p, t), 0xffdb85);
+  centeredLine(changed ? 183 : 177, first, 1, 0, INK);
+  centeredLine(changed ? 194 : 189, second, 1, 0, OUTLINE);
+  char meal[24];
+  progressAction(ui, PC_MEAL, mealButton(meal, ui, p, t), 0xffdb85);
   progressAction(ui, PC_BALL, "Toss ball", 0xffb1ac);
   progressAction(ui, PC_RETURN, "Done", 0xa2eaca);
 }

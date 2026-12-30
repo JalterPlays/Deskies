@@ -152,6 +152,7 @@ static inline void renderPicker(const RoomEditor *e) {
   roomText(32, 9, "DECORATE", 1, INK);
   memset(pixels, 0, sizeof pixels);
   paintAs(e->species, e->elapsed, ROAM);
+  paintCoat(e->coat);
   face(16, e->species == CLOVER || e->species == EMBER ? 3 : 1,
        fmodf(e->elapsed, 3.4f) < .12f ? DREAM
        : e->moving                    ? LOOK_UP
@@ -177,7 +178,8 @@ static inline void renderPicker(const RoomEditor *e) {
           swatchRow(choice) == FURNITURE && swatchOption(choice) >= SCRATCHER
               ? swatchOption(choice)
               : favoriteOf(e->species);
-      const char *pet = pets[highlighted - SCRATCHER].name;
+      const char *pet =
+          highlighted == KENNEL ? "Dogs" : pets[highlighted - SCRATCHER].name;
       const char *piece = finishName[FURNITURE][highlighted];
       char label[42];
       snprintf(label, sizeof label, "%s - %s", pet, piece);

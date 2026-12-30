@@ -3,10 +3,8 @@
 #include "preview_cast.h"
 #include <assert.h>
 
-static int centerX(int id) {
-  return id < 4 ? 92 + 152 * id : 168 + 152 * (id - 4);
-}
-static int floorY(int id) { return id < 4 ? 182 : 343; }
+static int centerX(int id) { return 92 + 152 * (petRow((Species)id) % 4); }
+static int floorY(int id) { return petRow((Species)id) < 4 ? 182 : 343; }
 static void heading(float t) {
   for (int i = -3; i <= 3; i++)
     for (int j = -3; j <= 3; j++)

@@ -1,4 +1,4 @@
-// Seven parallel game sessions, each using the actual Home renderer and
+// Eight parallel game sessions, each using the actual Home renderer and
 // simulation. The preview camera follows a crop of each room on the board.
 #include "preview_cards.h"
 static const struct {
@@ -73,9 +73,10 @@ static void frameCard(int i, int n, int chapter) {
 static void crop(int id) {
   RoomShot *shot = &shots[id];
   Pet *p = &shot->p;
-  static const float light[] = {.8f, .63f, .13f, .92f, .72f, .94f, .08f};
+  static const float light[PET_COUNT] = {.8f,  .63f, .13f, .92f,
+                                         .72f, .94f, .08f, .56f};
   renderHome(&shot->home, p, &(HomeUI){0}, light[id]);
-  int x = (int)roundf(shot->camera) - CARD_W;
+  int x = (int)roundf(clamp(shot->camera - CARD_W, 0, ROOM_W - CARD_W * 2));
   int y = (int)roundf(clamp(p->y - 183, 0, ROOM_H - CARD_H * 2));
   int dx = cardX(id) * 2 - CARD_W;
   int dy = cardY(id) * 2;
@@ -86,16 +87,17 @@ static void crop(int id) {
            &homeImage[2 * ROOM_TOP + y + j][2 * ROOM_LEFT + x],
            2 * CARD_W * sizeof(uint32_t));
 }
-static void board(int n, int chapter, int output) {
+static void board(int n, int chapter, int output, int sample) {
   cardTitle(chapters[chapter].title, n);
   for (int id = 0; id < PET_COUNT; id++)
     frameCard(id, n, chapter);
-  if (!output)
+  if (!output && !sample)
     return;
   enlargeBoard();
   for (int id = 0; id < PET_COUNT; id++)
     crop(id);
-  writeBoard();
+  if (output)
+    writeBoard();
 }
 int main(int argc, char **argv) {
   int trace = argc > 1 && !strcmp(argv[1], "--trace");
@@ -107,7 +109,8 @@ int main(int argc, char **argv) {
        i++) {
     prepare(i);
     for (int n = 0; n < chapters[i].seconds * FPS; n++) {
-      board(n, i, !trace && (still < 0 || still == n));
+      // Exercise every camera and palette during the portable test, too.
+      board(n, i, !trace && (still < 0 || still == n), trace && n % FPS == 0);
       if (n == still)
         return 0;
     }
@@ -115,7 +118,7 @@ int main(int argc, char **argv) {
       assert(shots[id].played);
   }
   if (trace)
-    puts("PASS 42 parallel Home visits in the animation, including all seven "
+    puts("PASS 48 parallel Home visits in the animation, including all eight "
          "favorites");
   return 0;
 }

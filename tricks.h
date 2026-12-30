@@ -38,8 +38,8 @@ static inline void startTrick(World *w, Pet *p) {
   if (!p->support || p->support == FURNITURE_ID)
     return;
   static const float length[PET_COUNT] = {1.74f, 2.25f, 1.62f, 1.98f,
-                                          2.35f, 1.96f, 2.78f};
-  static const float travel[PET_COUNT] = {48, 0, 59, 86, 63, 119, 165};
+                                          2.35f, 1.96f, 2.78f, 1.86f};
+  static const float travel[PET_COUNT] = {48, 0, 59, 86, 63, 119, 165, 94};
   int s = w->scale;
   float left = w->area.x + 24 * s, right = w->area.r - 24 * s;
   float lo = left, hi = right;
@@ -113,6 +113,14 @@ static inline void trickStep(World *w, Pet *p, float dt) {
     float f = clamp((t - .31f) / .45f, 0, 1);
     u = softCurve(f);
     rise = 4 * f * (1 - f) * (p->species == MAPLE ? 44 : 28);
+    break;
+  }
+  case SUNNY: {
+    // Two bounding strides, nose up, with a soft landing between them.
+    float run = clamp((t - .14f) / .70f, 0, 1);
+    float f = run < .5f ? 2 * run : 2 * run - 1;
+    rise = 4 * f * (1 - f) * (run < .5f ? 24 : 34);
+    u = softCurve(run);
     break;
   }
   case CLOVER: {

@@ -13,13 +13,36 @@ typedef struct {
   uintptr_t window;
   float x;
 } Perch;
+enum { MAX_SCREENS = 32 };
 typedef struct {
   Box area, windows[256];
   int count, scale;
   // Only used for voluntary route choices, never for collision or gravity.
   Perch occupied[PET_COUNT];
   int occupiedCount;
+  // Desktop worlds have one or more work areas. Zero keeps room physics
+  // and portable single-area previews free of desktop-only routes.
+  Box screens[MAX_SCREENS];
+  int screenCount;
+  uintptr_t frames[2];
 } World;
+static inline Box workArea(const World *w, int screen) {
+  return screen >= 0 && screen < w->screenCount ? w->screens[screen] : w->area;
+}
+static inline int containsPoint(Box a, float x, float y) {
+  return x >= a.x && x < a.r && y >= a.y && y < a.b;
+}
+static inline int screenAt(const World *w, float x, float y) {
+  if (!w->screenCount)
+    return containsPoint(w->area, x, y) ? 0 : -1;
+  for (int i = 0; i < w->screenCount; i++)
+    if (containsPoint(w->screens[i], x, y))
+      return i;
+  return -1;
+}
+static inline int deskiesFrame(const World *w, uintptr_t id) {
+  return id && (id == w->frames[0] || id == w->frames[1]);
+}
 static inline int freePerch(const World *w, uintptr_t window, float x) {
   for (int i = 0; i < w->occupiedCount; i++)
     if (w->occupied[i].window == window &&
@@ -60,7 +83,14 @@ typedef enum {
   BOX_POP,
   BAT_DANGLE,
   FAVORITE_PLAY,
-  VISIT_RETURN
+  VISIT_RETURN,
+  CRAWL_TOP,
+  CRAWL_OVER,
+  CRAWL_DOWN,
+  CRAWL_CORNER,
+  CRAWL_UNDER,
+  SCREEN_RUN,
+  SCREEN_JUMP
 } Activity;
 
 // A room visit is transient. The current stage is the pet's activity.
@@ -76,11 +106,19 @@ typedef struct {
   int valid, disabled;
 } Pointer;
 
+typedef enum { WINDOW_ROUTE, FRAME_ROUTE, SCREEN_ROUTE } RouteKind;
 typedef struct {
   Box window;
   int side; // +1 faces right at the left edge, -1 faces left at the right edge
   float fromY, duration;
+  RouteKind kind;
+  int underneath;
 } Route;
+
+typedef struct {
+  int target;
+  float fromX, fromY, toX, toY, duration, lift;
+} Crossing;
 
 typedef struct {
   float x, y, vx, vy, wait, love, ignoreTime;
@@ -93,6 +131,9 @@ typedef struct {
   float elapsed, napFor, cooldown, settle;
   Pointer pointer;
   Route route;
+  int screen;
+  double nextCross;
+  Crossing crossing;
   Perch landing;
   Visit visit;
   double nextVisit;
@@ -108,22 +149,29 @@ typedef struct {
   float hello;
   int trickQueued, trickRequested;
   LifeStage stage;
+  unsigned coat;
   BondPlay bondPlay;
 } Pet;
 #define FLOOR_ID UINTPTR_MAX
 static float clamp(float v, float a, float b) { return fmaxf(a, fminf(b, v)); }
 static float gravity(World *w) { return 650 * w->scale; }
 static void constrain(World *w, Pet *p) {
-  float m = 24 * w->scale;
-  p->x = clamp(p->x, w->area.x + m, w->area.r - m);
-  p->y = clamp(p->y, w->area.y + 42 * w->scale, w->area.b);
+  if (p->activity == SCREEN_JUMP && !p->held)
+    return;
+  Box a = workArea(w, p->screen);
+  int wall = p->route.kind == SCREEN_ROUTE &&
+             (p->activity == APPROACH || p->activity == CLIMB ||
+              p->activity == SPRING);
+  float m = (wall ? 16 : 24) * w->scale;
+  p->x = clamp(p->x, a.x + m, a.r - m);
+  p->y = clamp(p->y, a.y + 42 * w->scale, a.b);
 }
-// Front-to-back order. Require space for Mochi above an exposed strip.
+// A window may span screens. Only use ledges on this pet's screen.
 static int exposed(World *w, int i, float x) {
   Box a = w->windows[i];
   float m = 9 * w->scale;
-  if (x < a.x + m || x > a.r - m || a.y < w->area.y + 44 * w->scale ||
-      a.y >= w->area.b)
+  if (x < w->area.x + m || x > w->area.r - m || x < a.x + m || x > a.r - m ||
+      a.y < w->area.y + 44 * w->scale || a.y >= w->area.b)
     return 0;
   for (int j = 0; j < i; j++) {
     Box b = w->windows[j];
@@ -256,9 +304,9 @@ static void samplePointer(Pet *p, int visible, float x, float y) {
 static int nearby(World *w, Pet *p) {
   Pointer q = p->pointer;
   int s = w->scale;
-  return q.valid && !q.disabled && q.x >= w->area.x && q.x < w->area.r &&
-         q.y >= w->area.y && q.y < w->area.b && fabsf(q.x - p->x) < 136 * s &&
-         fabsf(q.y - (p->y - 19 * s)) < 55 * s;
+  return q.valid && !q.disabled &&
+         containsPoint(workArea(w, p->screen), q.x, q.y) &&
+         fabsf(q.x - p->x) < 136 * s && fabsf(q.y - (p->y - 19 * s)) < 55 * s;
 }
 static void pursue(World *w, Pet *p, float dt) {
   int s = w->scale;
@@ -324,7 +372,7 @@ static Route nearestSide(World *w, Pet *p) {
     for (int side = 1; side >= -1; side -= 2) {
       Box a = w->windows[i];
       float d = fabsf(edge(a, side) - side * 15 * w->scale - p->x);
-      if (d < distance && clearSide(w, i, side) &&
+      if (!deskiesFrame(w, a.id) && d < distance && clearSide(w, i, side) &&
           freePerch(w, a.id, edge(a, side) + side * 17 * w->scale)) {
         best.window = a;
         best.side = side;
@@ -333,8 +381,7 @@ static Route nearestSide(World *w, Pet *p) {
     }
   return best;
 }
-static int startClimb(World *w, Pet *p) {
-  Route r = nearestSide(w, p);
+static inline int followRoute(Pet *p, Route r) {
   if (!r.side)
     return 0;
   p->route = r;
@@ -344,11 +391,41 @@ static int startClimb(World *w, Pet *p) {
   return 1;
 }
 static int onWall(const Pet *p) {
-  return p->activity == SPRING || p->activity == CLIMB || p->activity == MANTLE;
+  return p->activity == SPRING || p->activity == CLIMB ||
+         p->activity == MANTLE ||
+         (p->activity >= CRAWL_TOP && p->activity <= CRAWL_UNDER);
 }
 
+// Both the movement and the sprite use this rhythm. A quick scrambling
+// gait has two alternating strokes. Hops, hugs and wingbeats have one.
+typedef struct {
+  float speed, hertz, pulse;
+  int strokes, towerCycles;
+} ClimbGait;
+static const ClimbGait climbGaits[PET_COUNT] = {
+    [MOCHI] = {47, 1.95f, .32f, 2, 3},  [BISCUIT] = {43, 2.35f, .35f, 2, 4},
+    [CLOVER] = {50, 1.58f, .93f, 1, 2}, [MAPLE] = {56, 2.22f, .44f, 2, 4},
+    [BAMBOO] = {37, 1.22f, .72f, 1, 2}, [PICKLES] = {42, 1.78f, .51f, 2, 3},
+    [EMBER] = {60, 1.85f, .6f, 1, 3},   [SUNNY] = {49, 1.68f, .42f, 2, 3}};
+#define TOWER_TIME 1.5f
+static inline float pawPhase(const Pet *p) {
+  ClimbGait gait = climbGaits[p->species];
+  float cycles = p->activity == TOWER_SCRAMBLE ? gait.towerCycles / TOWER_TIME
+                                               : gait.hertz;
+  return 6.2831853f * cycles * p->elapsed;
+}
+static inline float climbSpeed(const Pet *p) {
+  ClimbGait gait = climbGaits[p->species];
+  return gait.speed * (1 - gait.pulse * cosf(pawPhase(p) * gait.strokes));
+}
 #define PULL_TIME .62f
+#include "edges.h"
+#include "screens.h"
 static void climbStep(World *w, Pet *p, float dt) {
+  if (p->route.kind != WINDOW_ROUTE) {
+    edgeStep(w, p, dt);
+    return;
+  }
   Route *r = &p->route;
   int i = 0, d = r->side, s = w->scale;
   while (i < w->count && w->windows[i].id != r->window.id)
@@ -395,8 +472,7 @@ static void climbStep(World *w, Pet *p, float dt) {
       change(p, CLIMB);
   } else if (p->activity == CLIMB) {
     // Each pair of paw strokes produces a small surge up the window.
-    p->y += shift -
-            dt * s * paceScale(&p->care) * (47 - 15 * cosf(p->elapsed * 27));
+    p->y += shift - dt * s * paceScale(&p->care) * climbSpeed(p);
     if (p->y > fminf(a.b, w->area.b)) {
       drop(p);
       return;
@@ -491,7 +567,8 @@ static void step(World *w, Pet *p, float dt) {
   p->ignoreTime -= dt;
   if (p->held)
     return;
-  passTime(&p->care, dt, p->activity == NAP, !p->support || fabsf(p->vx) > 0);
+  passTime(&p->care, dt, p->activity == NAP,
+           !p->support || onWall(p) || fabsf(p->vx) > 0);
   p->hello -= dt;
   if (p->activity == TRICK) {
     trickStep(w, p, dt);
@@ -578,7 +655,7 @@ static void step(World *w, Pet *p, float dt) {
       else if (p->time >= p->nextStretch)
         stretch(p);
       else if (p->support == FLOOR_ID && p->time >= p->nextClimb) {
-        if (!startClimb(w, p))
+        if (!exploreEdges(w, p))
           p->nextClimb = p->time + 3;
       } else if (p->settle <= 0) {
         p->wait -= dt;

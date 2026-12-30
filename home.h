@@ -1,6 +1,7 @@
 #pragma once
 #include "decor.h"
 #include "toys.h"
+#include "profile_format.h"
 
 // The room runs in fixed coordinates. Moving or scaling its window only changes
 // the mapping to the screen. The shared pet and clock never need to be copied.
@@ -43,7 +44,9 @@ typedef struct {
   Family family;
   Progress progress;
   Decor decor;
-  int indoors, nextPiece, behind;
+  int indoors, nextPiece, behind, freePlay;
+  DesktopPrefs prefs;
+  SavedProfile inactive;
   uint8_t nextDangle[MAX_PIECES];
   Trip trip;
 } Home;
@@ -82,6 +85,7 @@ static inline void furnishRoom(Home *h) {
 }
 static inline void enterSpace(Home *h, Pet *p) {
   Box a = h->desk.world.area;
+  p->screen = 0;
   p->x = h->indoors ? 326 : a.x + (a.r - a.x) * .32f;
   p->y = h->indoors ? ROOM_H : a.y + 48 * h->desk.world.scale;
   p->support = h->indoors ? FLOOR_ID : 0;
@@ -148,6 +152,10 @@ static inline int startTrip(Home *h, Pet *p, RoomView view, Box panelBounds) {
   if (h->trip.active || t->dragging || p->held || view.zoom <= 0)
     return 0;
   endFriendTurn(h, p->time);
+  if (!h->indoors && t->round.total) {
+    t->round = (MealRound){0};
+    t->food = 0;
+  }
   stopPlay(t, p);
   samplePointer(p, 0, 0, 0);
   float sill = openSill(h);
@@ -246,6 +254,8 @@ static inline int updateTrip(Home *h, Pet *p, RoomView view, float dt) {
   h->family.shareAt = p->time + 8;
   Space *next = currentSpace(h);
   World *w = &next->world;
+  p->screen = 0;
+  p->nextCross = 0;
   p->x = h->indoors ? j->sillX : j->landX;
   p->y = h->indoors ? SILL_Y : w->area.b;
   p->support = h->indoors ? SILL_ID : FLOOR_ID;
@@ -286,6 +296,8 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
     return NO_GOAL;
   }
   Toys *t = &s->toys;
+  if (!h->indoors && t->round.total)
+    serveNext(h, p);
   Layer manual = t->independent ? CAT : t->focus;
   int food = t->food, hits = t->hits, pounced = t->hasPounced;
   advance(&s->world, t, p, dt);
@@ -314,6 +326,8 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
     advanceObjects(&h->room.world, &h->room.toys, dt);
     if (h->family.company)
       advanceFriends(h, p, dt);
+    if (t->round.total)
+      countBites(t);
   }
   return goal;
 }

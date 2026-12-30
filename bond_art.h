@@ -39,6 +39,12 @@ static void plushHeart(int x, int y, int hug) {
 }
 static void favoriteSnack(Species id, int x, int y) {
   switch (id) {
+  case SUNNY:
+    draw(x - 7, y - 6, ".....######....", "...##ffnnnn#...", "..#ffnnoAon#...",
+         "..#fnnooonn#...", "..#nnooonn#....", "...#nnnnnk##...",
+         "....#nnkk#w##..", ".....####.#ww#.", "..........#wW#.",
+         "...........##..");
+    break;
   case MOCHI:
     // A tuna roll with white rice and a strip of nori.
     draw(x - 6, y - 5, "...#######...", ".##wwwwwww##.", "#wwwwpppwwwW#",
@@ -327,6 +333,16 @@ static void specialPlay(Pet p) {
     if (arc > .6f)
       fleck(32, 6, 'y');
     break;
+  case SUNNY: {
+    float f = softCurve(u);
+    int dx = 39 - roundf(13 * f), dy = 34 - roundf(20 * arc + 5 * f);
+    draw(dx - 8, dy - 4, ".........##.....", "........#n#...##",
+         ".......#n#####f#", "....###nnnnnnnk#", "..##nnnnkkkk###.",
+         "##nnnkkk####....", "#nnkk###........", ".####...........");
+    if (arc > .5f)
+      fleck(40, 8, 'y');
+    break;
+  }
   case BISCUIT: {
     float f = softCurve(u);
     int dx = 39 - roundf(12 * f), dy = 35 - roundf(21 * arc + 7 * f);

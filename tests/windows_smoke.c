@@ -167,6 +167,8 @@ int main(void) {
       puts("PASS landed, rode a moved window, fell when hidden");
       MoveWindow(shelf, 580, 210, 470, 556, TRUE);
       ShowWindow(shelf, SW_SHOWNOACTIVATE);
+      // Explicitly choose the window over the monitor and panel routes.
+      CHECK(popup(cat, 5));
     } else if (fell) {
       if ((x == 535 || x == 1095) && y > 320 && y < 730)
         up++;

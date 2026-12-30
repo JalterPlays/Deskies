@@ -4,15 +4,15 @@ SHELL := /bin/bash
 ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
-HEADERS = decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h friendship.h bond_art.h tricks.h coats.h poses.h
-HOME_HEADERS = favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
+HEADERS = climbing.h screens.h edges.h preferences.h profile_format.h decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h friendship.h bond_art.h tricks.h coats.h poses.h
+HOME_HEADERS = meals.h favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
 UPDATE_HEADERS = updates.h version.h
-PANEL_HEADERS = roster.h progress_page.h bond_panel.h weight_panel.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
-WIN_HEADERS = resources.h win_panel.h win_home.h win_save.h win_release.h win_install.h win_update.h
-WIN_LIBS = -luser32 -lgdi32 -ldwmapi -lwinhttp -lbcrypt -lversion -lshell32
+PANEL_HEADERS = settings_page.h roster.h progress_page.h bond_panel.h weight_panel.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
+WIN_HEADERS = roaming.h win_desktop.h win_settings.h resources.h win_panel.h win_home.h win_save.h win_release.h win_install.h win_update.h
+WIN_LIBS = -luser32 -lgdi32 -lcomdlg32 -ldwmapi -lwinhttp -lbcrypt -lversion -lshell32
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
-.PHONY: all test sanitize preview windows smoke lineup soak release smoke-updates smoke-progress smoke-friendship smoke-weight friendship
+.PHONY: climbing smoke-displays smoke-settings all test sanitize preview windows smoke lineup soak release smoke-updates smoke-progress smoke-friendship smoke-weight friendship
 all: test windows preview
 
 build:
@@ -31,7 +31,10 @@ release: build/Deskies.exe.sha256
 build/Deskies.exe.sha256: build/Deskies.exe
 	cd build && sha256sum Deskies.exe > Deskies.exe.sha256
 
-test: build/test build/test-progress build/test-friendship build/test-weight build/test-mobility build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground build/friendship
+test: build/climb build/test-modes build/test-roaming build/test-meals build/test build/test-progress build/test-friendship build/test-weight build/test-mobility build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground build/friendship
+	build/test-modes
+	build/test-roaming
+	build/test-meals
 	build/test
 	build/test-progress
 	build/test-friendship
@@ -50,12 +53,22 @@ test: build/test build/test-progress build/test-friendship build/test-weight bui
 	build/playground --trace
 	build/friendship --trace
 	build/lineup 96 >/dev/null
+	build/climb >/dev/null
 	build/preview --trace 2> build/trajectory.txt
 
 build/test: test.c $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/objects: tests/objects.c $(HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-modes: tests/modes.c roaming.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-roaming: tests/roaming.c roaming.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-meals: tests/meals.c roaming.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-progress: tests/progress.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
@@ -101,6 +114,14 @@ build/test-day: tests/day.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 sanitize: | build
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/modes.c -lm -o build/sanitize-modes
+	build/sanitize-modes
+	$(CC) $(WARN) -O1 -g $(SANITIZE) climb.c -lm -o build/sanitize-climb
+	build/sanitize-climb > /dev/null
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/roaming.c -lm -o build/sanitize-roaming
+	build/sanitize-roaming
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/meals.c -lm -o build/sanitize-meals
+	build/sanitize-meals
 	$(CC) $(WARN) -O1 -g $(SANITIZE) test.c -lm -o build/sanitize
 	build/sanitize
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/objects.c -lm -o build/sanitize-objects
@@ -159,6 +180,15 @@ build/gallery: gallery.c preview_cards.h $(CAST_DEPS) | build
 READ_FRAMES = ffmpeg -nostdin -loglevel error -f rawvideo -pixel_format bgra -video_size 1280x800 -framerate 25 -i -
 WRITE_VIDEO = -an -c:v libx264 -crf 12 -preset fast -pix_fmt yuv420p -movflags +faststart
 SMALL = fps=15,scale=640:400:flags=area
+
+climbing: build/Climbing.gif
+
+build/climb: climb.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/Climbing.gif: build/climb
+	$< | ffmpeg -nostdin -loglevel error -f rawvideo -pixel_format bgra -video_size 304x176 -framerate 25 -i - \
+		-filter_complex '[0:v]split[a][b];[a]palettegen[p];[b]scale=912:528:flags=neighbor[c];[c][p]paletteuse=dither=none' -loop 0 -y $@
 
 friendship: build/Friendship.mp4 build/Friendship.gif
 
@@ -238,6 +268,21 @@ build/weight.exe: tests/windows_weight.c tests/window_fixture.h tests/save_fixtu
 
 smoke-weight: windows build/weight.exe
 	cd build && timeout 100 xvfb-run -a -s '-screen 0 1280x800x24' wine64 weight.exe
+
+build/display-fixture.exe: tests/windows_display_app.c desktop.c build/deskies.res $(WIN_HEADERS) $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< build/deskies.res $(WIN_LIBS) -o $@
+
+build/displays.exe: tests/windows_displays.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
+
+smoke-displays: build/display-fixture.exe build/displays.exe
+	cd build && timeout 120 xvfb-run -a -s '-screen 0 2560x800x24' wine64 displays.exe
+
+build/settings.exe: tests/windows_settings.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
+
+smoke-settings: windows build/settings.exe
+	cd build && timeout 120 xvfb-run -a -s '-screen 0 1280x800x24' wine64 settings.exe
 
 build/progress.exe: tests/windows_progress.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@

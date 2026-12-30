@@ -14,7 +14,8 @@ typedef enum {
   CAT_TOWER,
   SOFA,
   CARDBOARD,
-  // Keep these seven pieces in the same order as the Pets page.
+  // The original seven favorites keep their saved IDs. Breeds can share a
+  // piece.
   SCRATCHER,
   KENNEL,
   TUNNEL,
@@ -24,9 +25,11 @@ typedef enum {
   FIRE_NEST,
   FURNITURE_COUNT
 } Furniture;
-_Static_assert(FURNITURE_COUNT - SCRATCHER == PET_COUNT,
-               "One favorite per Deskie");
-static inline int favoriteOf(Species id) { return SCRATCHER + (int)id; }
+static inline int favoriteOf(Species id) {
+  static const int favorite[PET_COUNT] = {
+      SCRATCHER, KENNEL, TUNNEL, FOX_LOG, GROVE, ICE_RINK, FIRE_NEST, KENNEL};
+  return favorite[id];
+}
 static inline int napSpot(int kind) {
   return kind == SOFA || kind == KENNEL || kind == FIRE_NEST;
 }

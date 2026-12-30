@@ -15,7 +15,7 @@ typedef enum {
   EC_SOFA,
   EC_BOX,
   EC_FAVORITES,
-  EC_COUNT = EC_FAVORITES + PET_COUNT
+  EC_COUNT = EC_FAVORITES + (FURNITURE_COUNT - SCRATCHER)
 } EditControl;
 typedef enum {
   MOVE_NONE,
@@ -34,6 +34,7 @@ typedef struct {
 typedef struct {
   int active, error, readOnly;
   Species species;
+  unsigned coat;
   Home draft;
   Layout history[HISTORY_SIZE];
   uint8_t origin[MAX_PIECES];

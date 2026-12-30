@@ -14,7 +14,6 @@ enum {
   STRING_OFFSET = -8,
   HANGING_BALL = FURNITURE_COUNT
 };
-#define TOWER_TIME 1.5f
 #define PULL_UP_TIME .60f
 #define PERCH_TIME 3.25f
 #define FISH_TIME 6.4f
@@ -509,10 +508,12 @@ static inline void visitStep(Home *h, Pet *p, float dt) {
   }
   case TOWER_SCRAMBLE: {
     float f = clamp(u / TOWER_TIME, 0, 1);
-    float cycle = 6 * 3.141593f * f;
+    ClimbGait gait = climbGaits[p->species];
+    float cycle = 6.2831853f * gait.towerCycles * f;
+    float angle = 6.2831853f * gait.towerCycles * gait.strokes;
     p->x = v->fromX + side * 2 * sinf(cycle);
-    p->y = TOWER_BASE_Y -
-           (TOWER_BASE_Y - TOWER_GRIP_Y) * (f - .016f * sinf(2 * cycle));
+    p->y = TOWER_BASE_Y - (TOWER_BASE_Y - TOWER_GRIP_Y) *
+                              (f - gait.pulse * sinf(f * angle) / angle);
     if (f >= 1)
       visitStage(p, TOWER_PULL);
     break;

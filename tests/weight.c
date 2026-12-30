@@ -112,7 +112,7 @@ static void meals(void) {
       waitForMeal();
       assert(bodyShape(&p.care) == REGULAR);
     }
-  puts("PASS all seven at Home and outside, stocking, cancelled and partial "
+  puts("PASS all eight at Home and outside, stocking, cancelled and partial "
        "meals, repeat input, ball play, low fullness and normal feeding");
 }
 
@@ -157,7 +157,7 @@ static void profiles(void) {
   home.family.members[BISCUIT].care.weight = -60.125;
   SessionRecord record;
   assert(encodeSession(&record, &home, &p));
-  assert(SESSION_SIZE == 492 && record.bytes[7] == 9);
+  assert(HOME_V9_SIZE == 492 && record.bytes[7] == SESSION_VERSION);
   assert(decodeSession(record.bytes, SESSION_SIZE, &home, &p) == RECORD_OK);
   growPets(&home, &p, 1000, 0);
   growPets(&home, &p, 1000 + 90 * DAY_SECONDS, 0);
@@ -179,7 +179,7 @@ static void profiles(void) {
     for (int j = 0; j < (i < 2 ? 5 : 6); ++j) {
       SessionRecord broken = record;
       uint8_t *data = broken.bytes;
-      putLevel(data + WEIGHTS_AT + i * 8, bad[j]);
+      putLevel(data + weightAt(i), bad[j]);
       put32(data + SESSION_CHECK, checksumBytes(data, SESSION_CHECK));
       assert(decodeSession(data, SESSION_SIZE, &home, &p) == RECORD_INVALID);
       assert(!memcmp(&before, &home, sizeof home) &&
@@ -192,7 +192,7 @@ static void profiles(void) {
   home.family.members[BISCUIT].care.weight = 101;
   assert(!encodeSession(&record, &home, &p));
   puts("PASS v8 migration keeps hearts, coins and layers, exact signed "
-       "weights, no offline drift and invalid v9 data rejected atomically");
+       "weights, no offline drift and invalid weights rejected atomically");
 }
 
 static void appearances(void) {
@@ -241,7 +241,7 @@ static void appearances(void) {
         assert(!brush.size);
       }
     }
-  puts("PASS 210 age and size combinations with increasing silhouettes, "
+  puts("PASS 240 age and size combinations with increasing silhouettes, "
        "grounded paws, all poses, Home jumps and weight controls");
 }
 

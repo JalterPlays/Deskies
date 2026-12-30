@@ -97,8 +97,12 @@ int main(void) {
   CHECK(waitFor(WEIGHT, L"Weight Skinny"));
   click(panel, WEIGHT);
   CHECK(waitFor(MEAL, L"Mochi | Skinny") && label(panel, MEAL, L"Feed"));
+  CHECK(waitFor(MEAL, L"Speed -20% | Jump height -30% | Active energy use +35% "
+                      L"| Max energy 70%"));
   click(panel, MEAL);
   CHECK(waitFor(MEAL, L"Mochi | Slim | Fullness 46%"));
+  CHECK(waitFor(MEAL, L"Speed -10% | Jump height -15% | Active energy use +15% "
+                      L"| Max energy 85%"));
   click(panel, MEAL);
   CHECK(waitFor(MEAL, L"Mochi | Regular | Fullness 91%"));
   CHECK(quit());

@@ -18,7 +18,8 @@ static const Favorites favorites[PET_COUNT] = {
     [MAPLE] = {"Berry", "Leaf magic", "Scatter leaves"},
     [BAMBOO] = {"Bamboo", "Drum solo", "Beat the drum"},
     [PICKLES] = {"Fish", "Snow pal", "Build a snow pal"},
-    [EMBER] = {"Pepper", "Star puff", "Light the sky"}};
+    [EMBER] = {"Pepper", "Star puff", "Light the sky"},
+    [SUNNY] = {"Chicken", "Stick toss", "Toss the stick"}};
 static inline int bondTier(unsigned points) {
   int i = 0;
   while (i < BOND_ACTIONS && points >= bondAt[i])

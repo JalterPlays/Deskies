@@ -3,21 +3,24 @@
 #include "motion.h"
 #include <string.h>
 static uint32_t pixels[48][48];
-static uint32_t palette[128] = {
-    ['A'] = 0xfff2a448, ['N'] = 0xffc97239, ['W'] = 0xfffffcf4,
-    ['P'] = 0xffe0b5c4, ['G'] = 0xffa4da57, ['L'] = 0xff529648,
-    ['R'] = 0xffea6333, ['S'] = 0xffae4034, ['K'] = 0xff4b344f,
-    ['Q'] = 0xff74536b, ['B'] = 0xff362640, ['T'] = 0xff4bcac4,
-    ['D'] = 0xff514c98, ['J'] = 0xff343369, ['I'] = 0xff8783cd,
-    ['E'] = 0xffff9327, ['V'] = 0xffd88ae7, ['U'] = 0xff9954b1,
-    ['c'] = 0xffffdeba, ['a'] = 0xff843947, ['r'] = 0xffa6efc9,
-    ['#'] = 0xff482236, ['o'] = 0xffffa449, ['s'] = 0xffdc632c,
-    ['l'] = 0xffffcb76, ['w'] = 0xfffff4db, ['p'] = 0xffff9291,
-    ['b'] = 0xffffb6a4, ['m'] = 0xff76d6ab, ['g'] = 0xff328576,
-    ['y'] = 0xffffd346, ['h'] = 0xfff34d68, ['.'] = 0,
-    ['v'] = 0xff725097, ['u'] = 0xffaa86de, ['i'] = 0xffe5c2fa,
-    ['t'] = 0xff46839b, ['e'] = 0xff346074, ['j'] = 0xffb23a55,
-    ['k'] = 0xff81412f, ['n'] = 0xffcf7640, ['f'] = 0xffffd099};
+static const uint32_t basePalette[128] = {
+    ['H'] = 0xffffc65e, ['F'] = 0xffd98735, ['Z'] = 0xffffeaac,
+    ['O'] = 0xffba5a26, ['A'] = 0xfff2a448, ['N'] = 0xffc97239,
+    ['W'] = 0xfffffcf4, ['P'] = 0xffe0b5c4, ['G'] = 0xffa4da57,
+    ['L'] = 0xff529648, ['R'] = 0xffea6333, ['S'] = 0xffae4034,
+    ['K'] = 0xff4b344f, ['Q'] = 0xff74536b, ['B'] = 0xff362640,
+    ['T'] = 0xff4bcac4, ['D'] = 0xff514c98, ['J'] = 0xff343369,
+    ['I'] = 0xff8783cd, ['E'] = 0xffff9327, ['V'] = 0xffd88ae7,
+    ['U'] = 0xff9954b1, ['c'] = 0xffffdeba, ['a'] = 0xff843947,
+    ['r'] = 0xffa6efc9, ['#'] = 0xff482236, ['o'] = 0xffffa449,
+    ['s'] = 0xffdc632c, ['l'] = 0xffffcb76, ['w'] = 0xfffff4db,
+    ['p'] = 0xffff9291, ['b'] = 0xffffb6a4, ['m'] = 0xff76d6ab,
+    ['g'] = 0xff328576, ['y'] = 0xffffd346, ['h'] = 0xfff34d68,
+    ['.'] = 0,          ['v'] = 0xff725097, ['u'] = 0xffaa86de,
+    ['i'] = 0xffe5c2fa, ['t'] = 0xff46839b, ['e'] = 0xff346074,
+    ['j'] = 0xffb23a55, ['k'] = 0xff81412f, ['n'] = 0xffcf7640,
+    ['f'] = 0xffffd099};
+static const uint32_t *palette = basePalette;
 static void stamp(int x, int y, const char **rows) {
   for (int i = 0; rows[i]; i++)
     for (int j = 0; rows[i][j]; j++)
@@ -142,6 +145,19 @@ static void baseFace(int x, int y, Face mood, int glanceX, int glanceY) {
         ink(x + i, y + 9 + row, c);
     }
   }
+  if (brush.coat == 2) {
+    // Seal points have dark ears and a mask that tapers to the muzzle.
+    for (int side = -1; side <= 1; side += 2) {
+      for (int j = 1; j <= 6; j++) {
+        int at = x + side * (9 - j / 3);
+        ink(at, y + j, 's');
+        ink(at + side, y + j, 's');
+      }
+      oval(x + side * 5, y + 11, 5, 4, 's');
+    }
+    oval(x, y + 12, 5, 3, 's');
+    oval(x, y + 15, 5, 2, 'w');
+  }
   int h = y + (mood == LOOK_UP ? 8 : 10) + glanceY;
   int shift = mood == HUNT || mood == LOOK_UP ? 2 : 0;
   for (int i = -1; i <= 1; i += 2) {
@@ -265,25 +281,7 @@ static void bowPose(Pet p) {
     paw(44, 44);
   }
 }
-static void climbPose(Pet p) {
-  int swing = (int)roundf(4 * sinf(p.elapsed * 13.5f));
-  int lift = p.activity == MANTLE || p.activity == TOWER_PULL ? 3 : 0;
-  int x = 22;
-  tail(23, 34, 5, 32, 6 + swing / 2, 42);
-  limb(24, 36, 36, 40 - swing / 2, 's');
-  paw(37, 42 - swing / 2);
-  body(24, 29, 8, 12);
-  limb(27, 33, 36, 34 + swing / 2, 'o');
-  paw(37, 36 + swing / 2);
-  int hi = lift ? 11 : 16 + swing;
-  int lo = lift ? 18 : 25 - swing;
-  limb(27, 25, 36, hi, 's');
-  paw(37, hi + 2);
-  limb(28, 26, 36, lo, 'o');
-  paw(37, lo + 2);
-  scarf(x + 1, 21);
-  face(x, 3 - lift / 2, LOOK_UP);
-}
+#include "climbing.h"
 static void jumpPose(int flying, float progress, float crouch) {
   float stretch = flying ? sinf(3.141593f * progress) : 0;
   int reach = roundf(stretch * 10), dip = roundf(5 * crouch);
@@ -538,7 +536,13 @@ static inline void render(Pet p) {
     sleepPose(p);
   else if (p.activity == STRETCH || p.activity == SOFA_WAKE)
     bowPose(p);
-  else if (p.activity == CLIMB ||
+  else if (p.activity == SCREEN_JUMP)
+    jumpPose(1, flightProgress(&p), 0);
+  else if (p.activity == CRAWL_UNDER ||
+           (p.activity == CRAWL_CORNER && p.elapsed >= .34f))
+    hangPose(p);
+  else if (p.activity == CLIMB || p.activity == CRAWL_DOWN ||
+           p.activity == CRAWL_CORNER || p.activity == CRAWL_OVER ||
            (p.activity == MANTLE && p.elapsed < PULL_TIME * .42f))
     climbPose(p);
   else if (p.species == PICKLES)

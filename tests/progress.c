@@ -67,7 +67,7 @@ static void adoptionRules(void) {
     }
     assert(h.family.adopted == EVERY_PET);
   }
-  puts("PASS all three starters, 18 paid adoptions, locked invitations, "
+  puts("PASS all three starters, 21 paid adoptions, locked invitations, "
        "levels, balances and reloads");
 }
 static void levelRules(void) {
@@ -266,11 +266,13 @@ static void pagesAndAges(void) {
         render(q);
         assert(brush.id == MOCHI);
       }
-      for (int page = START_PAGE; page <= WEIGHT_PAGE; page++) {
+      for (int page = START_PAGE; page <= IGNORED_PAGE; page++) {
         for (int funded = 0; funded < 2; funded++) {
           PanelState ui = {.page = (PanelPage)page,
                            .offer = (Species)i,
                            .behind = funded,
+                           .freePlay = funded,
+                           .list = {.first = 5, .count = APP_ROWS, .total = 15},
                            .adopted =
                                page == START_PAGE
                                    ? 0
@@ -298,17 +300,21 @@ static void pagesAndAges(void) {
             ui.focusRow = ui.hotRow = ui.pressedRow = k;
             renderPanel(&q, &(Toys){0}, &ui);
           }
-          assert(count == (page == START_PAGE ? STARTERS
-                           : page == SETTINGS_PAGE || page == GOALS_PAGE ||
-                                   page == WEIGHT_PAGE
-                               ? 3
-                           : page == BOND_PAGE ? 6
-                                               : 2));
+          assert(
+              count ==
+              (page == START_PAGE                             ? STARTERS + 1
+               : page == SETTINGS_PAGE                        ? 7
+               : page == STYLE_PAGE                           ? 4 + 2 * funded
+               : page == DISPLAY_PAGE || page == IGNORED_PAGE ? APP_ROWS + 4
+               : page == MODE_PAGE || page == GOALS_PAGE || page == WEIGHT_PAGE
+                   ? 3
+               : page == BOND_PAGE ? 6
+                                   : 2));
         }
       }
     }
   }
-  puts("PASS all 42 growth looks, every pose, panel hit targets, keyboard "
+  puts("PASS all 48 growth looks, every pose, panel hit targets, keyboard "
        "focus and purchase visibility");
 }
 int main(void) {

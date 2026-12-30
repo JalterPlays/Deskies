@@ -174,13 +174,14 @@ static int roomScale(RECT work) {
     s--;
   return s;
 }
-// All the desktop overlays currently use the primary work area. Keep the
-// window and the take-off point reachable after a display or game mode change.
+// Keep the take-off point on the selected display. In All screens mode
+// Home shares the primary work area with the panel and toys.
 static void fitHome(const RECT *preferred) {
-  RECT a, r;
-  if (!house.hwnd || IsIconic(house.hwnd) || !GetWindowRect(house.hwnd, &r) ||
-      !SystemParametersInfo(SPI_GETWORKAREA, 0, &a, 0))
+  RECT r;
+  if (!house.hwnd || IsIconic(house.hwnd) || !GetWindowRect(house.hwnd, &r))
     return;
+  Box work = house.home->desk.world.area;
+  RECT a = {(LONG)work.x, (LONG)work.y, (LONG)work.r, (LONG)work.b};
   int s = roomScale(a);
   int x = clamp(preferred ? preferred->left : r.left, a.left,
                 a.right - homeWidth() * s),
@@ -221,6 +222,7 @@ static void editorMode(EditControl action) {
     if (e->active || !v->decorate(action) || !beginDecorating(e, v->home))
       return;
     e->species = v->pet->species;
+    e->coat = v->pet->coat;
     // Opening the wider editor can push Home away from the right edge.
     // Restore its old position unless the user moves the editor themselves.
     v->restorePosition = GetWindowRect(v->hwnd, &v->beforeEdit);

@@ -26,6 +26,7 @@ static inline void joinDesktop(Home *h, const Pet *lead, Species id) {
   Pet *guest = &f->members[id];
   *guest = freshPet(id, guest->care, lead->time);
   guest->stage = lifeStage(&h->progress.pets[id]);
+  guest->coat = h->progress.pets[id].coat;
   // Place newcomers in the largest free stretch of floor.
   float margin = w->scale * 24;
   float best = -1;
@@ -79,6 +80,8 @@ static inline int available(const Toys *desk, Layer item) {
 static inline void offerTurn(Home *h, const Pet *lead) {
   Family *f = &h->family;
   Toys *desk = &h->desk.toys;
+  if (desk->round.total)
+    return;
   if (f->borrower &&
       (!guestVisible(h, f->borrower - 1) || !available(desk, borrowedItem(f))))
     endFriendTurn(h, lead->time);
@@ -122,7 +125,9 @@ static inline void playTurn(Home *h, Pet *q, float dt) {
   f->turn.items[item] = desk->items[item];
   int portion = f->turn.food;
   advancePet(&h->desk.world, &f->turn, q, dt);
-  if (item == BOWL && portion && !f->turn.food)
+  if (item == BOWL && desk->round.total)
+    desk->food = f->turn.food;
+  else if (item == BOWL && portion && !f->turn.food)
     desk->food--;
   if (item == BALL)
     desk->items[BALL] = f->turn.items[BALL];
@@ -143,7 +148,7 @@ static inline int curiousFriend(Home *h, Pet *lead) {
     if (!guestVisible(h, i) || h->family.borrower == i + 1)
       continue;
     const Pet *q = &h->family.members[i];
-    if (!q->support ||
+    if (!containsPoint(workArea(w, q->screen), cur.x, cur.y) || !q->support ||
         !(q->activity == ROAM || q->activity == CHASE || q->activity == SWAT))
       continue;
     float dy = fabsf(cur.y - (q->y - 19 * w->scale));
@@ -159,6 +164,7 @@ static inline int canChangePet(const Home *h, const Pet *lead) {
   return !h->trip.active && !lead->held && !h->room.toys.dragging &&
          !h->desk.toys.dragging;
 }
+#include "meals.h"
 static inline int toggleFriend(Home *h, Pet *lead, Species id) {
   if (!isPet(id) || !(h->family.adopted & petBit(id)) || lead->species == id ||
       !canChangePet(h, lead))
@@ -167,6 +173,7 @@ static inline int toggleFriend(Home *h, Pet *lead, Species id) {
   if (f->borrower == (int)id + 1)
     endFriendTurn(h, lead->time);
   f->company ^= petBit(id);
+  trimMeal(h, lead);
   f->placed &= ~petBit(id);
   f->meeting = 0;
   f->greetAt = lead->time + 1;
@@ -202,6 +209,7 @@ static inline int choosePet(Home *h, Pet *lead, Species id) {
     lead->time = prev.time;
   } else {
     *lead = freshPet(id, f->members[id].care, prev.time);
+    lead->screen = prev.screen;
     lead->x = prev.x;
     lead->y = prev.y;
     lead->dir = prev.dir;
@@ -210,6 +218,7 @@ static inline int choosePet(Home *h, Pet *lead, Species id) {
     constrain(&s->world, lead);
   }
   lead->stage = lifeStage(&h->progress.pets[id]);
+  lead->coat = h->progress.pets[id].coat;
   lead->paused = paused;
   lead->pointer.disabled = disabled;
   lead->love = .9f;
@@ -220,6 +229,8 @@ static inline int choosePet(Home *h, Pet *lead, Species id) {
     f->company |= petBit(old);
   if (present)
     f->placed |= petBit(old);
+  h->desk.toys.round.serving = 0;
+  trimMeal(h, lead);
   f->meeting = 0;
   f->greetAt = lead->time + 3;
   h->nextPiece = 0;
@@ -247,11 +258,15 @@ static inline void growPets(Home *h, Pet *lead, uint64_t now, double dt) {
   unsigned active = petBit(lead->species);
   if (!h->indoors && !h->trip.active)
     active |= h->family.company;
-  advanceGrowth(&h->progress, h->family.adopted, active, now, dt);
+  if (!h->freePlay)
+    advanceGrowth(&h->progress, h->family.adopted, active, now, dt);
+  lead->coat = h->progress.pets[lead->species].coat;
   lead->stage = lifeStage(&h->progress.pets[lead->species]);
   for (int i = 0; i < PET_COUNT; i++)
-    if (h->family.adopted & (1u << i))
+    if (h->family.adopted & (1u << i)) {
       h->family.members[i].stage = lifeStage(&h->progress.pets[i]);
+      h->family.members[i].coat = h->progress.pets[i].coat;
+    }
 }
 static inline int startBond(Home *h, Pet *p, BondAction action) {
   if (!isPet(p->species) || !(h->family.adopted & petBit(p->species)) ||
@@ -297,6 +312,7 @@ static inline void finishBond(Home *h, Pet *p) {
 }
 static inline void playSolo(Home *h) {
   endFriendTurn(h, 0);
+  cancelGuestsMeal(&h->desk.toys);
   h->family.company = h->family.placed = h->family.meeting = 0;
   h->family.shareAt = 0;
 }
@@ -318,7 +334,8 @@ static inline void greetings(Home *h, Pet *lead, float dt) {
   if (!f->meeting) {
     for (int n = 0; n < PET_COUNT; n++) {
       int i = (f->nextFriend + n) % PET_COUNT;
-      if (guestVisible(h, i) && readyForFriend(&f->members[i])) {
+      if (guestVisible(h, i) && f->members[i].screen == lead->screen &&
+          readyForFriend(&f->members[i])) {
         f->meeting = i + 1;
         f->nextFriend = (i + 1) % PET_COUNT;
         f->until = lead->time + 6 / paceScale(&f->members[i].care);
@@ -329,15 +346,17 @@ static inline void greetings(Home *h, Pet *lead, float dt) {
   if (!f->meeting)
     return;
   Pet *friend = &f->members[f->meeting - 1];
-  if (lead->time > f->until || !readyForFriend(friend)) {
+  if (lead->time > f->until || lead->screen != friend->screen ||
+      !readyForFriend(friend)) {
     f->meeting = 0;
     f->greetAt = lead->time + 2;
     return;
   }
   float gap = 30 * w->scale;
   int side = friend->x < lead->x ? -1 : 1;
-  if (lead->x + side * gap < w->area.x + 24 * w->scale ||
-      lead->x + side * gap > w->area.r - 24 * w->scale)
+  Box work = workArea(w, lead->screen);
+  if (lead->x + side * gap < work.x + 24 * w->scale ||
+      lead->x + side * gap > work.r - 24 * w->scale)
     side = -side;
   lead->settle = friend->settle = .22f;
   lead->vx = 0;
@@ -382,13 +401,18 @@ static inline int canYield(const Family *f, const Pet *q) {
          f->meeting != (int)q->species + 1 && !q->trickQueued;
 }
 static inline float stepAside(World *w, Pet *q, int dir, float distance) {
-  float x = clamp(q->x + dir * distance, w->area.x + 24 * w->scale,
-                  w->area.r - 24 * w->scale);
+  Box work = workArea(w, q->screen);
+  float x = clamp(q->x + dir * distance, work.x + 24 * w->scale,
+                  work.r - 24 * w->scale);
   if (q->support != FLOOR_ID) {
     int index = 0;
     while (index < w->count && w->windows[index].id != q->support)
       index++;
-    if (index >= w->count || !exposed(w, index, x))
+    Box anchor = w->area;
+    w->area = work;
+    int clear = index < w->count && exposed(w, index, x);
+    w->area = anchor;
+    if (!clear)
       return 0;
   }
   float moved = fabsf(q->x - x);
@@ -413,7 +437,7 @@ static inline void shareSpace(Home *h, const Pet *lead, float dt) {
         continue;
       Pet *friend = j < 0 ? NULL : &f->members[j];
       const Pet *other = friend ? friend : lead;
-      if (q->support != other->support ||
+      if (q->screen != other->screen || q->support != other->support ||
           fabsf(q->y - other->y) > 16 * w->scale)
         continue;
       float distance = fabsf(other->x - q->x);

@@ -33,15 +33,21 @@ static inline BodyShape bodyShape(const Care *c) {
   return (BodyShape)(REGULAR + (c->weight < 0 ? -steps : steps));
 }
 // Percent of normal for this pet. The care page and the simulation read
-// the same values. Thin pets get no speed or endurance bonus.
+// the same values. A meal can restore capacity without replacing sleep.
 typedef struct {
-  int speed, jump, effort;
+  int speed, jump, effort, capacity;
 } WeightEffects;
-static const WeightEffects weightEffects[] = {[SKINNY] = {100, 100, 100},
-                                              [SLIM] = {100, 100, 100},
-                                              [REGULAR] = {100, 100, 100},
-                                              [CHUBBY] = {85, 80, 125},
-                                              [ROUND] = {70, 60, 150}};
+static const WeightEffects weightEffects[] = {[SKINNY] = {80, 70, 135, 70},
+                                              [SLIM] = {90, 85, 115, 85},
+                                              [REGULAR] = {100, 100, 100, 100},
+                                              [CHUBBY] = {85, 80, 125, 100},
+                                              [ROUND] = {70, 60, 150, 100}};
+static inline int energyLimit(const Care *c) {
+  return weightEffects[bodyShape(c)].capacity;
+}
+static inline void limitEnergy(Care *c) {
+  c->energy = fmin(c->energy, energyLimit(c));
+}
 static inline float paceScale(const Care *c) {
   return weightEffects[bodyShape(c)].speed / 100.f;
 }
@@ -58,7 +64,7 @@ static inline void adjustCare(Care *c, double hunger, double happiness,
                               double energy) {
   c->hunger = points(c->hunger + hunger);
   c->happiness = points(c->happiness + happiness);
-  c->energy = points(c->energy + energy);
+  c->energy = fmin(energyLimit(c), points(c->energy + energy));
 }
 
 // Charge discrete actions at the weight at contact, before any weight loss.
@@ -68,25 +74,40 @@ static inline void exert(Care *c, double hunger, double happiness,
              -cost * weightEffects[bodyShape(c)].effort / 100.);
 }
 
-// During movement positive weight falls at one point per 15 seconds, even
-// below 20% fullness. Split long ticks so crossing a band changes the rate
-// at the same instant regardless of frame rate.
-static inline double movementCost(const Care *c, double dt) {
-  if (c->weight <= WEIGHT_STEP)
-    return .18 * dt;
-  double aboveNormal =
-      fmin(dt, (c->weight - WEIGHT_STEP) * ACTIVE_SECONDS_PER_POINT);
-  double roundTime = fmin(
-      dt, fmax(0., (c->weight - 2 * WEIGHT_STEP) * ACTIVE_SECONDS_PER_POINT));
-  return .18 *
-         (dt - aboveNormal +
-          (aboveNormal - roundTime) * weightEffects[CHUBBY].effort / 100. +
-          roundTime * weightEffects[ROUND].effort / 100.);
+// Walk the weight boundaries in time order. A falling cap takes effect
+// as soon as the pet crosses it. A recovering pet must still sleep to
+// refill the newly available energy. Most ticks stay in a single shape.
+static inline void driftWeight(Care *c, double seconds, double endWeight,
+                               double secondsPerPoint, int sleeping,
+                               int moving) {
+  static const int boundary[] = {-2 * WEIGHT_STEP, -WEIGHT_STEP, WEIGHT_STEP,
+                                 2 * WEIGHT_STEP};
+  double start = c->weight;
+  int shape = bodyShape(c);
+  c->weight = endWeight;
+  int end = bodyShape(c);
+  for (;;) {
+    double span = seconds;
+    if (shape != end) {
+      double edge = boundary[shape < end ? shape : shape - 1];
+      span = fmin(seconds, fabs(start - edge) * secondsPerPoint);
+      start = edge;
+    }
+    WeightEffects effects = weightEffects[shape];
+    double rate = sleeping ? 3. : moving ? -.18 * effects.effort / 100. : -.055;
+    c->energy = fmin(effects.capacity, points(c->energy + span * rate));
+    if (shape == end)
+      break;
+    seconds -= span;
+    shape += shape < end ? 1 : -1;
+    c->energy = fmin(c->energy, weightEffects[shape].capacity);
+  }
 }
 
 // Only count food that was actually eaten. A normal portion helps a slim
 // pet recover, but cannot take it past its usual weight. Only surplus can.
 static inline void eatFood(Care *c, double amount) {
+  limitEnergy(c);
   double used = fmin(amount, c->hunger);
   c->hunger -= used;
   if (c->weight < 0)
@@ -107,20 +128,24 @@ static inline int extraBowl(const Care *c) {
 static inline void passTime(Care *c, double dt, int sleeping, int moving) {
   // Care only ticks during play. Split a tick that crosses 20% fullness,
   // including when the stomach is already empty for the entire tick.
-  double energy = sleeping ? 3. * dt
-                  : moving ? -movementCost(c, dt)
-                           : -.055 * dt;
+  limitEnergy(c);
   double appetite = sleeping ? 1. / 120 : moving ? 1. / 35 : 1. / 65;
   double fed = fmin(dt, fmax(0., (VERY_HUNGRY_AT - c->hunger) / appetite));
-  if (c->weight > 0)
-    activePlay(c, fed / (moving && !sleeping ? ACTIVE_SECONDS_PER_POINT : 30));
-  else if (c->weight < 0)
-    c->weight = fmin(0, c->weight + fed / 30);
+  if (fed > 0) {
+    double interval =
+        (moving && !sleeping && c->weight > 0) ? ACTIVE_SECONDS_PER_POINT : 30.;
+    double end = c->weight < 0 ? fmin(0., c->weight + fed / interval)
+                               : fmax(0., c->weight - fed / interval);
+    driftWeight(c, fed, end, interval, sleeping, moving);
+  }
   // Ten minutes at very low fullness per step. No decay while closed.
-  c->weight =
-      fmax(-WEIGHT_LIMIT, c->weight - (dt - fed) / ACTIVE_SECONDS_PER_POINT);
-  double mood = sleeping                      ? 0
-                : c->hunger >= VERY_HUNGRY_AT ? -1. / 30
-                                              : -1. / 90;
-  adjustCare(c, dt * appetite, dt * mood, energy);
+  double low = dt - fed;
+  if (low > 0) {
+    double end =
+        fmax(-WEIGHT_LIMIT, c->weight - low / ACTIVE_SECONDS_PER_POINT);
+    driftWeight(c, low, end, ACTIVE_SECONDS_PER_POINT, sleeping, moving);
+  }
+  c->hunger = points(c->hunger + dt * appetite);
+  if (!sleeping)
+    c->happiness = points(c->happiness - fed / 90. - low / 30.);
 }

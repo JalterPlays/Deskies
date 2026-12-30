@@ -8,7 +8,36 @@ static const Coat coats[PET_COUNT] = {
     {'o', 's', 'l', 'w', 'm', 'g'}, {'A', 'N', 'l', 'w', 'h', 'j'},
     {'W', 'P', 'w', 'W', 'G', 'L'}, {'R', 'S', 'o', 'K', 'y', 'N'},
     {'w', 'P', 'W', 'K', 'T', 'e'}, {'D', 'J', 'I', 'E', 'p', 'j'},
-    {'V', 'U', 'i', 'V', 'T', 'e'}};
+    {'V', 'U', 'i', 'V', 'T', 'e'}, {'H', 'F', 'Z', 'Z', 'T', 'e'}};
+
+// Restrict swaps to fur inks. All toys, icons and other pets start from
+// the original palette when the next brush is selected.
+static const struct {
+  const char *inks;
+  unsigned colors[2][4];
+} variations[PET_COUNT] = {
+    [MOCHI] = {"osl",
+               {{0xa3a5bc, 0x686486, 0xe3e5ef},
+                {0xf9e0b8, 0x986453, 0xffefcf}}},
+    [BISCUIT] = {"ANl",
+                 {{0xc77c48, 0x974735, 0xfbc083},
+                  {0x695364, 0x403249, 0xeb9f53}}},
+    [CLOVER] = {"WP", {{0xe4b089, 0xa56a5b}, {0xccc6d5, 0x8b87a4}}},
+    [MAPLE] = {"RSo",
+               {{0xe4efff, 0xa0acd1, 0xffffff},
+                {0x8e849e, 0x544866, 0xb6afbe}}},
+    [BAMBOO] = {"KQB",
+                {{0x98563b, 0xc98755, 0x72403c},
+                 {0x45718b, 0x799bbd, 0x345376}}},
+    [PICKLES] = {"DJI",
+                 {{0x34364f, 0x22213d, 0x696689},
+                  {0x307d8d, 0x25516c, 0x79ced6}}},
+    [EMBER] = {"VUi",
+               {{0x72d6ac, 0x3b907c, 0xccf9bb},
+                {0xeb565b, 0xa73652, 0xffb082}}},
+    [SUNNY] = {"HFZO",
+               {{0xffecbe, 0xe5ae6e, 0xfff7df, 0xc08d55},
+                {0xe39241, 0xab5029, 0xffcc83, 0x8c382a}}}};
 // Sprite canvases are drawn sequentially. Reset the brush before passing
 // the global pixel buffer on to icons, toys, the editor or a second pet.
 static struct {
@@ -16,6 +45,7 @@ static struct {
   float phase;
   Activity pose;
   LifeStage stage;
+  unsigned coat;
   int size; // -2 (skinny) through +2 (round)
 } brush;
 static void paintAs(Species id, double time, Activity pose) {
@@ -24,9 +54,24 @@ static void paintAs(Species id, double time, Activity pose) {
   brush.pose = pose;
   brush.stage = AGE_ADULT;
   brush.size = 0;
+  brush.coat = 0;
+  palette = basePalette;
+}
+static void paintCoat(unsigned choice) {
+  static uint32_t swatch[128];
+  if (!choice || choice >= COAT_COUNT)
+    return;
+  brush.coat = choice;
+  memcpy(swatch, basePalette, sizeof swatch);
+  const char *keys = variations[brush.id].inks;
+  for (int i = 0; keys[i]; i++)
+    swatch[(int)keys[i]] =
+        0xff000000u | variations[brush.id].colors[choice - 1][i];
+  palette = swatch;
 }
 static void paintPet(const Pet *p, Activity pose) {
   paintAs(p->species, p->time, pose);
+  paintCoat(p->coat);
   brush.stage = p->stage;
   brush.size = (int)bodyShape(&p->care) - REGULAR;
 }
@@ -72,6 +117,21 @@ static void fireTip(int x, int y, int size) {
 static void petTail(int x0, int y0, int x1, int y1, int x2, int y2) {
   Species id = brush.id;
   int wag = roundf(3 * sinf(brush.phase * 15));
+  if (id == SUNNY) {
+    // Long feathered retriever tail, slightly raised on each wag.
+    int tip = (int)clamp(x0 - 12, 3, 40);
+    for (int pass = 0; pass < 2; pass++)
+      for (int j = 0; j <= 14; j++) {
+        float f = j / 14.f;
+        int x = roundf(x0 + (tip - x0) * f),
+            y = roundf(y0 + 2 * sinf(3.14f * f) + (wag * 2 - 8) * f);
+        int r = j < 4 ? 3 : j < 11 ? 4 : 3 - (j == 14);
+        oval(x, y, r - pass, r - pass, pass ? 'F' : '#');
+        if (pass)
+          oval(x, y - 1, r - 1, r - 2, j >= 11 ? 'Z' : 'H');
+      }
+    return;
+  }
   if (id == BISCUIT) {
     int x = (int)clamp(x0 - 8 - brush.size, 5, 42), y = y0 - 2 + wag;
     tuft(x, y, 5, 'A', 'N');
@@ -170,6 +230,10 @@ static void petTorso(int x, int y, int rx, int ry) {
   } else if (id == PICKLES) {
     oval(x + 3, y + 1, rx - 4, ry - 3, 'w');
     oval(x + 3, y, rx - 5, ry - 4, 'W');
+  } else if (id == SUNNY) {
+    oval(x + rx / 3, y + 1, rx / 2, ry - 3, 'Z');
+    for (int i = -1; i <= 1; i++)
+      oval(x + i * 3, y - 1 + abs(i), 2, 2, 'Z');
   } else if (id == BISCUIT) {
     oval(x + 4 - (brush.size > 0), y + 2, rx - 5, ry - 4, 'w');
     oval(x - 4, y - 4, 4, 2, 'l');
@@ -178,9 +242,13 @@ static void petTorso(int x, int y, int rx, int ry) {
          ry - 3, 'l');
     for (int j = 0; j < 3; j++)
       ink(x - 2 + j * 3, y - 4 + j % 2 * 2, 'i');
-    dragonWing(x - 4, y - 3,
-               brush.pose == TRICK || brush.pose == POUNCE ||
-                   brush.pose == SPRING || brush.pose == FURNITURE_JUMP);
+    if (brush.pose != CLIMB && brush.pose != TOWER_SCRAMBLE &&
+        brush.pose != CRAWL_DOWN && brush.pose != TOWER_PULL &&
+        brush.pose != MANTLE && brush.pose != CRAWL_OVER &&
+        brush.pose != CRAWL_CORNER)
+      dragonWing(x - 4, y - 3,
+                 brush.pose == TRICK || brush.pose == POUNCE ||
+                     brush.pose == SPRING || brush.pose == FURNITURE_JUMP);
   } else if (id == MAPLE) {
     oval(x - 3, y - 4, 4, 2, 'o');
     oval(x + 5 + (brush.size < 0 ? brush.size : 0), y + 1, 5 + brush.size,
@@ -230,6 +298,18 @@ static void petEars(int x, int y, Face mood) {
   for (int side = -1; side <= 1; side += 2) {
     int a = x + side * 8;
     switch (brush.id) {
+    case SUNNY: {
+      // Drop ears swing out on a bound and settle beside the cheeks.
+      int swing = brush.pose == TRICK || brush.pose == POUNCE ? 2 : flick;
+      int ex = x + side * (12 + swing), ey = y + 10 - swing;
+      oval(ex, ey, 5, 8, '#');
+      oval(ex, ey, 4, 7, 'O');
+      oval(ex, ey - 1, 4, 5, 'F');
+      oval(ex, ey - 3, 3, 2, 'H');
+      ink(ex + side * 2, ey + 3, 'H');
+      ink(ex + side * 2, ey + 4, 'H');
+      break;
+    }
     case BISCUIT:
     case MAPLE: {
       int corgi = brush.id == BISCUIT;
@@ -258,7 +338,8 @@ static void petEars(int x, int y, Face mood) {
     }
     case CLOVER: {
       int lean = (mood == DREAM ? 7 : side > 0 ? 4 : 2) + flick;
-      int height = mood == DREAM ? 10 : 15;
+      int tucked = brush.pose == CRAWL_UNDER || brush.pose == CRAWL_CORNER;
+      int height = mood == DREAM ? 10 : tucked ? 11 : 15;
       int start = (int)fmaxf(0, y + 7 - height);
       int n = y + 7 - start;
       for (int j = 0; j <= n; j++) {
@@ -333,7 +414,9 @@ static void petHead(int x, int y, Face mood, int gx, int gy) {
                                    {0,  0,  4,  7,  9,  10, 11, 12, 12, 13, 13,
                                     13, 13, 13, 12, 12, 11, 10, 8,  6,  4},
                                    {0,  0,  0,  4,  7,  8,  10, 11, 12, 12, 12,
-                                    13, 13, 14, 13, 12, 11, 9,  7,  5,  3}};
+                                    13, 13, 14, 13, 12, 11, 9,  7,  5,  3},
+                                   {0,  0,  4,  7,  9,  10, 10, 11, 11, 11, 11,
+                                    11, 12, 12, 12, 11, 11, 10, 8,  6,  4}};
   int row[21];
   for (int j = 0; j <= 20; j++)
     row[j] = widths[id][j] + cheek(j);
@@ -353,7 +436,14 @@ static void petHead(int x, int y, Face mood, int gx, int gy) {
           col = c.shade;
         if (j <= 5 && i < 3)
           col = c.light;
-        if (id == BISCUIT) {
+        if (id == SUNNY) {
+          if (j >= 12 && mid <= (j == 12 ? 4 : j < 15 ? 6 : 8))
+            col = 'Z';
+          if (j == 7 && (d == 5 || d == 6))
+            col = 'Z';
+          if (j >= 9 && j <= 16 && d >= 10)
+            col = 'F';
+        } else if (id == BISCUIT) {
           if (mid <= ((j < 7) ? 2 : 1) + (j > 10 ? j - 10 : 0) || j > 14 ||
               (j >= 13 && mid < 7))
             col = j == 19 ? 'c' : 'w';
@@ -378,6 +468,9 @@ static void petHead(int x, int y, Face mood, int gx, int gy) {
       }
       ink(x + i, y + j, col);
     }
+  }
+  if (id == SUNNY) {
+    draw(x - 5, y, "....##....", "..##HH#...", ".#HZHZZ###", ".#ZZZHHHH.");
   }
   if (id == MAPLE || id == BISCUIT || id == EMBER) {
     for (int side = -1; side <= 1; side += 2) {
@@ -427,7 +520,7 @@ static void petHead(int x, int y, Face mood, int gx, int gy) {
   }
   if (mood == YAWN)
     draw(a - 3, b + 1, "..###..", ".#aaa#.", ".#haa#.", ".#hpp#.", "..###..");
-  else if (mood == SMILE || (id == BISCUIT && mood == BRIGHT)) {
+  else if (mood == SMILE || (isDog(id) && mood == BRIGHT)) {
     draw(a - 2, b + 2, "#####", "#hpp#", ".#p#.", "..#..");
   }
 }

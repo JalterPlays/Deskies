@@ -8,6 +8,7 @@ typedef enum {
   BAMBOO,
   PICKLES,
   EMBER,
+  SUNNY,
   PET_COUNT
 } Species;
 enum { EVERY_PET = (1 << PET_COUNT) - 1 };
@@ -32,7 +33,32 @@ static const Personality pets[PET_COUNT] = {
     {"Pickles", "Penguin", "Slide", "Belly slide!", "Happy feet", .88f, 1.22f,
      36, 0xff949e},
     {"Ember", "Dragon", "Fly", "In flight!", "Warm & cozy", 1.1f, 1.06f, 37,
-     0xd0a2fa}};
+     0xd0a2fa},
+    {"Sunny", "Golden Retriever", "Bound", "Bounding!", "Big tail wags!", 1.12f,
+     1.04f, 35, 0xffc354}};
+
+// Species IDs are permanent. The roster can group new breeds without
+// changing the meaning of an old save or a shortcut.
+enum { COAT_COUNT = 3 };
+static const unsigned petTier[PET_COUNT] = {1, 2, 3, 4, 5, 6, 7, 2};
+static const Species rosterOrder[PET_COUNT] = {MOCHI, BISCUIT, SUNNY,   CLOVER,
+                                               MAPLE, BAMBOO,  PICKLES, EMBER};
+static inline int petRow(Species id) {
+  for (int n = 0; n < PET_COUNT; n++)
+    if (rosterOrder[n] == id)
+      return n;
+  return 0;
+}
+static const char *const coatName[PET_COUNT][COAT_COUNT] = {
+    [MOCHI] = {"Ginger", "Silver", "Seal point"},
+    [BISCUIT] = {"Fawn", "Sable", "Tricolor"},
+    [CLOVER] = {"Snow", "Cocoa", "Silver"},
+    [MAPLE] = {"Red", "Arctic", "Smoke"},
+    [BAMBOO] = {"Classic", "Mocha", "Slate"},
+    [PICKLES] = {"Indigo", "Midnight", "Lagoon"},
+    [EMBER] = {"Lilac", "Jade", "Ruby"},
+    [SUNNY] = {"Honey", "Cream", "Auburn"}};
+static inline int isDog(Species id) { return id == BISCUIT || id == SUNNY; }
 
 static inline unsigned petBit(Species id) { return 1u << id; }
 static inline int isPet(int id) { return (unsigned)id < PET_COUNT; }

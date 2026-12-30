@@ -110,7 +110,7 @@ int main(int argc, char **argv) {
     }
   }
   if (trace)
-    puts("PASS 28 first plays from goal stars to Best friends, including three "
+    puts("PASS 32 first plays from goal stars to Best friends, including three "
          "taps in every game");
   return 0;
 }

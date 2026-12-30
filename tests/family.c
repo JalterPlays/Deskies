@@ -35,7 +35,7 @@ static void adoptAndSave(void) {
     if (i)
       assert(!memcmp(&p.care, &(Care)INITIAL_CARE, sizeof(Care)));
     p.care = values[i] =
-        (Care){40 + i + .25, 70 - 3 * i + .5, 30 + 4 * i + .75, (i - 3) * 32.5};
+        (Care){40 + i + .25, 70 - 3 * i + .5, 30 + 4 * i + .75, (i - 3) * 24.5};
   }
   assert(f->adopted == EVERY_PET);
   for (int id = 0; id < PET_COUNT; id++) {
@@ -61,7 +61,7 @@ static void adoptAndSave(void) {
       assert(!(loaded.family.company & petBit(lead.species)));
     }
   }
-  puts("PASS adopt and switch all seven ways, 28 independent fractional "
+  puts("PASS adopt and switch all eight ways, 32 independent fractional "
        "meters, invitation masks and exact reloads");
   SessionRecord record;
   setup(1, MOCHI);
@@ -78,7 +78,7 @@ static void adoptAndSave(void) {
     if (k == 2)
       d[125] = 0;
     if (k == 3)
-      d[125] |= 128;
+      d[PICKER_AT + 1] = 1;
     if (k == 4)
       d[126] |= 1;
     if (k == 5)
@@ -208,7 +208,7 @@ static void ordinaryPlay(void) {
       waitFor(ROAM);
       assert(!s->toys.carrying && s->toys.hits == 2);
     }
-  puts("PASS all seven at Home and on desktop, hungry, sleepy and bored "
+  puts("PASS all eight at Home and on desktop, hungry, sleepy and bored "
        "decisions, eating, bed, stretching, petting, laser, cursor and ball");
 }
 static void fetch(void) {
@@ -394,8 +394,8 @@ static void allFurniture(void) {
         completed++;
       }
     }
-  assert(completed == 252);
-  puts("PASS 252 visits to all interactive pieces and the hanging ball, both "
+  assert(completed == 36 * PET_COUNT);
+  puts("PASS 288 visits to all interactive pieces and the hanging ball, both "
        "walls, occupied moves and switching during visits");
 }
 static void roundTrip(void) {
@@ -479,7 +479,7 @@ static void social(void) {
   tick(1100);
   assert(!memcmp(frozen, f->members, sizeof frozen));
   puts("PASS mutual greeting, happiness, in-place handoff, two minutes with "
-       "all seven and closed windows, frozen absent pets");
+       "all eight and closed windows, frozen absent pets");
 }
 static void shareToys(void) {
   for (Layer toy = BED; toy <= BALL; toy++)

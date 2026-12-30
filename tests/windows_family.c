@@ -109,12 +109,13 @@ int main(void) {
         !IsWindowEnabled(GetDlgItem(panel, INVITE)));
   press(panel, VK_ESCAPE);
   CHECK(panelPage(0));
-  for (int i = 0; i < PET_COUNT; i++) {
+  for (int k = 0; k < PET_COUNT; k++) {
+    int i = rosterOrder[k];
     click(panel, PETS);
     if (i == CLOVER)
-      press(panel, '1' + i);
+      press(panel, '1' + k);
     else
-      click(panel, CHOOSE + i);
+      click(panel, i == SUNNY ? 541 : CHOOSE + i);
     if (i != MOCHI) {
       CHECK(waitTitle("Meet ") && shown(panel, CONFIRM_ADOPTION));
       click(panel, CONFIRM_ADOPTION);
@@ -128,10 +129,10 @@ int main(void) {
     CHECK(waitTitle(pets[i].doing));
     click(panel, PORTRAIT);
   }
-  puts("PASS seven real panel portraits, adoption, keyboard choice, escape and "
+  puts("PASS eight real panel portraits, adoption, keyboard choice, escape and "
        "every trick");
   click(room, DECORATE);
-  for (int i = 0; i < PET_COUNT; i++)
+  for (int i = 0; i < FURNITURE_COUNT - SCRATCHER; i++)
     CHECK(shown(room, FAVORITES + i));
   click(room, FAVORITES + EMBER);
   click(room, FAVORITES + BISCUIT);
@@ -146,8 +147,9 @@ int main(void) {
       "PASS new native furniture buttons, room save, favorite hotkey and wake");
   click(panel, PETS);
   CHECK(label(panel, CHOOSE + BISCUIT, L"Switch to Biscuit"));
-  for (int i = 0; i < EMBER; i++)
-    click(panel, INVITE + i);
+  for (int i = 0; i < PET_COUNT; i++)
+    if (i != EMBER)
+      click(panel, i == SUNNY ? 542 : INVITE + i);
   CHECK(label(panel, INVITE + CLOVER, L"Dismiss Clover") && visibleFriends(0));
   click(panel, DONE);
   click(panel, TRAVEL);
@@ -155,7 +157,8 @@ int main(void) {
   unsigned others = EVERY_PET ^ petBit(EMBER);
   CHECK(visibleFriends(others) && restored(EMBER, others));
   CHECK(quit() && launch(0) && waitTitle("Ember") && visibleFriends(others));
-  puts("PASS six independent companion windows, travel lock, saved invitations "
+  puts("PASS seven independent companion windows, travel lock, saved "
+       "invitations "
        "and restart outside");
   HWND dog = guest(BISCUIT);
   RECT r1, r2;

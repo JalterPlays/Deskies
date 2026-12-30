@@ -78,6 +78,8 @@ static void uiText(int x, int y, const char *text, int scale, int bold,
                    int color) {
   for (; *text; text++) {
     int ch = (unsigned char)*text;
+    if (ch >= 128)
+      ch = '?';
     const uint8_t *glyph = deskFont[ch];
     for (int j = 0; j < 9; j++)
       for (int i = 0; i < 5; i++)
@@ -268,13 +270,24 @@ static void meter(const PanelState *ui, int i) {
   int n = meterNumber(ui, i);
   uiIcon(11, y + 1, (Symbol)(ICON_HUNGER + i));
   uiText(x, y, names[i], 1, 0, INK);
-  char value[8];
+  char value[24];
+  int limited = i == 2 && ui->capacity && ui->capacity < 100;
+  if (limited) {
+    snprintf(value, sizeof value, "Max %d%%", ui->capacity);
+    uiText(96, y, value, 1, 0, 0x805577);
+  }
   snprintf(value, sizeof value, "%d%%", n);
   uiText(184 - textSpan(value, 1, 0), y, value, 1, 0, OUTLINE);
   int top = y + 9, width = 149;
   uiRound(x, top, width, 9, 2, OUTLINE);
   uiRound(x + 1, top + 1, width - 2, 7, 1, 0xe1c3ae);
   uiRound(x + 1, top + 2, width - 2, 6, 1, 0xf4dfc4);
+  if (limited) {
+    int at = x + 2 + ((width - 4) * ui->capacity + 50) / 100;
+    uiBox(at, top + 1, x + width - 2 - at, 7, 0xc6adc9);
+    for (int j = at + 2; j < x + width - 2; j += 5)
+      uiBox(j, top + 2, 1, 5, 0x9379a2);
+  }
   int fill = (width - 4) * n;
   fill = (fill + 50) / 100;
   if (fill > 0) {
@@ -289,6 +302,16 @@ static void meter(const PanelState *ui, int i) {
     uiBox(x + 2 + at, top + 1, 1, 7, at < fill ? colors[i][2] : 0xe5c8b1);
   }
 }
+static const char *mealButton(char label[24], const PanelState *ui,
+                              const Pet *p, const Toys *t) {
+  if (t->round.total)
+    snprintf(label, 24, "Feed %d/%d", dinerNumber(t), t->round.total);
+  else if (partySize(ui) > 1)
+    snprintf(label, 24, "Feed all %d", partySize(ui));
+  else
+    return mealLabel(p, t);
+  return label;
+}
 static void toyButton(Control k, const Pet *p, const Toys *t,
                       const PanelState *ui) {
   static const int colors[][3] = {{0xffedb1, 0xffda85, 0xe59c62},
@@ -296,7 +319,8 @@ static void toyButton(Control k, const Pet *p, const Toys *t,
                                   {0xefe2ff, 0xd1b9f7, 0x9d7ec3},
                                   {0xc4f6de, 0x93e6cc, 0x54afaa}};
   const int *c = colors[k - UI_FEED];
-  const char *text = k == UI_FEED   ? mealLabel(p, t)
+  char meal[24];
+  const char *text = k == UI_FEED   ? mealButton(meal, ui, p, t)
                      : k == UI_BALL ? "Toss ball"
                      : k == UI_BED  ? (sleeping(p) ? "Wake up" : "Bed")
                                     : (t->focus == LASER ? "Stop" : "Laser");
@@ -414,6 +438,7 @@ static void pageCard(ButtonRect r, int k, int color, const PanelState *ui) {
   uiBox(r.x + 3, r.y + 1 + down, r.w - 6, 1, HILITE);
 }
 #include "progress_page.h"
+#include "settings_page.h"
 #include "bond_panel.h"
 #include "weight_panel.h"
 #include "roster.h"
@@ -434,6 +459,12 @@ static inline void renderPanel(const Pet *p, const Toys *t,
       offerPage(p, ui);
     else if (ui->page == SETTINGS_PAGE)
       settingsPage(p, ui);
+    else if (ui->page == MODE_PAGE)
+      modePage(p, ui);
+    else if (ui->page == STYLE_PAGE)
+      stylePage(p, ui);
+    else if (ui->page == DISPLAY_PAGE || ui->page == IGNORED_PAGE)
+      listPage(p, ui);
     else if (ui->page == WEIGHT_PAGE)
       weightPage(p, t, ui);
     else if (ui->page == BOND_PLAY_PAGE)

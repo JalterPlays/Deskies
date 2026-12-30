@@ -65,7 +65,11 @@ enum Command {
   CMD_FAVORITE,
   CMD_UPDATES,
   CMD_SETTINGS,
-  CMD_FRIENDSHIP
+  CMD_FRIENDSHIP,
+  CMD_CLIMB_HOME,
+  CMD_CLIMB_PANEL,
+  CMD_CLIMB_SCREEN,
+  CMD_CROSS
 };
 
 static int desktopSurface(HWND h) {
@@ -75,40 +79,7 @@ static int desktopSurface(HWND h) {
   GetClassName(h, name, 128);
   return !lstrcmpW(name, L"WorkerW") || !lstrcmpW(name, L"Progman");
 }
-static BOOL CALLBACK collect(HWND h, LPARAM unused) {
-  if (h == controls.hwnd || h == house.hwnd)
-    return TRUE;
-  for (int k = 0; k < VIEW_COUNT; k++)
-    if (views[k].hwnd == h)
-      return TRUE;
-  if (!IsWindowVisible(h) || IsIconic(h) || desktopSurface(h))
-    return TRUE;
-  DWORD hidden = 0;
-  DwmGetWindowAttribute(h, DWMWA_CLOAKED, &hidden, sizeof hidden);
-  if (hidden)
-    return TRUE;
-  RECT r;
-  if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r,
-                                   sizeof r)) &&
-      !GetWindowRect(h, &r))
-    return TRUE;
-  if (r.left >= home.desk.world.area.r || r.right <= home.desk.world.area.x ||
-      r.top >= home.desk.world.area.b || r.bottom <= home.desk.world.area.y)
-    return TRUE;
-  if (r.right - r.left > 20 && r.bottom - r.top > 15)
-    home.desk.world.windows[home.desk.world.count++] =
-        (Box){r.left, r.top, r.right, r.bottom, (uintptr_t)h};
-  return home.desk.world.count < 256;
-}
-static void scan(void) {
-  RECT a;
-  if (!SystemParametersInfo(SPI_GETWORKAREA, 0, &a, 0))
-    a = (RECT){0, 0, GetSystemMetrics(SM_CXSCREEN),
-               GetSystemMetrics(SM_CYSCREEN)};
-  home.desk.world.area = (Box){a.left, a.top, a.right, a.bottom, 0};
-  home.desk.world.count = 0;
-  EnumWindows(collect, 0);
-}
+#include "win_desktop.h"
 static void paintLayer(int k) {
   Surface *v = &views[k];
   int s = home.desk.world.scale, n = 48 * s;
@@ -129,6 +100,20 @@ static void paintLayer(int k) {
   } else {
     layerOrigin(&home.desk.toys, &p, k, s, &x, &y);
     drawLayer(&home.desk.toys, p, k);
+  }
+  // While a pet reaches for the display rim, the transparent 48px
+  // canvas can extend into an adjacent monitor. Clip any stray pixels
+  // (such as hearts or a tail) when the player pinned a single screen.
+  if (home.desk.world.screenCount == 1 && !home.trip.active &&
+      (k == CAT || k >= LAYER_COUNT)) {
+    Box a = home.desk.world.area;
+    if (x < a.x || x + n > a.r || y < a.y || y + n > a.b + s) {
+      for (int i = 0; i < 48; i++)
+        for (int j = 0; j < 48; j++)
+          if (x + j * s < a.x || x + (j + 1) * s > a.r || y + i * s < a.y ||
+              y + (i + 1) * s > a.b)
+            pixels[i][j] = 0;
+    }
   }
   POINT at = {x, y}, zero = {0};
   int changed =
@@ -239,7 +224,7 @@ static uint64_t wallClock(void) {
   return now > 0 ? (uint64_t)now : 0;
 }
 static int checkpoint(void) {
-  if (!home.family.adopted)
+  if (!home.family.adopted && !home.inactive.bytes[0])
     return 1;
   nextSave = p.time + 60;
   int ok = saveSession(&saves, &home, &p);
@@ -264,7 +249,8 @@ static int updateGrowth(double dt) {
   return 1;
 }
 static void completedGoal(Goal goal) {
-  if (goal == NO_GOAL || !home.family.adopted || saves.readOnly)
+  if (goal == NO_GOAL || !home.family.adopted || saves.readOnly ||
+      (home.freePlay && goal != FRIENDSHIP_DONE))
     return;
   PanelState *ui = &controls.ui;
   unsigned previous = ui->progress.pets[p.species].bond;
@@ -323,6 +309,8 @@ static void syncSpace(void) {
   controls.ui.members = home.family.members;
   controls.ui.progress = home.progress;
   controls.ui.behind = home.behind;
+  controls.ui.freePlay = home.freePlay;
+  desktopSummary(&controls.ui);
   if (controls.ui.feedbackPet != p.species) {
     controls.ui.feedbackPet = p.species;
     controls.ui.growthUntil = controls.ui.friendshipUntil =
@@ -332,7 +320,7 @@ static void syncSpace(void) {
   if (home.trip.active &&
       (controls.ui.page == PETS_PAGE || controls.ui.page == OFFER_PAGE ||
        controls.ui.page == BOND_PAGE || controls.ui.page == BOND_PLAY_PAGE ||
-       controls.ui.page == WEIGHT_PAGE))
+       controls.ui.page >= WEIGHT_PAGE || controls.ui.page == SETTINGS_PAGE))
     controls.ui.page = CARE_PAGE;
   if (views[CAT].hwnd) {
     WCHAR name[16], title[48];
@@ -389,6 +377,7 @@ static void travel(void) {
   refreshHome(1);
   paintAll();
 }
+#include "win_settings.h"
 static void fromProgress(int k) {
   PanelState *ui = &controls.ui;
   if (!progressButton(ui, k) || !friendshipEnabled(ui, &p, k) ||
@@ -396,9 +385,17 @@ static void fromProgress(int k) {
       !canChangePet(&home, &p))
     return;
   ui->saveError = 0;
+  ui->settingError = NULL;
+  if (k >= PC_QUICK) {
+    desktopAction(ui, k);
+    refreshPanel(0, 1);
+    return;
+  }
   if (k == PC_MEAL || k == PC_BALL) {
-    playCommand(&space->world, &space->toys, &p,
-                k == PC_MEAL ? UI_FEED : UI_BALL);
+    if (k == PC_MEAL)
+      feedPets(&home, &p);
+    else
+      playCommand(&space->world, &space->toys, &p, UI_BALL);
     paintAll();
   } else if (k == PC_FRIENDSHIP) {
     ui->page = bonding(&p) ? BOND_PLAY_PAGE : BOND_PAGE;
@@ -417,7 +414,7 @@ static void fromProgress(int k) {
     ui->page = BOND_PAGE;
     paintAll();
   } else if (k == PC_TO_GOALS)
-    ui->page = GOALS_PAGE;
+    ui->page = home.freePlay ? STYLE_PAGE : GOALS_PAGE;
   else if (k >= PC_FIRST && k < PC_BUY) {
     ui->offer = (Species)(k - PC_FIRST);
     ui->page = OFFER_PAGE;
@@ -449,12 +446,7 @@ static void fromProgress(int k) {
       house.savedUntil = 0;
       syncSpace();
       if (first) {
-        Box a = home.desk.world.area;
-        int s = controls.scale;
-        int x = (int)fmax(a.x, a.r - (PANEL_W + 12) * s);
-        int y = (int)fmax(a.y, fmin(a.y + 12 * s, a.b - PANEL_H * s - 4));
-        SetWindowPos(controls.hwnd, NULL, x, y, 0, 0,
-                     SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER);
+        placeControls();
         ShowWindow(house.hwnd, SW_SHOWNOACTIVATE);
         refreshHome(1);
       }
@@ -627,20 +619,35 @@ static void fromPanel(Control k) {
   }
   if (k == UI_PETS || k == UI_SETTINGS || k == UI_GOALS) {
     controls.ui.saveError = 0;
+    controls.ui.settingError = NULL;
     controls.ui.page = k == UI_PETS       ? PETS_PAGE
                        : k == UI_SETTINGS ? SETTINGS_PAGE
+                       : home.freePlay    ? STYLE_PAGE
                                           : GOALS_PAGE;
     return;
   }
   if (!saves.readOnly)
     controls.ui.notice = NULL;
-  if (k == UI_PET)
+  if (k == UI_FEED)
+    feedPets(&home, &p);
+  else if (k == UI_PET)
     touchPet();
   else
     playCommand(&space->world, &space->toys, &p, k);
   paintAll();
 }
 
+static Route routeForCommand(int action) {
+  World *w = &space->world;
+  Box anchor = w->area;
+  w->area = workArea(w, p.screen);
+  Route r = action == CMD_CLIMB ? nearestSide(w, &p)
+            : action == CMD_CLIMB_SCREEN
+                ? monitorRoute(w, &p)
+                : frameRoute(w, &p, w->frames[action == CMD_CLIMB_PANEL]);
+  w->area = anchor;
+  return r;
+}
 static void command(int action, Layer k) {
   samplePointer(&p, 0, 0, 0);
   if (action == CMD_JUMP && jumpFromFurniture(&p))
@@ -677,6 +684,7 @@ static void command(int action, Layer k) {
     controls.ui.page = PETS_PAGE;
   if (action == CMD_SETTINGS) {
     controls.ui.page = SETTINGS_PAGE;
+    controls.ui.settingError = NULL;
     controls.ui.saveError = 0;
   }
   if (action == CMD_FRIENDSHIP)
@@ -709,13 +717,28 @@ static void command(int action, Layer k) {
   if (action == CMD_BALL)
     playCommand(&space->world, &space->toys, &p, UI_BALL);
   if (action == CMD_FOOD)
-    playCommand(&space->world, &space->toys, &p, UI_FEED);
+    feedPets(&home, &p);
   if (action == CMD_BED)
     useItem(&space->world, &space->toys, &p, BED);
   if (action == CMD_LASER)
     playCommand(&space->world, &space->toys, &p, UI_LASER);
-  if (action == CMD_NAP || action == CMD_STRETCH || action == CMD_CLIMB ||
-      action == CMD_JUMP)
+  if (action == CMD_CROSS && !home.indoors && space->world.screenCount > 1) {
+    stopPlay(&space->toys, &p);
+    crossTo(&space->world, &p, (p.screen + 1) % space->world.screenCount, 0);
+    return;
+  }
+  if (action == CMD_CLIMB ||
+      (action >= CMD_CLIMB_HOME && action <= CMD_CLIMB_SCREEN)) {
+    if (!home.indoors)
+      scan();
+    Route r = routeForCommand(action);
+    if (r.side) {
+      stopPlay(&space->toys, &p);
+      followRoute(&p, r);
+    }
+    return;
+  }
+  if (action == CMD_NAP || action == CMD_STRETCH || action == CMD_JUMP)
     stopPlay(&space->toys, &p);
   if (action == CMD_NAP) {
     if (p.activity == NAP)
@@ -727,11 +750,6 @@ static void command(int action, Layer k) {
   }
   if (action == CMD_STRETCH)
     stretch(&p);
-  if (action == CMD_CLIMB) {
-    if (!home.indoors)
-      scan();
-    startClimb(&space->world, &p);
-  }
   if (action == CMD_CHASE) {
     p.pointer.disabled = !p.pointer.disabled;
     if (!space->toys.focus && (p.activity == CHASE || p.activity == SWAT))
@@ -757,7 +775,7 @@ static void showMenu(HWND h, Layer k, POINT q) {
             : grounded;
     AppendMenu(m, canNap, CMD_NAP, sleeping(&p) ? L"Wake up" : L"Take a nap");
     AppendMenu(m, onFurniture ? MF_GRAYED : grounded, CMD_STRETCH, L"Stretch");
-    AppendMenu(m, nearestSide(&space->world, &p).side ? MF_ENABLED : MF_GRAYED,
+    AppendMenu(m, routeForCommand(CMD_CLIMB).side ? MF_ENABLED : MF_GRAYED,
                CMD_CLIMB, L"Climb window");
     if (home.indoors && firstOfKind(&home.decor, CAT_TOWER) >= 0) {
       AppendMenu(m, 0, CMD_TOWER, L"Climb cat tower");
@@ -775,9 +793,11 @@ static void showMenu(HWND h, Layer k, POINT q) {
   }
   if (k == CAT || k == BALL)
     AppendMenu(m, 0, CMD_BALL, L"Throw ball");
-  if (k == CAT || k == BOWL)
-    AppendMenu(m, 0, CMD_FOOD,
-               extraBowl(&p.care) ? L"Give an extra bowl" : L"Fill food bowl");
+  if (k == CAT || k == BOWL) {
+    WCHAR food[80];
+    mealDescription(food, &controls.ui, &p, &space->toys);
+    AppendMenu(m, space->toys.round.total ? MF_GRAYED : 0, CMD_FOOD, food);
+  }
   if (k == CAT || k == BED)
     AppendMenu(m, 0, CMD_BED, L"Send to bed");
   AppendMenu(m, space->toys.focus == LASER ? MF_CHECKED : 0, CMD_LASER,
@@ -799,6 +819,18 @@ static void showMenu(HWND h, Layer k, POINT q) {
       toWide(label, 40, favoriteAction(favoriteOf(p.species)));
       AppendMenu(m, 0, CMD_FAVORITE, label);
     }
+  }
+  if (k == CAT && !home.indoors) {
+    AppendMenu(m, MF_SEPARATOR, 0, NULL);
+    const WCHAR *names[] = {L"Crawl around Home", L"Crawl around panel",
+                            L"Climb screen edge"};
+    for (int cmd = CMD_CLIMB_HOME; cmd <= CMD_CLIMB_SCREEN; cmd++)
+      AppendMenu(m, routeForCommand(cmd).side ? MF_ENABLED : MF_GRAYED, cmd,
+                 names[cmd - CMD_CLIMB_HOME]);
+    if (space->world.screenCount > 1)
+      AppendMenu(m, crossing(&p) ? MF_GRAYED : MF_ENABLED, CMD_CROSS,
+                 L"Jump to next screen");
+    AppendMenu(m, MF_SEPARATOR, 0, NULL);
   }
   AppendMenu(m, 0, CMD_FRIENDSHIP, L"Friendship...");
   AppendMenu(m, 0, CMD_SETTINGS, L"Desktop settings...");
@@ -831,6 +863,9 @@ static void moveDrag(Layer k, POINT q) {
       grabItem(&space->toys, &p, k);
   }
   if (k == CAT) {
+    int screen = screenAt(&space->world, q.x, q.y);
+    if (screen >= 0)
+      p.screen = screen;
     p.x = q.x + drag.dx;
     p.y = q.y + drag.dy;
     constrain(&space->world, &p);
@@ -856,7 +891,9 @@ static void endDrag(HWND h, Layer k, int cancelled) {
   } else if (drag.moved) {
     releaseItem(&space->world, &space->toys, &p, cancelled ? NULL : &drag.flick,
                 GetTickCount64() * .001);
-  } else if (!cancelled)
+  } else if (!cancelled && k == BOWL)
+    feedPets(&home, &p);
+  else if (!cancelled)
     useItem(&space->world, &space->toys, &p, k);
   if (GetCapture() == h)
     ReleaseCapture();
@@ -935,6 +972,9 @@ static void tickScene(void) {
     }
     refreshPanel(0, 1);
   }
+  if (now >= nextDisplayCheck && !drag.hwnd && !home.trip.active &&
+      !house.editor.active)
+    refreshDisplays();
   if (!home.family.adopted) {
     p.time += dt;
     POINT pt;
@@ -982,7 +1022,7 @@ static void tickScene(void) {
   }
   CURSORINFO ci = {.cbSize = sizeof ci};
   int watch = space->toys.focus == LASER ||
-              (space->toys.focus == BALL && p.species == BISCUIT) ||
+              (space->toys.focus == BALL && isDog(p.species)) ||
               (!space->toys.focus && !p.paused && !p.pointer.disabled);
   BOOL visible = (watch || panelVisible() || homeVisible()) &&
                  GetCursorInfo(&ci) && ci.flags == CURSOR_SHOWING;
@@ -999,7 +1039,8 @@ static void tickScene(void) {
   if (home.indoors && inside)
     at = roomPoint(at);
   pointAt(&space->world, &space->toys, &p,
-          watch && visible && !overPanel && (home.indoors ? inside : !overHome),
+          watch && visible && !overPanel &&
+              (home.indoors ? inside : !overHome && !pointerBlocked(at)),
           at.x, at.y);
   double elapsed = dt;
   while (dt > 0) {
@@ -1037,6 +1078,10 @@ static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
   }
   Layer k = (Layer)view;
   switch (msg) {
+  case WM_DISPLAYCHANGE:
+  case WM_SETTINGCHANGE:
+    nextDisplayCheck = 0;
+    break;
   case WM_MOUSEACTIVATE:
     return MA_NOACTIVATE;
   case WM_LBUTTONDOWN:
@@ -1152,9 +1197,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   }
   srand(GetTickCount());
   home.desk.world.scale = 3;
+  displays = connectedDisplays();
+  applyDisplays(&home, &p, &displays);
   scan();
   furnishRoom(&home);
   LoadResult state = loadSession(&saves, &home, &p);
+  applyDisplays(&home, &p, &displays);
+  scan();
+  nextDisplayCheck = GetTickCount64() + 5000;
+  if (!home.family.adopted)
+    controls.ui.page = START_PAGE;
   if (state == FIRST_RUN || state == DAMAGED) {
     home.indoors = 1;
     home.family.adopted = 0;
@@ -1192,6 +1244,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
       !createHomeWindow(instance, &home, &p, travel, mouseInput, decorate,
                         invite))
     return 1;
+  scan();
   if (saves.readOnly)
     EnableWindow(house.swatch[EC_SAVE], FALSE);
   paintAll();

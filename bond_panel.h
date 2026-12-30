@@ -18,6 +18,11 @@ static void activityIcon(Species id, BondAction k, int x, int y) {
     case MOCHI:
       yarnBall(12, 11, 0);
       break;
+    case SUNNY:
+      draw(4, 7, ".........##.....", "........#n#...##", ".......#n#####f#",
+           "....###nnnnnnnk#", "..##nnnnkkkk###.", "##nnnkkk####....",
+           "#nnkk###........", ".####...........");
+      break;
     case BISCUIT:
       oval(12, 12, 9, 5, '#');
       oval(12, 12, 8, 4, 'e');
@@ -151,7 +156,8 @@ static void friendshipPage(const Pet *p, const PanelState *ui) {
                1, 0, OUTLINE);
   for (int k = 0; k < BOND_ACTIONS; k++)
     bondTile(p, ui, (BondAction)k);
-  progressAction(ui, PC_TO_GOALS, "Goals", 0xffdb88);
+  progressAction(ui, PC_TO_GOALS, ui->freePlay ? "Customize" : "Goals",
+                 0xffdb88);
   progressAction(ui, PC_DONE, "Done", 0x9eebcb);
 }
 

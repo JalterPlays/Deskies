@@ -129,12 +129,13 @@ static void persistence(void) {
   uint8_t v7[HOME_V7_SIZE];
   memcpy(v7, saved.bytes, sizeof v7);
   v7[7] = 7;
+  v7[125] &= 0x7f; // The retriever was added after v7.
   put32(v7 + sizeof v7 - 4, checksumBytes(v7, sizeof v7 - 4));
   assert(sizeof v7 == 428 &&
          decodeSession(v7, sizeof v7, &next, &q) == RECORD_OK);
   assert(q.species == CLOVER && next.behind && next.progress.levels == 9 &&
          next.progress.lastClock == 10000 && next.progress.coins == 98);
-  for (int i = 0; i < PET_COUNT; i++) {
+  for (int i = 0; i < ORIGINAL_PETS; i++) {
     Growth g = next.progress.pets[i];
     assert(g.bond == 17u + i && g.calendar == 100u * i &&
            g.active == i + .125 && !g.keepsakes);
@@ -142,7 +143,7 @@ static void persistence(void) {
   for (int error = 0; error < 4; error++) {
     SessionRecord bad = saved;
     if (!error)
-      bad.bytes[KEEPSAKES_AT + PET_COUNT] = 1;
+      bad.bytes[KEEPSAKES_AT + ORIGINAL_PETS] = 1;
     if (error == 1)
       bad.bytes[KEEPSAKES_AT + MOCHI] = 0x10;
     if (error == 2)
