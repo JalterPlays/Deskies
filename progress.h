@@ -1,5 +1,5 @@
 #pragma once
-#include "species.h"
+#include "friendship.h"
 #include <stdint.h>
 
 // The level and wallet belong to the Home. Growth belongs to each animal.
@@ -31,6 +31,7 @@ static const char *const stageName[AGE_COUNT] = {"Baby",  "Teen", "Young Adult",
 typedef struct {
   unsigned calendar, bond;
   double active;
+  unsigned keepsakes; // one filled heart for each first completed interaction
 } Growth;
 
 typedef enum {
@@ -43,7 +44,8 @@ typedef enum {
   GOAL_TRAVEL,
   GOAL_VISIT,
   GOAL_COUNT,
-  NO_GOAL = GOAL_COUNT
+  NO_GOAL = GOAL_COUNT,
+  FRIENDSHIP_DONE // completion event, never a star or coin credit
 } Goal;
 enum {
   STARTERS = 3,
@@ -65,6 +67,14 @@ static const struct {
                          [BAMBOO] = {6, 80}, [PICKLES] = {8, 120},
                          [EMBER] = {12, 180}};
 
+static inline int firstWithPet(Growth *g, BondAction action) {
+  if (!bondAvailable(g->bond, action) || (g->keepsakes & (1u << action)))
+    return 0;
+  g->keepsakes |= 1u << action;
+  if (g->bond < MAX_BOND)
+    g->bond++;
+  return 1;
+}
 static inline unsigned growthSeconds(const Growth *g) {
   // One hour active adds three bonus hours. A friendship point adds 15 min.
   unsigned n = g->calendar + (unsigned)(g->active * 3) + g->bond * 900;

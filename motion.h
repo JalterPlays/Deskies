@@ -44,6 +44,7 @@ typedef enum {
   POUNCE,
   TRICK,
   RETRIEVE,
+  BONDING,
   VISIT_LAND,
   VISIT_APPROACH,
   TOWER_SPRING,
@@ -107,6 +108,7 @@ typedef struct {
   float hello;
   int trickQueued, trickRequested;
   LifeStage stage;
+  BondPlay bondPlay;
 } Pet;
 #define FLOOR_ID UINTPTR_MAX
 static float clamp(float v, float a, float b) { return fmaxf(a, fminf(b, v)); }
@@ -132,12 +134,17 @@ static int exposed(World *w, int i, float x) {
 }
 
 static void change(Pet *p, Activity a) {
+  if (p->activity == BONDING && a != BONDING)
+    p->bondPlay = (BondPlay){0};
   p->activity = a;
   p->elapsed = 0;
 }
 #define FURNITURE_ID (UINTPTR_MAX - 1)
 static inline int visiting(const Pet *p) {
   return p->activity >= VISIT_LAND && p->activity <= VISIT_RETURN;
+}
+static inline int bonding(const Pet *p) {
+  return p->activity == BONDING || p->bondPlay.queued;
 }
 static inline int sleeping(const Pet *p) {
   return p->activity == NAP || p->activity == SOFA_NAP;
@@ -479,6 +486,18 @@ static void step(World *w, Pet *p, float dt) {
     p->nextClimb = p->time + 3 + rand() % 5;
   if (p->activity == APPROACH || onWall(p)) {
     climbStep(w, p, dt);
+    constrain(w, p);
+    return;
+  }
+  if (p->support && p->bondPlay.queued) {
+    p->bondPlay.queued = 0;
+    p->vx = p->vy = 0;
+    change(p, BONDING);
+  }
+  if (p->activity == BONDING) {
+    playBeat(&p->bondPlay, dt);
+    if (p->bondPlay.idle >= 12)
+      relax(p);
     constrain(w, p);
     return;
   }

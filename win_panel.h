@@ -1,5 +1,6 @@
 #pragma once
 #include "panel.h"
+#include "resources.h"
 #include <wchar.h>
 #include <windows.h>
 
@@ -9,7 +10,7 @@
 enum { BUTTON_ID = 200, ROSTER_ID = 500 };
 typedef struct {
   HWND hwnd, button[UI_COUNT], row[PAGE_ROW_COUNT];
-  HICON icon;
+  HICON icon, smallIcon;
   const Pet *pet;
   const Toys *toys;
   void (*activate)(Control);
@@ -22,41 +23,37 @@ typedef struct {
   int lastValue[3], lastSpecies;
   PanelPage shownPage;
   UpdateStatus lastStatus;
-  unsigned adopted, company, levels, coins, stars;
+  unsigned adopted, company, levels, coins, stars, bond, keepsakes;
+  int pendingTap, tapped;
   int behind, lastStage;
   const char *lastActivity;
   ULONGLONG lastPaint;
 } PanelWindow;
 static PanelWindow controls;
 
-static HICON tabbyIcon(void) {
-  BITMAPINFO bitmap = {0};
-  bitmap.bmiHeader = (BITMAPINFOHEADER){.biSize = sizeof(BITMAPINFOHEADER),
-                                        .biWidth = 32,
-                                        .biHeight = -32,
-                                        .biPlanes = 1,
-                                        .biBitCount = 32,
-                                        .biCompression = BI_RGB};
-  uint32_t *bits = NULL;
-  BYTE mask[128] = {0};
-  ICONINFO info = {.fIcon = TRUE};
-  info.hbmColor =
-      CreateDIBSection(NULL, &bitmap, DIB_RGB_COLORS, (void **)&bits, NULL, 0);
-  info.hbmMask = CreateBitmap(32, 32, 1, 1, mask);
-  HICON ico = NULL;
-  if (info.hbmColor && info.hbmMask && bits) {
-    memset(pixels, 0, sizeof pixels);
-    scarf(16, 21);
-    face(16, 3, BRIGHT);
-    for (int j = 0; j < 32; j++)
-      memcpy(bits + 32 * j, pixels[j], 32 * sizeof *bits);
-    ico = CreateIconIndirect(&info);
-  }
-  if (info.hbmColor)
-    DeleteObject(info.hbmColor);
-  if (info.hbmMask)
-    DeleteObject(info.hbmMask);
-  return ico;
+// Load separate native sizes from the same multi-image resource Explorer
+// uses. Windows can then choose the matching image at the current DPI.
+static HICON appIcon(HINSTANCE instance, int small) {
+  int width = GetSystemMetrics(small ? SM_CXSMICON : SM_CXICON);
+  int height = GetSystemMetrics(small ? SM_CYSMICON : SM_CYICON);
+  return (HICON)LoadImageW(instance, MAKEINTRESOURCEW(IDI_DESKIES), IMAGE_ICON,
+                           width, height, LR_DEFAULTCOLOR);
+}
+static ATOM registerDeskiesClass(HINSTANCE instance, const WCHAR *name,
+                                 WNDPROC events, HCURSOR cursor) {
+  WNDCLASSEXW wc = {.cbSize = sizeof wc,
+                    .hInstance = instance,
+                    .lpfnWndProc = events,
+                    .hIcon = controls.icon,
+                    .hIconSm = controls.smallIcon,
+                    .hCursor = cursor,
+                    .lpszClassName = name};
+  return RegisterClassExW(&wc);
+}
+static void setWindowIcons(HWND hwnd) {
+  // Taskbar clients and Alt+Tab may ask the window directly via WM_GETICON.
+  SendMessageW(hwnd, WM_SETICON, ICON_BIG, (LPARAM)controls.icon);
+  SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)controls.smallIcon);
 }
 static int panelVisible(void) {
   return controls.hwnd && IsWindowVisible(controls.hwnd) &&
@@ -100,7 +97,36 @@ static void syncProgressControls(PanelWindow *v) {
                  adoption[ui->offer].coins);
       else
         swprintf(text, 64, L"Choose %ls", name);
-    } else if (k == PC_FRONT || k == PC_BEHIND) {
+    } else if (k >= PC_BOND && k < PC_TAP) {
+      BondAction kind = (BondAction)(k - PC_BOND);
+      const Growth *g = &ui->progress.pets[v->pet->species];
+      WCHAR activity[24];
+      toWide(activity, 24, bondName(v->pet->species, kind));
+      if (bondAvailable(g->bond, kind))
+        swprintf(text, 64, L"%ls - %ls", activity,
+                 (g->keepsakes & (1u << kind)) ? L"Play again"
+                 : g->bond == MAX_BOND ? L"First play earns a gold heart"
+                                       : L"First play adds 1 bond");
+      else
+        swprintf(text, 64, L"%ls - unlocks at bond %u", activity, bondAt[kind]);
+    } else if (k == PC_TAP) {
+      const BondPlay *b = &v->pet->bondPlay;
+      if (friendshipEnabled(ui, v->pet, k)) {
+        WCHAR prompt[28];
+        toWide(prompt, 28,
+               b->kind == HIGH_FIVE ? "Tap my paw"
+                                    : favorites[v->pet->species].prompt);
+        swprintf(text, 64, L"%ls - %d of %d", prompt, b->taps + 1,
+                 tapsNeeded(b->kind));
+      } else
+        wcscpy(text, b->queued ? L"Landing" : L"Playing");
+    } else if (k == PC_STOP)
+      wcscpy(text, L"Cancel activity");
+    else if (k == PC_TO_GOALS)
+      wcscpy(text, L"View goals");
+    else if (k == PC_FRIENDSHIP)
+      wcscpy(text, L"Friendship");
+    else if (k == PC_FRONT || k == PC_BEHIND) {
       swprintf(text, 64, L"%ls the active window%ls",
                k == PC_FRONT ? L"In front of" : L"Behind",
                ui->behind == (k == PC_BEHIND) ? L" (selected)" : L"");
@@ -110,6 +136,8 @@ static void syncProgressControls(PanelWindow *v) {
                    : k == PC_PETS  ? L"Pets"
                                    : L"Done");
     SetWindowText(v->row[k], text);
+    if (k >= PC_BOND && k <= PC_TAP)
+      EnableWindow(v->row[k], friendshipEnabled(ui, v->pet, k));
     showPageControl(v->row[k], progressButton(ui, k));
   }
   WCHAR goals[80], stage[20];
@@ -119,6 +147,13 @@ static void syncProgressControls(PanelWindow *v) {
            ui->progress.levels + 1, earned, earned == 1 ? L"star" : L"stars",
            ui->progress.coins, stage);
   SetWindowText(v->button[UI_GOALS], goals);
+  WCHAR label[80], rank[20], name[16];
+  const Growth *g = &ui->progress.pets[v->pet->species];
+  toWide(rank, 20, friendRank[bondTier(g->bond)]);
+  toWide(name, 16, pets[v->pet->species].name);
+  swprintf(label, 80, L"Friendship with %ls - Bond %u, %ls", name, g->bond,
+           rank);
+  SetWindowText(v->button[UI_BOND], label);
   SetWindowText(v->button[UI_CLOSE],
                 ui->adopted ? L"Hide panel" : L"Quit Deskies");
 }
@@ -189,9 +224,15 @@ static void syncRows(PanelWindow *v, int changed) {
         SetFocus(v->row[v->ui.behind ? PC_BEHIND : PC_FRONT]);
       else if (page == GOALS_PAGE)
         SetFocus(v->row[PC_DONE]);
+      else if (page == BOND_PAGE)
+        SetFocus(
+            v->row[IsWindowEnabled(v->row[PC_BOND]) ? PC_BOND : PC_TO_GOALS]);
+      else if (page == BOND_PLAY_PAGE)
+        SetFocus(IsWindowEnabled(v->row[PC_TAP]) ? v->row[PC_TAP] : v->hwnd);
       else
-        SetFocus(v->button[old == UPDATES_PAGE    ? UI_UPDATES
-                           : old == GOALS_PAGE    ? UI_GOALS
+        SetFocus(v->button[old == UPDATES_PAGE ? UI_UPDATES
+                           : old == GOALS_PAGE ? UI_GOALS
+                           : old == BOND_PAGE || old == BOND_PLAY_PAGE ? UI_BOND
                            : old == SETTINGS_PAGE ? UI_SETTINGS
                                                   : UI_PETS]);
     }
@@ -227,6 +268,8 @@ static void refreshPanel(double dt, int force) {
     v->ui.ready = 0;
     return;
   }
+  if (v->ui.page == BOND_PLAY_PAGE && !bonding(v->pet))
+    v->ui.page = BOND_PAGE;
   updateMeters(&v->ui, v->pet, dt);
   ULONGLONG now = GetTickCount64();
   if (!force && now - v->lastPaint < 40)
@@ -299,6 +342,16 @@ static void refreshPanel(double dt, int force) {
     v->lastStage = v->pet->stage;
     changed = 1;
   }
+  const Growth *g = &r->pets[id];
+  int canTap = friendshipEnabled(&v->ui, v->pet, PC_TAP);
+  if (g->bond != v->bond || g->keepsakes != v->keepsakes ||
+      canTap != v->pendingTap || v->tapped != v->pet->bondPlay.taps) {
+    v->bond = g->bond;
+    v->keepsakes = g->keepsakes;
+    v->pendingTap = canTap;
+    v->tapped = v->pet->bondPlay.taps;
+    changed = 1;
+  }
   syncRows(v, changed);
   for (int i = 0; i < 3; i++) {
     int value = meterNumber(&v->ui, i);
@@ -335,6 +388,15 @@ static void refreshPanel(double dt, int force) {
                v->ui.page == GOALS_PAGE ? L"Goals" : L"Pets", name, stage,
                r->levels + 1, starCount(r->stars),
                starCount(r->stars) == 1 ? L"star" : L"stars", r->coins);
+    } else if (v->ui.page == BOND_PAGE || v->ui.page == BOND_PLAY_PAGE) {
+      WCHAR rank[20], stage[20], play[24];
+      toWide(rank, 20, friendRank[bondTier(g->bond)]);
+      toWide(stage, 20, stageName[v->pet->stage]);
+      toWide(play, 24,
+             bonding(v->pet) ? bondName(id, v->pet->bondPlay.kind) : "");
+      swprintf(title, 128,
+               L"Deskies - Friendship | %ls | Bond %u | %ls | %ls%ls%ls", name,
+               g->bond, rank, stage, play[0] ? L" | " : L"", play);
     } else if (v->ui.page == SETTINGS_PAGE)
       swprintf(title, 128, L"Deskies - Settings | %ls the active window",
                v->ui.behind ? L"Behind" : L"In front of");
@@ -521,7 +583,8 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
       return 0;
     }
     if (row && v->progressAction && HIWORD(key) == BN_CLICKED &&
-        panelVisible() && progressButton(&v->ui, row)) {
+        panelVisible() && progressButton(&v->ui, row) &&
+        friendshipEnabled(&v->ui, v->pet, row)) {
       v->progressAction(row);
       return 0;
     }
@@ -573,6 +636,13 @@ static int panelKey(MSG *message) {
       controls.rosterAction(RC_CHOOSE + (int)vk - '1');
     return 1;
   }
+  if (controls.ui.page == BOND_PLAY_PAGE &&
+      (vk == VK_RETURN || vk == VK_SPACE) &&
+      message->hwnd != controls.row[PC_STOP]) {
+    if (!(message->lParam & (1u << 30)) && controls.progressAction)
+      controls.progressAction(PC_TAP);
+    return 1;
+  }
   if (vk == VK_ESCAPE) {
     if (controls.ui.page == UPDATES_PAGE && controls.updateAction)
       controls.updateAction(UC_BACK);
@@ -580,8 +650,10 @@ static int panelKey(MSG *message) {
       controls.rosterAction(RC_BACK);
     else if (controls.ui.page == OFFER_PAGE)
       controls.progressAction(PC_CANCEL);
-    else if (controls.ui.page == GOALS_PAGE)
+    else if (controls.ui.page == GOALS_PAGE || controls.ui.page == BOND_PAGE)
       controls.progressAction(PC_DONE);
+    else if (controls.ui.page == BOND_PLAY_PAGE)
+      controls.progressAction(PC_STOP);
     else if (controls.ui.page == SETTINGS_PAGE)
       controls.progressAction(PC_RETURN);
     else if (controls.ui.page != START_PAGE)
@@ -627,20 +699,17 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
     x = (int)fmax(a.x, (a.x + a.r - PANEL_W * s) / 2);
     y = (int)fmax(a.y, (a.y + a.b - PANEL_H * s) / 2);
   }
-  v->icon = tabbyIcon();
-  WNDCLASS wc = {.hInstance = instance,
-                 .lpfnWndProc = panelEvents,
-                 .hIcon = v->icon,
-                 .lpszClassName = L"DeskiesPanel",
-                 .hCursor = LoadCursor(NULL, IDC_ARROW)};
-  if (!RegisterClass(&wc))
+  const WCHAR *name = L"DeskiesPanel";
+  if (!registerDeskiesClass(instance, name, panelEvents,
+                            LoadCursor(NULL, IDC_ARROW)))
     return 0;
   v->hwnd =
-      CreateWindowEx(WS_EX_APPWINDOW, wc.lpszClassName, L"Deskies - Mochi",
+      CreateWindowEx(WS_EX_APPWINDOW, name, L"Deskies - Mochi",
                      WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU, x, y, PANEL_W * s,
                      PANEL_H * s, NULL, NULL, instance, NULL);
   if (!v->hwnd)
     return 0;
+  setWindowIcons(v->hwnd);
   shapePanel(v, s);
   static const WCHAR *const labels[UI_COUNT] = {L"",
                                                 L"Fill food bowl",
@@ -659,7 +728,8 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                                                 L"Trick",
                                                 L"Check for updates",
                                                 L"Goals",
-                                                L"Settings"};
+                                                L"Settings",
+                                                L"Friendship"};
   for (Control k = UI_FEED; k < UI_COUNT; k++) {
     ButtonRect b = buttons[k];
     v->button[k] =
@@ -691,6 +761,4 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
 static void destroyPanel(void) {
   if (controls.hwnd)
     DestroyWindow(controls.hwnd);
-  if (controls.icon)
-    DestroyIcon(controls.icon);
 }

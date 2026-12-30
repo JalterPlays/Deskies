@@ -11,14 +11,17 @@
 // Unadopted slots and the lead's redundant slot must be zero.
 // v7 keeps the first 296 bytes, permits any starter, then stores the
 // shared wallet, level, current activities and clock, plus per-pet growth.
+// v8 appends a first-completion mask for each pet and one reserved byte.
 enum {
   HOME_V2_SIZE = 96,
   HOME_V3_SIZE = 112,
   HOME_V5_SIZE = 128,
   HOME_V6_SIZE = 128 + 24 * PET_COUNT + 4,
   PROGRESS_AT = HOME_V6_SIZE - 4,
-  SESSION_SIZE = PROGRESS_AT + 16 + 16 * PET_COUNT + 4,
-  SESSION_VERSION = 7,
+  HOME_V7_SIZE = PROGRESS_AT + 16 + 16 * PET_COUNT + 4,
+  KEEPSAKES_AT = HOME_V7_SIZE - 4,
+  SESSION_SIZE = KEEPSAKES_AT + PET_COUNT + 1 + 4,
+  SESSION_VERSION = 8,
   SESSION_CHECK = SESSION_SIZE - 4
 };
 typedef struct {
@@ -32,7 +35,10 @@ static inline int validProgress(const Progress *r, unsigned owned) {
     return 0;
   for (int i = 0; i < PET_COUNT; i++) {
     const Growth *g = &r->pets[i];
+    // A first completion moves the score one past its unlock threshold.
+    unsigned beforeReward = g->bond ? g->bond - 1 : 0;
     if (g->calendar > ELDER_SECONDS || g->bond > MAX_BOND ||
+        g->keepsakes >= (1u << bondTier(beforeReward)) ||
         !isfinite(g->active) || g->active < 0 || g->active > ELDER_SECONDS ||
         (!(owned & (1u << i)) && (g->calendar || g->bond || g->active)))
       return 0;
@@ -66,7 +72,9 @@ static inline int decodeProgress(const uint8_t *d, Progress *r,
   r->lastClock = take32(d + 8) | ((uint64_t)take32(d + 12) << 32);
   for (int i = 0; i < PET_COUNT; i++) {
     const uint8_t *a = d + 16 + 16 * i;
-    r->pets[i] = (Growth){take32(a), take32(a + 4), takeLevel(a + 8)};
+    r->pets[i] = (Growth){.calendar = take32(a),
+                          .bond = take32(a + 4),
+                          .active = takeLevel(a + 8)};
   }
   return validProgress(r, owned);
 }
@@ -115,6 +123,8 @@ static inline int encodeSession(SessionRecord *out, const Home *h,
   d[PROGRESS_AT + 6] = !!h->behind;
   if (!encodeProgress(d + PROGRESS_AT, &h->progress, adopted))
     return 0;
+  for (int i = 0; i < PET_COUNT; i++)
+    d[KEEPSAKES_AT + i] = h->progress.pets[i].keepsakes;
   put32(d + SESSION_CHECK, checksumBytes(d, SESSION_CHECK));
   return 1;
 }
@@ -199,6 +209,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
                     : d[7] == 3               ? HOME_V3_SIZE
                     : d[7] == 4 || d[7] == 5  ? HOME_V5_SIZE
                     : d[7] == 6               ? HOME_V6_SIZE
+                    : d[7] == 7               ? HOME_V7_SIZE
                     : d[7] == SESSION_VERSION ? SESSION_SIZE
                                               : 0;
   if (n != expected || take32(d + 88) > 1 ||
@@ -211,8 +222,16 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
   Progress progress = {0};
   if (!decodeFamily(d, &family, &active) || !decodeDecor(d, &look) ||
       (d[7] >= 7 &&
-       !decodeProgress(d + PROGRESS_AT, &progress, family.adopted)) ||
-      !decodeLayout(d + 32, &h->desk.world, &desktop) ||
+       !decodeProgress(d + PROGRESS_AT, &progress, family.adopted)))
+    return RECORD_INVALID;
+  if (d[7] >= 8) {
+    for (int i = 0; i < PET_COUNT; i++)
+      progress.pets[i].keepsakes = d[KEEPSAKES_AT + i];
+    if (d[KEEPSAKES_AT + PET_COUNT] ||
+        !validProgress(&progress, family.adopted))
+      return RECORD_INVALID;
+  }
+  if (!decodeLayout(d + 32, &h->desk.world, &desktop) ||
       !decodeLayout(d + 60, &h->room.world, &room) || !decodePet(d, p))
     return RECORD_INVALID;
   h->family = family;

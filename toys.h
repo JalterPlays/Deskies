@@ -126,6 +126,9 @@ static void updateItem(World *w, Layer k, Item *a, float dt) {
 }
 static void stopPlay(Toys *t, Pet *p) {
   endVisit(p);
+  if (p->activity == BONDING)
+    relax(p);
+  p->bondPlay = (BondPlay){0};
   p->trickQueued = p->trickRequested = 0;
   p->hello = 0;
   if (p->activity == TRICK) {
@@ -412,7 +415,8 @@ static void chooseItem(Toys *t, Pet *p, Layer k) {
   p->dir = t->items[k].x < p->x ? -1 : 1;
 }
 static void considerNeeds(Toys *t, Pet *p, float dt) {
-  if (p->paused || t->dragging || t->focus || p->activity == NAP)
+  if (p->paused || t->dragging || t->focus || p->activity == NAP ||
+      p->bondPlay.queued || p->activity == BONDING)
     return;
   if (p->activity == CHASE || p->activity == SWAT)
     entertained(t, p);
@@ -714,9 +718,10 @@ static inline void advancePet(World *w, Toys *t, Pet *p, float dt) {
   if (p->species != MOCHI && !p->nextTrick)
     p->nextTrick = p->time + pets[p->species].interval;
   if (!t->focus && !t->dragging && !p->paused && !p->trickQueued &&
-      p->nextTrick && p->nextTrick <= p->time && p->activity == ROAM &&
-      p->support && p->settle <= 0 && p->love <= 0 && p->pointer.recent <= 0 &&
-      !p->nextNap && p->time >= t->chooseAfter && p->care.energy > TIRED_AT &&
+      !p->bondPlay.queued && p->nextTrick && p->nextTrick <= p->time &&
+      p->activity == ROAM && p->support && p->settle <= 0 && p->love <= 0 &&
+      p->pointer.recent <= 0 && !p->nextNap && p->time >= t->chooseAfter &&
+      p->care.energy > TIRED_AT &&
       (p->care.hunger < HUNGRY_AT ||
        (!t->items[BOWL].visible && p->care.hunger < 80)))
     requestTrick(w, t, p);

@@ -201,9 +201,8 @@ static void goalsPage(const Pet *p, const PanelState *ui) {
     snprintf(text, sizeof text, "%u%% to %s", 100 * full / 154,
              stageName[stage + 1]);
   centeredLine(204, text, 1, 0, INK);
-  snprintf(text, sizeof text, "Bond %u", g->bond);
-  centeredLine(216, text, 1, 1, 0x773858);
-  centeredLine(228, "Time and care help me grow", 1, 0, OUTLINE);
+  snprintf(text, sizeof text, "Friendship  -  Bond %u", g->bond);
+  progressAction(ui, PC_FRIENDSHIP, text, 0xffb5c0);
   progressAction(ui, PC_PETS, "Pets", 0xffdb88);
   progressAction(ui, PC_DONE, "Done", 0x9eebcb);
 }

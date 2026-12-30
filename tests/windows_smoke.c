@@ -78,6 +78,10 @@ static int choose(HWND cat, int row, HWND item, BOOL expected) {
     if (!!IsWindowVisible(item) == !!expected)
       return 1;
   } while (GetTickCount64() - start < 2500);
+  WCHAR text[80] = {0};
+  GetWindowText(item, text, 80);
+  fprintf(stderr, "Menu row %d failed to %s %ls\n", row,
+          expected ? "show" : "hide", text);
   return 0;
 }
 #define CHECK(expr)                                                            \
@@ -216,6 +220,16 @@ int main(void) {
   CHECK(popup(cat, 4) && activityShown(panel, L"Big stretch"));
   CHECK(activityShown(panel, L"Staying put"));
   CHECK(popup(cat, 1));
+  // Confirm Resume was handled before posting a second popup to the same
+  // thread. The old menu can otherwise consume the new mouse message.
+  WCHAR statusText[128] = {0};
+  start = GetTickCount64();
+  do {
+    pump();
+    GetWindowText(panel, statusText, 128);
+  } while (wcsstr(statusText, L"Staying put") &&
+           GetTickCount64() - start < 2500);
+  CHECK(statusText[0] && !wcsstr(statusText, L"Staying put"));
   puts("PASS Stay here, nap on the window, wake, jump, land, stretch and "
        "resume");
   const WCHAR *names[] = {L"Deskies - Ball", L"Deskies - Bowl",
@@ -249,6 +263,19 @@ int main(void) {
   CHECK(visible(feed, TRUE) && visible(GetDlgItem(panel, 517), FALSE));
   puts("PASS Updates opens from the pet menu with the panel hidden and Esc "
        "returns to care");
+  SendMessage(close, BM_CLICK, 0, 0);
+  CHECK(visible(panel, FALSE));
+  CHECK(PostMessage(cat, WM_RBUTTONUP, 0, 0));
+  sendKey(cat, VK_END);
+  for (int i = 0; i < 3; i++)
+    sendKey(cat, VK_UP);
+  sendKey(cat, VK_RETURN);
+  CHECK(visible(panel, TRUE) && visible(GetDlgItem(panel, 532), TRUE));
+  CHECK(activityShown(panel, L"Friendship | Mochi") && !IsWindowVisible(feed));
+  sendKey(panel, VK_ESCAPE);
+  CHECK(visible(feed, TRUE) && visible(GetDlgItem(panel, 532), FALSE));
+  puts("PASS pet menu opens Friendship from a hidden panel and Esc returns to "
+       "care");
   SendMessage(close, BM_CLICK, 0, 0);
   CHECK(visible(panel, FALSE));
   CHECK(choose(cat, 12, panel, TRUE));

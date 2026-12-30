@@ -4,22 +4,22 @@ SHELL := /bin/bash
 ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
-HEADERS = decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h tricks.h coats.h poses.h
+HEADERS = decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h friendship.h bond_art.h tricks.h coats.h poses.h
 HOME_HEADERS = favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
 UPDATE_HEADERS = updates.h version.h
-PANEL_HEADERS = roster.h progress_page.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
-WIN_HEADERS = win_panel.h win_home.h win_save.h win_release.h win_install.h win_update.h
+PANEL_HEADERS = roster.h progress_page.h bond_panel.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
+WIN_HEADERS = resources.h win_panel.h win_home.h win_save.h win_release.h win_install.h win_update.h
 WIN_LIBS = -luser32 -lgdi32 -ldwmapi -lwinhttp -lbcrypt -lversion -lshell32
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
-.PHONY: all test sanitize preview windows smoke lineup soak release smoke-updates smoke-progress
+.PHONY: all test sanitize preview windows smoke lineup soak release smoke-updates smoke-progress smoke-friendship friendship
 all: test windows preview
 
 build:
 	mkdir -p build
 
 windows: build/Deskies.exe
-build/deskies.res: deskies.rc version.h | build
+build/deskies.res: deskies.rc resources.h assets/Deskies.ico version.h | build
 	$(ZIG) rc /fo $@ $<
 
 build/Deskies.exe: desktop.c build/deskies.res $(WIN_HEADERS) $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
@@ -31,9 +31,10 @@ release: build/Deskies.exe.sha256
 build/Deskies.exe.sha256: build/Deskies.exe
 	cd build && sha256sum Deskies.exe > Deskies.exe.sha256
 
-test: build/test build/test-progress build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground
+test: build/test build/test-progress build/test-friendship build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground build/friendship
 	build/test
 	build/test-progress
+	build/test-friendship
 	build/objects
 	build/test-panel
 	build/test-updates
@@ -45,6 +46,7 @@ test: build/test build/test-progress build/objects build/test-updates build/test
 	build/test-family
 	build/gallery --trace
 	build/playground --trace
+	build/friendship --trace
 	build/lineup 96 >/dev/null
 	build/preview --trace 2> build/trajectory.txt
 
@@ -55,6 +57,9 @@ build/objects: tests/objects.c $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-progress: tests/progress.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-friendship: tests/friendship.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-updates: tests/updates.c $(HEADERS) $(PANEL_HEADERS) | build
@@ -98,6 +103,8 @@ sanitize: | build
 	build/sanitize-updates
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/progress.c -lm -o build/sanitize-progress
 	build/sanitize-progress
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/friendship.c -lm -o build/sanitize-friendship
+	build/sanitize-friendship
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/save.c -lm -o build/sanitize-save
 	build/sanitize-save
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/needs.c -lm -o build/sanitize-needs
@@ -118,6 +125,8 @@ sanitize: | build
 	build/sanitize-gallery --tour > /dev/null
 	$(CC) $(WARN) -O1 -g $(SANITIZE) playground.c -lm -o build/sanitize-playground
 	build/sanitize-playground > /dev/null
+	$(CC) $(WARN) -O1 -g $(SANITIZE) friendship.c -lm -o build/sanitize-tour
+	build/sanitize-tour > /dev/null
 
 build/preview: preview.c preview_desktop.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
@@ -129,12 +138,24 @@ build/lineup: lineup.c $(CAST_DEPS) | build
 build/playground: playground.c preview_cards.h $(CAST_DEPS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
+build/friendship: friendship.c preview_cards.h $(CAST_DEPS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
 build/gallery: gallery.c preview_cards.h $(CAST_DEPS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 READ_FRAMES = ffmpeg -nostdin -loglevel error -f rawvideo -pixel_format bgra -video_size 1280x800 -framerate 25 -i -
 WRITE_VIDEO = -an -c:v libx264 -crf 12 -preset fast -pix_fmt yuv420p -movflags +faststart
 SMALL = fps=15,scale=640:400:flags=area
+
+friendship: build/Friendship.mp4 build/Friendship.gif
+
+build/Friendship.mp4: build/friendship
+	$< | $(READ_FRAMES) $(WRITE_VIDEO) -y $@
+
+build/Friendship.gif: build/friendship
+	$< | $(READ_FRAMES) -vf '$(SMALL),palettegen' -frames:v 1 -y build/friendship-colors.png
+	$< | $(READ_FRAMES) -i build/friendship-colors.png -filter_complex '[0:v]$(SMALL)[v];[v][1:v]paletteuse=dither=none' -loop 0 -y $@
 
 lineup: build/Lineup.mp4 build/Lineup.gif build/Home-tour.mp4 build/Favorites.gif build/Desktop-tour.mp4
 
@@ -156,7 +177,7 @@ build/Favorites.gif: build/gallery
 	$< | $(READ_FRAMES) -vf '$(SMALL),palettegen' -frames:v 1 -y build/favorite-colors.png
 	$< | $(READ_FRAMES) -i build/favorite-colors.png -filter_complex '[0:v]$(SMALL)[v];[v][1:v]paletteuse=dither=none' -loop 0 -y $@
 
-preview: lineup build/Mochi.gif build/Mochi.mp4 build/Home.gif build/home-editor.png
+preview: lineup friendship build/Mochi.gif build/Mochi.mp4 build/Home.gif build/home-editor.png
 build/scene.mkv: build/preview
 	$< | ffmpeg -loglevel error -f rawvideo -pixel_format bgra -video_size 1280x800 -framerate 25 -i - -c:v ffv1 -y $@
 
@@ -182,14 +203,23 @@ build/Home.gif: build/scene.mkv build/home-palette.png
 build/home-editor.png: build/scene.mkv
 	ffmpeg -loglevel error -ss 4.24 -i $< -vf 'crop=1072:620:96:60,format=rgb24' -frames:v 1 -y $@
 
-build/update-fixture.exe: tests/windows_update_app.c desktop.c $(WIN_HEADERS) $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
-	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< $(WIN_LIBS) -o $@
+build/test-icon.res: deskies.rc resources.h assets/Deskies.ico | build
+	$(ZIG) rc /d DESKIES_ICON_ONLY /fo $@ $<
 
-build/updates.exe: tests/windows_updates.c tests/window_fixture.h tests/save_fixture.h $(UPDATE_HEADERS) win_install.h win_release.h $(HOME_HEADERS) $(HEADERS) | build
-	$(WINCC) $(WARN) -O2 -s $< -luser32 -lbcrypt -lversion -o $@
+build/update-fixture.exe: tests/windows_update_app.c desktop.c build/test-icon.res $(WIN_HEADERS) $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< build/test-icon.res $(WIN_LIBS) -o $@
+
+build/updates.exe: tests/windows_updates.c resources.h tests/window_fixture.h tests/save_fixture.h $(UPDATE_HEADERS) win_install.h win_release.h $(HOME_HEADERS) $(HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s $< -luser32 -lbcrypt -lversion -lshell32 -o $@
 
 smoke-updates: release build/updates.exe build/update-fixture.exe
 	cd build && timeout 90 xvfb-run -a -s '-screen 0 1280x800x24' wine64 updates.exe
+
+build/friendship.exe: tests/windows_friendship.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
+
+smoke-friendship: windows build/friendship.exe
+	cd build && timeout 100 xvfb-run -a -s '-screen 0 1280x800x24' wine64 friendship.exe
 
 build/progress.exe: tests/windows_progress.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@

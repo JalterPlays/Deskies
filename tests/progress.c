@@ -266,7 +266,7 @@ static void pagesAndAges(void) {
         render(q);
         assert(brush.id == MOCHI);
       }
-      for (int page = START_PAGE; page <= SETTINGS_PAGE; page++) {
+      for (int page = START_PAGE; page <= BOND_PLAY_PAGE; page++) {
         for (int funded = 0; funded < 2; funded++) {
           PanelState ui = {.page = (PanelPage)page,
                            .offer = (Species)i,
@@ -298,9 +298,10 @@ static void pagesAndAges(void) {
             ui.focusRow = ui.hotRow = ui.pressedRow = k;
             renderPanel(&q, &(Toys){0}, &ui);
           }
-          assert(count == (page == START_PAGE      ? STARTERS
-                           : page == SETTINGS_PAGE ? 3
-                                                   : 2));
+          assert(count == (page == START_PAGE ? STARTERS
+                           : page == SETTINGS_PAGE || page == GOALS_PAGE ? 3
+                           : page == BOND_PAGE                           ? 6
+                                                                         : 2));
         }
       }
     }

@@ -87,6 +87,18 @@ static void uiText(int x, int y, const char *text, int scale, int bold,
   }
 }
 
+static void heartBadge(int x, int y, int color) {
+  for (int j = 0; j < 9; j++) {
+    int w = j < 2 ? j + 4 : j < 4 ? 5 : 8 - j;
+    for (int i = -w; i <= w; i++) {
+      if (abs(i) < 2 - j)
+        continue;
+      uiBox(x + i, y + j, 1, 1,
+            !j || abs(i) == w || abs(i) == 1 - j ? INK : color);
+    }
+  }
+  uiBox(x - 3, y + 2, 2, 1, HILITE);
+}
 static void titleBar(const PanelState *ui) {
   uiRound(2, 2, PANEL_W - 4, 26, 4, 0xffdda1);
   uiRound(3, 4, PANEL_W - 6, 22, 3, 0xffac7e);
@@ -169,6 +181,11 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
   }
   if (ui->page == CARE_PAGE) {
     profileButton(ui, UI_PETS, "Pets", 0xa2ead5, 0x659eb4, 1);
+    int newBond = ui->feedbackPet == p->species && p->time < ui->unlockUntil;
+    profileButton(ui, UI_BOND, "", newBond ? 0xffda79 : 0xffb7c5, 0xce697e, 0);
+    int offset = ui->pressed == UI_BOND;
+    heartBadge(156, 49 + offset, newBond ? 0xff873e : 0xf14669);
+    uiText(164, 50 + offset, "Bond", 1, 0, INK);
     int available = newerThanThisBuild(ui->update.release);
     profileButton(ui, UI_UPDATES, available ? "Update!" : "Updates",
                   available ? 0xffdd80 : 0xe1d2ff,
@@ -222,8 +239,24 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
                                !visiting(p) && !t->focus && p->love <= 0
                            ? ui->notice
                            : activityText(p, t);
-  uiText(70, 69, status, 1, 0, 0x402c5e);
-  uiText(70, 68, status, 1, 0, HILITE);
+  int alert = ui->notice && ui->noticeUntil == INFINITY;
+  int growing = ui->feedbackPet == p->species && p->time < ui->growthUntil;
+  if (alert)
+    status = "Save failed";
+  else if (growing)
+    status = "Grew up!";
+  else if (ui->feedbackPet == p->species && p->time < ui->unlockUntil)
+    status = "New bond play!";
+  // Allow the longer status strings to extend over the sky beside the ear.
+  int left = (int)fmin(70, 145 - textSpan(status, 1, 0));
+  uiText(left, 69, status, 1, 0, 0x402c5e);
+  uiText(left, 68, status, 1, 0, HILITE);
+  if (growing) {
+    for (int i = 0; i < 4; i++)
+      uiStar(i % 2 ? 63 : 8, 35 + i * 12, 1 + (int)(sin(p->time * 7 + i) > 0),
+             0xffda6a);
+    uiStar(73 + textSpan(stageName[p->stage], 1, 0), 57, 2, 0xffda6a);
+  }
   uiBox(2, 82, 192, 2, INK);
 }
 
@@ -382,6 +415,7 @@ static void pageCard(ButtonRect r, int k, int color, const PanelState *ui) {
   uiBox(r.x + 3, r.y + 1 + down, r.w - 6, 1, HILITE);
 }
 #include "progress_page.h"
+#include "bond_panel.h"
 #include "roster.h"
 #include "update_page.h"
 static inline void renderPanel(const Pet *p, const Toys *t,
@@ -400,6 +434,10 @@ static inline void renderPanel(const Pet *p, const Toys *t,
       offerPage(p, ui);
     else if (ui->page == SETTINGS_PAGE)
       settingsPage(p, ui);
+    else if (ui->page == BOND_PLAY_PAGE)
+      bondPlayPage(p, ui);
+    else if (ui->page == BOND_PAGE)
+      friendshipPage(p, ui);
     else
       goalsPage(p, ui);
     if (progressButton(ui, ui->focusRow))

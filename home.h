@@ -288,8 +288,12 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
   int food = t->food, hits = t->hits, pounced = t->hasPounced;
   advance(&s->world, t, p, dt);
   Goal goal = NO_GOAL;
-  if (before == TRICK && p->activity == ROAM && p->trickRequested &&
-      p->love > 0) {
+  if (p->activity == BONDING &&
+      p->bondPlay.played >= bondDuration(p->bondPlay.kind)) {
+    finishBond(h, p);
+    goal = FRIENDSHIP_DONE;
+  } else if (before == TRICK && p->activity == ROAM && p->trickRequested &&
+             p->love > 0) {
     p->trickRequested = 0;
     goal = GOAL_TRICK;
   } else if (manual == BOWL && food && !t->food && before == EAT)

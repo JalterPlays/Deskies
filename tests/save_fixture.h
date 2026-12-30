@@ -37,6 +37,21 @@ static void releaseHome(TestHome *home) {
   RemoveDirectoryW(home->root);
 }
 
+// Seed a private profile without invoking the app's own load path.
+static inline int writeProfile(const TestHome *files, const uint8_t *bytes,
+                               DWORD size) {
+  if (!CreateDirectoryW(files->directory, NULL))
+    return 0;
+  HANDLE file =
+      CreateFileW(files->primary, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
+  if (file == INVALID_HANDLE_VALUE)
+    return 0;
+  DWORD n = 0;
+  int ok = WriteFile(file, bytes, size, &n, NULL) && n == size;
+  CloseHandle(file);
+  return ok;
+}
+
 // Start either with an old two-pet save for migration tests or a funded
 // profile for the all-species tests. Use the real on-disk encoder.
 static inline int seedFamily(const TestHome *files, int legacy) {
@@ -51,22 +66,14 @@ static inline int seedFamily(const TestHome *files, int legacy) {
     h.progress.levels = 12;
   }
   SessionRecord data;
-  if (!encodeSession(&data, &h, &p) ||
-      !CreateDirectoryW(files->directory, NULL))
+  if (!encodeSession(&data, &h, &p))
     return 0;
   int size = legacy ? HOME_V6_SIZE : SESSION_SIZE;
   if (legacy) {
     data.bytes[7] = 6;
     put32(data.bytes + size - 4, checksumBytes(data.bytes, size - 4));
   }
-  HANDLE file =
-      CreateFileW(files->primary, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
-  if (file == INVALID_HANDLE_VALUE)
-    return 0;
-  DWORD n = 0;
-  int ok = WriteFile(file, data.bytes, size, &n, NULL) && n == (DWORD)size;
-  CloseHandle(file);
-  return ok;
+  return writeProfile(files, data.bytes, size);
 }
 
 // Existing desktop tests begin with an authentic v1 profile. Fresh installs
@@ -75,15 +82,6 @@ static inline int seedDesktop(const TestHome *home) {
   World w = {.area = {0, 0, 1280, 800, 0}, .scale = 3};
   Pet p = {.care = INITIAL_CARE};
   SaveRecord record;
-  if (!saveRecord(&record, &w, &p, &(Toys){0}) ||
-      !CreateDirectoryW(home->directory, NULL))
-    return 0;
-  HANDLE f =
-      CreateFileW(home->primary, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
-  if (f == INVALID_HANDLE_VALUE)
-    return 0;
-  DWORD n = 0;
-  int ok = WriteFile(f, record.bytes, SAVE_SIZE, &n, NULL) && n == SAVE_SIZE;
-  CloseHandle(f);
-  return ok;
+  return saveRecord(&record, &w, &p, &(Toys){0}) &&
+         writeProfile(home, record.bytes, SAVE_SIZE);
 }

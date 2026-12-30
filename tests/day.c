@@ -8,6 +8,16 @@
 static long visits[PET_COUNT], borrowed[PET_COUNT], moving[PET_COUNT],
     greetingsCount[PET_COUNT], jumps[PET_COUNT];
 static int saved, reloaded, selections, commands, trips, turnCount;
+static int plays;
+static void score(Goal result) {
+  if (result == NO_GOAL)
+    return;
+  if (result == FRIENDSHIP_DONE)
+    plays++;
+  else
+    earnStar(&home.progress, p.species, result);
+  growPets(&home, &p, home.progress.lastClock, 0);
+}
 static void verifySave(int second, int restore) {
   SessionRecord r;
   if (!encodeSession(&r, &home, &p)) {
@@ -25,7 +35,17 @@ static void verifySave(int second, int restore) {
          next.family.adopted == EVERY_PET &&
          !(next.family.company & petBit(q.species)));
   assert(q.species == p.species && !memcmp(&q.care, &p.care, sizeof(Care)));
+  assert(q.stage == p.stage && !bonding(&q));
+  assert(next.progress.coins == home.progress.coins &&
+         next.progress.levels == home.progress.levels &&
+         next.progress.stars == home.progress.stars &&
+         next.progress.lastClock == home.progress.lastClock);
   for (int i = 0; i < PET_COUNT; i++) {
+    const Growth *before = &home.progress.pets[i],
+                 *after = &next.progress.pets[i];
+    assert(before->calendar == after->calendar &&
+           before->active == after->active && before->bond == after->bond &&
+           before->keepsakes == after->keepsakes);
     if (i == (int)q.species)
       continue;
     assert(!memcmp(&home.family.members[i].care, &next.family.members[i].care,
@@ -80,7 +100,9 @@ int main(void) {
   RoomView view = {102, 103, 1};
   control(UI_SET_OUT);
   enum { HZ = 125, DAY = 24 * 3600 };
+  growPets(&home, &p, 1, 0);
   for (int second = 0; second < DAY; second++) {
+    growPets(&home, &p, 2 + second, 1);
     World *w = &home.desk.world;
     // Open two windows, move one and close both during play.
     if (second % 29 == 0) {
@@ -112,8 +134,22 @@ int main(void) {
           Control k =
               (Control[]){UI_TRICK, UI_PET,     UI_FEED, UI_LASER, UI_BALL,
                           UI_BED,   UI_SET_OUT, UI_BALL, UI_TRICK}[rand() % 9];
-          control(k);
+          if (k == UI_PET && bonding(&p))
+            respondToPet(&p);
+          else {
+            control(k);
+            if (k == UI_PET)
+              score(GOAL_PET);
+          }
           commands++;
+        }
+        if (second % 53 == 11) {
+          const Growth *g = &home.progress.pets[p.species];
+          BondAction k = HIGH_FIVE;
+          while (k < SPECIAL && (g->keepsakes & (1u << k)))
+            k++;
+          if (bondAvailable(g->bond, k))
+            startBond(&home, &p, k);
         }
         if (second % 43 == 3 && home.indoors)
           beginVisit(&home, &p, rand() % 4, 0, 0);
@@ -121,7 +157,8 @@ int main(void) {
     }
     for (int j = 0; j < HZ; j++) {
       if (home.trip.active) {
-        updateTrip(&home, &p, view, 1.f / HZ);
+        if (updateTrip(&home, &p, view, 1.f / HZ))
+          score(GOAL_TRAVEL);
         s = currentSpace(&home);
         continue;
       }
@@ -141,7 +178,9 @@ int main(void) {
                 s->world.area.b - 90);
       }
       int before = home.family.borrower;
-      advanceSpace(&home, &p, 1.f / HZ);
+      if (j % 50 == 12 && bonding(&p))
+        respondToPet(&p);
+      score(advanceSpace(&home, &p, 1.f / HZ));
       if (!before && home.family.borrower)
         turnCount++;
       if (!(j % 12)) {
@@ -162,9 +201,15 @@ int main(void) {
            "borrowing %ld, greetings %ld\n",
            pets[k].name, moving[k], visits[k], jumps[k], borrowed[k],
            greetingsCount[k]);
+    const Growth *g = &home.progress.pets[k];
+    assert(g->calendar == DAY && g->active > 0 && lifeStage(g) > AGE_BABY &&
+           g->keepsakes == (1u << BOND_ACTIONS) - 1);
     assert(moving[k] && visits[k] && jumps[k] && greetingsCount[k] &&
            borrowed[k]);
   }
+  printf("PASS %d completed friendship activities across all seven pets, every "
+         "gold heart and stage retained\n",
+         plays);
   printf("PASS 24 simulated hours, %d switches, %d commands, %d door trips, %d "
          "turns with shared items, %d save round trips and %d full reloads.\n",
          selections, commands, trips, turnCount, saved, reloaded);

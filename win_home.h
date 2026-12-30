@@ -566,19 +566,17 @@ static int createHomeWindow(HINSTANCE instance, const Home *home,
   v->scale = s;
   int x = clamp(a.x + s * 12, a.x, a.r - HOME_W * s),
       y = clamp(a.y + s * 12, a.y, a.b - HOME_H * s);
-  WNDCLASS wc = {.hInstance = instance,
-                 .lpfnWndProc = homeEvents,
-                 .hIcon = controls.icon,
-                 .lpszClassName = L"DeskiesHome",
-                 .hCursor = LoadCursor(NULL, IDC_ARROW)};
-  if (!RegisterClass(&wc))
+  const WCHAR *name = L"DeskiesHome";
+  if (!registerDeskiesClass(instance, name, homeEvents,
+                            LoadCursor(NULL, IDC_ARROW)))
     return 0;
   v->hwnd =
-      CreateWindowEx(WS_EX_APPWINDOW, wc.lpszClassName, L"Deskies Home",
+      CreateWindowEx(WS_EX_APPWINDOW, name, L"Deskies Home",
                      WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU | WS_CLIPCHILDREN,
                      x, y, HOME_W * s, HOME_H * s, NULL, NULL, instance, NULL);
   if (!v->hwnd)
     return 0;
+  setWindowIcons(v->hwnd);
   static const WCHAR *const labels[HC_COUNT] = {
       L"", L"Let Out", L"Open control panel", L"Minimize Deskies Home",
       L"Decorate"};

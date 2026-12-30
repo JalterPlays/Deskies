@@ -2,6 +2,7 @@
 // The "old" program receives its test release via windows_update_app.c.
 #include "window_fixture.h"
 
+#include "../resources.h"
 #include "../win_install.h"
 #include "../win_release.h"
 #include <shellapi.h>
@@ -111,6 +112,38 @@ static int validateSources(void) {
     return 0;
   return 1;
 }
+// Check the packaged executable, not a loose .ico beside the build.
+// The shell should find exactly one icon group and both native sizes.
+static int packagedIcon(const WCHAR *path) {
+  HICON big = NULL, small = NULL;
+  int ok = ExtractIconExW(path, -1, NULL, NULL, 0) == 1 &&
+           ExtractIconExW(path, 0, &big, &small, 1) > 0 && big && small;
+  if (big)
+    DestroyIcon(big);
+  if (small)
+    DestroyIcon(small);
+  if (!ok)
+    return 0;
+  HMODULE module = LoadLibraryExW(path, NULL, LOAD_LIBRARY_AS_DATAFILE);
+  if (!module)
+    return 0;
+  HRSRC group =
+      FindResourceW(module, MAKEINTRESOURCEW(IDI_DESKIES), RT_GROUP_ICON);
+  const BYTE *dir = group ? LockResource(LoadResource(module, group)) : NULL;
+  static const int sizes[] = {16, 20, 24, 28, 32, 40, 48, 64, 96, 128, 256};
+  // A GRPICONDIR is a six-byte header followed by 14 bytes per entry.
+  ok = dir && SizeofResource(module, group) >= 6 + 14 * ARRAYSIZE(sizes) &&
+       dir[2] == 1 && dir[4] == ARRAYSIZE(sizes);
+  for (unsigned i = 0; ok && i < ARRAYSIZE(sizes); ++i) {
+    const BYTE *entry = dir + 6 + i * 14;
+    int size = entry[0] ? entry[0] : 256;
+    WORD id = entry[12] | ((WORD)entry[13] << 8);
+    ok = size == sizes[i] && entry[0] == entry[1] && entry[6] == 32 &&
+         FindResourceW(module, MAKEINTRESOURCEW(id), RT_ICON);
+  }
+  FreeLibrary(module);
+  return ok;
+}
 int main(void) {
   int rc = 1, inside = 0;
   WCHAR original[MAX_PATH], source[MAX_PATH], asset[MAX_PATH],
@@ -125,6 +158,9 @@ int main(void) {
   CHECK(GetFullPathNameW(L"update-fixture.exe", MAX_PATH, source, NULL));
   CHECK(GetFullPathNameW(L"Deskies.exe", MAX_PATH, asset, NULL));
   CHECK(GetFullPathNameW(L"Deskies.exe.sha256", MAX_PATH, checksum, NULL));
+  CHECK(packagedIcon(asset));
+  puts("PASS Windows shell extracted the app icon with 11 embedded sizes from "
+       "16 to 256 pixels");
   CHECK(deskiesVersion(asset, &expected));
   CHECK(!deskiesVersion(asset, &wrong));
   puts("PASS Windows SHA-256, build metadata and trusted HTTPS redirect rules");
@@ -175,6 +211,7 @@ int main(void) {
   CHECK(events("C"));
   SendMessageW(panel, WM_CLOSE, 0, 0);
   CHECK(events("CAN") && !IsWindowVisible(panel));
+  puts("PASS both icon sizes on Home and the control panel, plus a tray icon");
   PostMessageW(cat, WM_APP + 8, 1, NIN_BALLOONUSERCLICK);
   CHECK(waitForTitle(L"Update available!") && IsWindowVisible(panel));
   CHECK(label(panel, PRIMARY, L"Download update") && events("CANX"));

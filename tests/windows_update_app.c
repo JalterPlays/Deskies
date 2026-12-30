@@ -61,9 +61,22 @@ static int testAsset(const Release *version, ReleaseSource *source,
   }
   return ok;
 }
+// Wine does not share icon handles across processes. Query the running
+// windows from their own UI thread, just before posting the update alert.
+static int windowIcons(const WCHAR *name) {
+  HWND w = FindWindowW(name, NULL);
+  DWORD pid = 0;
+  if (!w || !GetWindowThreadProcessId(w, &pid) || pid != GetCurrentProcessId())
+    return 0;
+  return SendMessageW(w, WM_GETICON, ICON_BIG, 0) &&
+         SendMessageW(w, WM_GETICON, ICON_SMALL, 0);
+}
 static BOOL testTray(DWORD action, NOTIFYICONDATAW *tray) {
-  if (action == NIM_ADD && tray->hWnd && tray->uCallbackMessage == WM_APP + 8)
-    traceEvent('A');
+  if (action == NIM_ADD && tray->hWnd && tray->hIcon &&
+      tray->uCallbackMessage == WM_APP + 8)
+    traceEvent(windowIcons(L"DeskiesPanel") && windowIcons(L"DeskiesHome")
+                   ? 'A'
+                   : '!');
   if (action == NIM_MODIFY && (tray->uFlags & NIF_INFO) && tray->szInfo[0] &&
       (tray->dwInfoFlags & NIIF_NOSOUND) && tray->szInfoTitle[0])
     traceEvent('N');

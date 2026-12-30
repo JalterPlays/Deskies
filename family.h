@@ -253,6 +253,46 @@ static inline void growPets(Home *h, Pet *lead, uint64_t now, double dt) {
     if (h->family.adopted & (1u << i))
       h->family.members[i].stage = lifeStage(&h->progress.pets[i]);
 }
+static inline int startBond(Home *h, Pet *p, BondAction action) {
+  if (!isPet(p->species) || !(h->family.adopted & petBit(p->species)) ||
+      !canChangePet(h, p) || bonding(p) ||
+      !bondAvailable(h->progress.pets[p->species].bond, action))
+    return 0;
+  Toys *t = &currentSpace(h)->toys;
+  stopPlay(t, p);
+  if (onWall(p))
+    drop(p);
+  samplePointer(p, 0, 0, 0);
+  relax(p);
+  p->love = 0;
+  p->bondPlay = (BondPlay){.kind = action, .queued = !p->support};
+  if (p->support)
+    change(p, BONDING);
+  return 1;
+}
+static inline int respondToPet(Pet *p) {
+  return p->activity == BONDING && !p->held && acceptTap(&p->bondPlay);
+}
+// This runs only after all input and the last frame. Simply opening an
+// activity, switching pets, losing the supporting window or leaving early
+// gives no reward. Replaying helps care but never gives free coins or stars.
+static inline void finishBond(Home *h, Pet *p) {
+  BondAction k = p->bondPlay.kind;
+  firstWithPet(&h->progress.pets[p->species], k);
+  adjustCare(&p->care, k == SNACK ? -12 : 0,
+             k == SPECIAL ? 8
+             : k == SNACK ? 3
+                          : 5,
+             k == CUDDLE ? 6 : 0);
+  Toys *t = &currentSpace(h)->toys;
+  entertained(t, p);
+  t->chooseAfter = p->time + 2;
+  relax(p);
+  p->love = 1.45f;
+  p->settle = 1.6f;
+  p->nextStretch = fmax(p->nextStretch, p->time + 4);
+  p->nextClimb = fmax(p->nextClimb, p->time + 4);
+}
 static inline void playSolo(Home *h) {
   endFriendTurn(h, 0);
   h->family.company = h->family.placed = h->family.meeting = 0;

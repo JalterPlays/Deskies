@@ -64,7 +64,8 @@ enum Command {
   CMD_TRICK,
   CMD_FAVORITE,
   CMD_UPDATES,
-  CMD_SETTINGS
+  CMD_SETTINGS,
+  CMD_FRIENDSHIP
 };
 
 static int desktopSurface(HWND h) {
@@ -249,17 +250,42 @@ static int checkpoint(void) {
     controls.ui.notice = NULL;
   return ok;
 }
+// Clock ticks, reopening a save and bond rewards all use the same path.
+// Compare stages before applying the change so a bond-based birthday is
+// visible even if the subsequent timer tick is in the same second.
+static int updateGrowth(double dt) {
+  LifeStage before = p.stage;
+  growPets(&home, &p, wallClock(), dt);
+  controls.ui.progress = home.progress;
+  if (p.stage <= before)
+    return 0;
+  controls.ui.growthUntil = p.time + 4.0;
+  controls.ui.feedbackPet = p.species;
+  return 1;
+}
 static void completedGoal(Goal goal) {
   if (goal == NO_GOAL || !home.family.adopted || saves.readOnly)
     return;
-  unsigned coins = home.progress.coins, levels = home.progress.levels;
-  if (!earnStar(&home.progress, p.species, goal))
-    return;
-  growPets(&home, &p, wallClock(), 0);
-  controls.ui.progress = home.progress;
-  controls.ui.reward = home.progress.coins - coins;
-  controls.ui.levelUp = levels != home.progress.levels;
-  controls.ui.rewardUntil = p.time + 2.1;
+  PanelState *ui = &controls.ui;
+  unsigned previous = ui->progress.pets[p.species].bond;
+  if (goal == FRIENDSHIP_DONE) {
+    ui->firstPlay = home.progress.pets[p.species].keepsakes !=
+                    ui->progress.pets[p.species].keepsakes;
+    ui->friendshipUntil = p.time + 2.6;
+    if (ui->page == BOND_PLAY_PAGE)
+      ui->page = BOND_PAGE;
+  } else {
+    unsigned coins = home.progress.coins, levels = home.progress.levels;
+    if (!earnStar(&home.progress, p.species, goal))
+      return;
+    ui->reward = home.progress.coins - coins;
+    ui->levelUp = levels != home.progress.levels;
+    ui->rewardUntil = p.time + 2.1;
+  }
+  ui->feedbackPet = p.species;
+  int aged = updateGrowth(0);
+  if (bondTier(home.progress.pets[p.species].bond) > bondTier(previous))
+    ui->unlockUntil = p.time + (aged ? 7 : 4);
   checkpoint();
 }
 static void requestQuit(void) {
@@ -296,8 +322,15 @@ static void syncSpace(void) {
   controls.ui.adopted = home.family.adopted;
   controls.ui.progress = home.progress;
   controls.ui.behind = home.behind;
+  if (controls.ui.feedbackPet != p.species) {
+    controls.ui.feedbackPet = p.species;
+    controls.ui.growthUntil = controls.ui.friendshipUntil =
+        controls.ui.unlockUntil = 0;
+    controls.ui.rewardUntil = 0;
+  }
   if (home.trip.active &&
-      (controls.ui.page == PETS_PAGE || controls.ui.page == OFFER_PAGE))
+      (controls.ui.page == PETS_PAGE || controls.ui.page == OFFER_PAGE ||
+       controls.ui.page == BOND_PAGE || controls.ui.page == BOND_PLAY_PAGE))
     controls.ui.page = CARE_PAGE;
   if (views[CAT].hwnd) {
     WCHAR name[16], title[48];
@@ -356,11 +389,30 @@ static void travel(void) {
 }
 static void fromProgress(int k) {
   PanelState *ui = &controls.ui;
-  if (!progressButton(ui, k) || house.editor.active || quitting || menu ||
-      drag.hwnd || !canChangePet(&home, &p))
+  if (!progressButton(ui, k) || !friendshipEnabled(ui, &p, k) ||
+      house.editor.active || quitting || menu || drag.hwnd ||
+      !canChangePet(&home, &p))
     return;
   ui->saveError = 0;
-  if (k >= PC_FIRST && k < PC_BUY) {
+  if (k == PC_FRIENDSHIP) {
+    ui->page = bonding(&p) ? BOND_PLAY_PAGE : BOND_PAGE;
+  } else if (k >= PC_BOND && k < PC_TAP) {
+    if (!startBond(&home, &p, (BondAction)(k - PC_BOND)))
+      return;
+    ui->page = BOND_PLAY_PAGE;
+    ui->friendshipUntil = 0;
+    ui->unlockUntil = 0;
+    paintAll();
+  } else if (k == PC_TAP) {
+    respondToPet(&p);
+  } else if (k == PC_STOP) {
+    if (bonding(&p))
+      stopPlay(&space->toys, &p);
+    ui->page = BOND_PAGE;
+    paintAll();
+  } else if (k == PC_TO_GOALS)
+    ui->page = GOALS_PAGE;
+  else if (k >= PC_FIRST && k < PC_BUY) {
     ui->offer = (Species)(k - PC_FIRST);
     ui->page = OFFER_PAGE;
   } else if (k == PC_CANCEL)
@@ -516,6 +568,15 @@ static void fromUpdates(int k) {
     startUpdate(info, newerThanThisBuild(info->release), 0);
   refreshPanel(0, 1);
 }
+static void touchPet(void) {
+  // Returning a high five or a game tap must not also award a Pet star.
+  if (bonding(&p)) {
+    respondToPet(&p);
+    return;
+  }
+  playCommand(&space->world, &space->toys, &p, UI_PET);
+  completedGoal(GOAL_PET);
+}
 static void fromPanel(Control k) {
   if (!home.family.adopted) {
     if (k == UI_CLOSE || k == UI_SAVE_QUIT)
@@ -550,6 +611,10 @@ static void fromPanel(Control k) {
   }
   if (home.trip.active)
     return;
+  if (k == UI_BOND) {
+    controls.ui.page = bonding(&p) ? BOND_PLAY_PAGE : BOND_PAGE;
+    return;
+  }
   if (k == UI_PETS || k == UI_SETTINGS || k == UI_GOALS) {
     controls.ui.saveError = 0;
     controls.ui.page = k == UI_PETS       ? PETS_PAGE
@@ -559,9 +624,10 @@ static void fromPanel(Control k) {
   }
   if (!saves.readOnly)
     controls.ui.notice = NULL;
-  playCommand(&space->world, &space->toys, &p, k);
   if (k == UI_PET)
-    completedGoal(GOAL_PET);
+    touchPet();
+  else
+    playCommand(&space->world, &space->toys, &p, k);
   paintAll();
 }
 
@@ -603,7 +669,10 @@ static void command(int action, Layer k) {
     controls.ui.page = SETTINGS_PAGE;
     controls.ui.saveError = 0;
   }
-  if (action == CMD_PANEL || action == CMD_PETS || action == CMD_SETTINGS) {
+  if (action == CMD_FRIENDSHIP)
+    controls.ui.page = bonding(&p) ? BOND_PLAY_PAGE : BOND_PAGE;
+  if (action == CMD_PANEL || action == CMD_PETS || action == CMD_SETTINGS ||
+      action == CMD_FRIENDSHIP) {
     openPanel();
     return;
   }
@@ -724,6 +793,7 @@ static void showMenu(HWND h, Layer k, POINT q) {
       AppendMenu(m, 0, CMD_FAVORITE, label);
     }
   }
+  AppendMenu(m, 0, CMD_FRIENDSHIP, L"Friendship...");
   AppendMenu(m, 0, CMD_SETTINGS, L"Desktop settings...");
   AppendMenu(m, 0, CMD_UPDATES,
              newerThanThisBuild(controls.ui.update.release)
@@ -774,10 +844,8 @@ static void endDrag(HWND h, Layer k, int cancelled) {
     p.held = 0;
     if (drag.moved)
       drop(&p);
-    else if (!cancelled) {
-      playCommand(&space->world, &space->toys, &p, UI_PET);
-      completedGoal(GOAL_PET);
-    }
+    else if (!cancelled)
+      touchPet();
   } else if (drag.moved) {
     releaseItem(&space->world, &space->toys, &p, cancelled ? NULL : &drag.flick,
                 GetTickCount64() * .001);
@@ -855,7 +923,8 @@ static void tickScene(void) {
         controls.ui.notice = "Update available!";
         controls.ui.noticeUntil = p.time + 8;
       }
-      notifyUpdate(views[CAT].hwnd, controls.icon, &controls.ui.update.release);
+      notifyUpdate(views[CAT].hwnd, controls.smallIcon,
+                   &controls.ui.update.release);
     }
     refreshPanel(0, 1);
   }
@@ -867,14 +936,8 @@ static void tickScene(void) {
     refreshPanel(dt, 0);
     return;
   }
-  LifeStage previousStage = p.stage;
-  growPets(&home, &p, wallClock(), house.editor.active ? 0 : dt);
-  controls.ui.progress = home.progress;
-  if (p.stage != previousStage && !saves.readOnly) {
-    controls.ui.notice = "Growing up!";
-    controls.ui.noticeUntil = p.time + 4;
+  if (updateGrowth(house.editor.active ? 0 : dt) && !saves.readOnly)
     checkpoint();
-  }
   if (house.editor.active) {
     editorTick(dt);
     paintAll();
@@ -1090,7 +1153,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
     home.family.adopted = 0;
     controls.ui.page = START_PAGE;
   }
-  growPets(&home, &p, wallClock(), 0);
+  updateGrowth(0);
   enterSpace(&home, &p);
   syncSpace();
   nextSave = 60;
@@ -1102,17 +1165,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   controls.ui.noticeUntil = state == UNAVAILABLE ? INFINITY
                             : state == DAMAGED   ? 8
                                                  : 3;
-  WNDCLASS wc = {.hInstance = instance,
-                 .lpfnWndProc = events,
-                 .lpszClassName = L"DeskiesMochi",
-                 .hCursor = LoadCursor(NULL, IDC_HAND)};
-  if (!RegisterClass(&wc))
-    return 1;
-  wc.lpszClassName = L"DeskiesItem";
-  if (!RegisterClass(&wc))
-    return 1;
-  wc.lpszClassName = L"DeskiesFriend";
-  if (!RegisterClass(&wc))
+  controls.icon = appIcon(instance, 0);
+  controls.smallIcon = appIcon(instance, 1);
+  HCURSOR hand = LoadCursor(NULL, IDC_HAND);
+  if (!registerDeskiesClass(instance, L"DeskiesMochi", events, hand) ||
+      !registerDeskiesClass(instance, L"DeskiesItem", events, hand) ||
+      !registerDeskiesClass(instance, L"DeskiesFriend", events, hand))
     return 1;
   for (int i = 0; i < VIEW_COUNT; i++)
     if (!createLayer(instance, viewAt(i)))
@@ -1149,6 +1207,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
     DeleteObject(v->bitmap);
     DeleteDC(v->dc);
   }
+  if (controls.smallIcon)
+    DestroyIcon(controls.smallIcon);
+  if (controls.icon)
+    DestroyIcon(controls.icon);
   ReleaseMutex(lock);
   CloseHandle(lock);
   return 0;

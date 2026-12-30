@@ -32,6 +32,7 @@ typedef enum {
   UI_UPDATES,
   UI_GOALS,
   UI_SETTINGS,
+  UI_BOND,
   UI_COUNT
 } Control;
 typedef struct {
@@ -44,11 +45,11 @@ static const ButtonRect buttons[UI_COUNT] = {
     [UI_MINIMIZE] = {149, 5, 18, 17}, [UI_CLOSE] = {171, 5, 18, 17},
     [UI_SAVE_QUIT] = {80, 5, 66, 17}, [UI_SET_OUT] = {11, 166, 84, 16},
     [UI_HOME] = {11, 249, 49, 26},    [UI_TRAVEL] = {117, 249, 68, 26},
-    [UI_PETS] = {147, 30, 45, 18},    [UI_TRICK] = {63, 249, 51, 26},
-    [UI_UPDATES] = {147, 49, 45, 18}, [UI_GOALS] = {9, 85, 178, 18},
-    [UI_SETTINGS] = {6, 5, 20, 17}};
+    [UI_PETS] = {147, 28, 45, 17},    [UI_TRICK] = {63, 249, 51, 26},
+    [UI_UPDATES] = {147, 64, 45, 17}, [UI_GOALS] = {9, 85, 178, 18},
+    [UI_SETTINGS] = {6, 5, 20, 17},   [UI_BOND] = {147, 46, 45, 17}};
 
-// All three pages share a title bar. Disjoint IDs keep controls on a
+// The pages share a title bar. Disjoint IDs keep controls on a
 // hidden page from issuing commands, even during a page transition.
 typedef enum {
   CARE_PAGE,
@@ -57,7 +58,9 @@ typedef enum {
   START_PAGE,
   OFFER_PAGE,
   GOALS_PAGE,
-  SETTINGS_PAGE
+  SETTINGS_PAGE,
+  BOND_PAGE,
+  BOND_PLAY_PAGE
 } PanelPage;
 enum {
   ROW_NONE,
@@ -78,6 +81,11 @@ enum {
   PC_FRONT,
   PC_BEHIND,
   PC_RETURN,
+  PC_FRIENDSHIP,
+  PC_BOND,
+  PC_TAP = PC_BOND + BOND_ACTIONS,
+  PC_STOP,
+  PC_TO_GOALS,
   PAGE_ROW_COUNT
 };
 static inline ButtonRect rosterRect(int k) {
@@ -105,10 +113,20 @@ static inline ButtonRect pageRect(int k) {
     return (ButtonRect){9, 212, 178, 30};
   if (k == PC_CANCEL || k == PC_RETURN)
     return (ButtonRect){9, 247, 178, 26};
-  if (k == PC_PETS || k == PC_DONE)
-    return (ButtonRect){k == PC_PETS ? 9 : 101, 247, 86, 26};
+  if (k == PC_PETS || k == PC_DONE || k == PC_TO_GOALS)
+    return (ButtonRect){k == PC_DONE ? 101 : 9, 247, 86, 26};
   if (k == PC_FRONT || k == PC_BEHIND)
     return (ButtonRect){9, k == PC_FRONT ? 83 : 151, 178, 61};
+  if (k == PC_FRIENDSHIP)
+    return (ButtonRect){17, 215, 162, 21};
+  if (k >= PC_BOND && k < PC_TAP) {
+    int index = k - PC_BOND;
+    return (ButtonRect){9 + (index % 2) * 91, 156 + (index / 2) * 44, 87, 41};
+  }
+  if (k == PC_TAP)
+    return (ButtonRect){9, 52, 178, 189};
+  if (k == PC_STOP)
+    return (ButtonRect){9, 247, 178, 26};
   return rosterRect(k);
 }
 static inline int updateEnabled(int k, UpdateStatus status) {
@@ -219,6 +237,8 @@ static inline void playCommand(World *w, Toys *t, Pet *p, Control action) {
 static inline const char *activityText(const Pet *p, const Toys *t) {
   if (p->held)
     return "Picked up";
+  if (bonding(p))
+    return bondName(p->species, p->bondPlay.kind);
   if (p->activity == TRICK)
     return pets[p->species].doing;
   if (p->hello > 0)
@@ -327,7 +347,9 @@ typedef struct {
   Progress progress;
   Species offer;
   int behind, saveError, reward, levelUp;
-  double rewardUntil;
+  double rewardUntil, unlockUntil, growthUntil, friendshipUntil;
+  int firstPlay;
+  Species feedbackPet;
   double value[3];
   const char *notice;
   double noticeUntil;
@@ -341,12 +363,28 @@ static inline int progressButton(const PanelState *ui, int k) {
            k == (canAdopt(&ui->progress, ui->adopted, ui->offer) ? PC_BUY
                                                                  : PC_GOALS);
   case GOALS_PAGE:
-    return k == PC_PETS || k == PC_DONE;
+    return k == PC_PETS || k == PC_DONE || k == PC_FRIENDSHIP;
+  case BOND_PAGE:
+    return (k >= PC_BOND && k < PC_TAP) || k == PC_TO_GOALS || k == PC_DONE;
+  case BOND_PLAY_PAGE:
+    return k == PC_TAP || k == PC_STOP;
   case SETTINGS_PAGE:
     return k == PC_FRONT || k == PC_BEHIND || k == PC_RETURN;
   default:
     return 0;
   }
+}
+static inline int friendshipEnabled(const PanelState *ui, const Pet *pet,
+                                    int k) {
+  if (k >= PC_BOND && k < PC_TAP)
+    return !ui->travelling && !bonding(pet) &&
+           (ui->adopted & petBit(pet->species)) &&
+           bondAvailable(ui->progress.pets[pet->species].bond,
+                         (BondAction)(k - PC_BOND));
+  if (k == PC_TAP)
+    return pet->activity == BONDING &&
+           pet->bondPlay.taps < tapsNeeded(pet->bondPlay.kind);
+  return 1;
 }
 static inline const char *travelLabel(int indoors, int travelling) {
   return travelling ? "Jumping..." : indoors ? "Let Out" : "Send Home";

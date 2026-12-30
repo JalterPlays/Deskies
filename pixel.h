@@ -475,11 +475,14 @@ static void faceDirection(int dir) {
       }
 }
 #include "poses.h"
+#include "bond_art.h"
 static inline void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
   paintAs(p.species, p.time, p.activity);
   brush.stage = p.stage;
-  if (p.held) {
+  if (p.activity == BONDING)
+    friendshipPose(p);
+  else if (p.held) {
     if (p.species == PICKLES)
       waddle(p);
     else
