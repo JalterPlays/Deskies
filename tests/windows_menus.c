@@ -78,7 +78,63 @@ static void checkMenu(void) {
   CHECK_MENU(DestroyMenu(popup));
 }
 
+// A large group may have advanced past a walking pet's last drawn
+// position. A direct click keeps its visible spot, including on a
+// monitor to the left. Never rewind an airborne pet or a stale layer.
+static void checkWalkerSelection(void) {
+  World w = {.scale = 3,
+             .screenCount = 2,
+             .screens = {{0, 0, 1280, 800, 0}, {-1280, 0, 0, 800, 0}}};
+  Surface guest = {.shown = 1, .last = {-872, 659}, .lastSize = 144};
+  Pet dog = {.species = BISCUIT,
+             .screen = 1,
+             .support = FLOOR_ID,
+             .x = -730,
+             .y = 800};
+  pickUpWalker(&dog, &w, NULL);
+  CHECK_MENU(dog.x == -730);
+  pickUpWalker(&dog, &w, &guest);
+  CHECK_MENU(dog.x == -800 && dog.y == 800 && dog.screen == 1);
+  dog.x = -730;
+  guest.last.x = 40;
+  pickUpWalker(&dog, &w, &guest);
+  CHECK_MENU(dog.x == -730);
+  guest.last.x = -872;
+  guest.lastSize = 96;
+  pickUpWalker(&dog, &w, &guest);
+  CHECK_MENU(dog.x == -730);
+  guest.lastSize = 144;
+  guest.shown = 0;
+  pickUpWalker(&dog, &w, &guest);
+  CHECK_MENU(dog.x == -730);
+  guest.shown = 1;
+  dog.support = 0;
+  pickUpWalker(&dog, &w, &guest);
+  CHECK_MENU(dog.x == -730);
+  dog.support = 23;
+  pickUpWalker(&dog, &w, &guest);
+  CHECK_MENU(dog.x == -730);
+  dog.support = FLOOR_ID;
+  dog.activity = SCREEN_JUMP;
+  pickUpWalker(&dog, &w, &guest);
+  CHECK_MENU(dog.x == -730);
+  dog.activity = APPROACH;
+  pickUpWalker(&dog, &w, &guest);
+  CHECK_MENU(dog.x == -800 && dog.activity == APPROACH);
+  dog.activity = CHASE;
+  dog.x = -710;
+  pickUpWalker(&dog, &w, &guest);
+  CHECK_MENU(dog.x == -800 && dog.activity == CHASE);
+  dog.activity = ROAM;
+  guest.last.y -= 50;
+  pickUpWalker(&dog, &w, &guest);
+  CHECK_MENU(dog.x == -800 && dog.y == 750 && dog.support == 0);
+  puts("PASS direct selection keeps a walker's visible position and ignores "
+       "stale windows, different screens, perches and jumps");
+}
+
 int main(void) {
+  checkWalkerSelection();
   home.desk.world = (World){.area = {0, 0, 1280, 800, 0}, .scale = 3};
   furnishRoom(&home);
   int checks = 0;

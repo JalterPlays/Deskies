@@ -51,7 +51,7 @@ static int shown(HWND parent, int id) {
 // pages to settle, even if the Pets button has already become visible.
 static int panelPage(int picking) {
   for (int i = 0; i < 300; i++) {
-    if (!!shown(panel, PETS) == !picking &&
+    if (!shown(panel, NAME_FIELD) && !!shown(panel, PETS) == !picking &&
         !!shown(panel, TRICK_BUTTON) == !picking &&
         !!shown(panel, PAGE_NEXT) == picking && !!shown(panel, DONE) == picking)
       return 1;
@@ -624,9 +624,11 @@ int main(int argc, char **argv) {
   RECT r1, r2;
   CHECK(GetWindowRect(dog, &r1));
   SendMessage(dog, WM_LBUTTONDOWN, MK_LBUTTON, 0);
+  // Measure the handoff while Biscuit is still held. After release he
+  // is free to move again while we enumerate the other 65 windows.
+  CHECK(GetWindowRect(cat, &r2) && abs((int)(r2.left - r1.left)) <= 18);
   SendMessage(cat, WM_LBUTTONUP, 0, 0);
   CHECK(waitTitle("Biscuit") && visibleFriends(EVERY_PET ^ petBit(BISCUIT)));
-  CHECK(GetWindowRect(cat, &r2) && abs((int)(r2.left - r1.left)) <= 18);
   click(panel, SET_OUT);
   CHECK(IsWindowVisible(ball) && IsWindowVisible(bowl) && IsWindowVisible(bed));
   click(panel, 202);

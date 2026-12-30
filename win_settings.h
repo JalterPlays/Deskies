@@ -69,7 +69,9 @@ static void switchMode(PanelState *ui, int freePlay) {
       ui->rewardUntil = 0;
   house.ui.hint = 0;
   house.savedUntil = 0;
-  updateGuestNames();
+  for (int i = 0; i < PET_COUNT; i++)
+    updateGuestName((Species)i);
+  controls.lastSpecies = -1;
   syncSpace();
   if (!home.family.adopted)
     ShowWindow(house.hwnd, SW_HIDE);
@@ -181,7 +183,8 @@ static void renameAction(PanelState *ui, int k) {
         return;
       }
       home.progress = next.progress;
-      updateGuestNames();
+      updateGuestName(id);
+      controls.lastSpecies = -1;
       syncSpace();
       if (ui->rename.from == GUIDE_PAGE && ui->guideFrom == INDEX_PAGE &&
           !matchesPet(ui, id))

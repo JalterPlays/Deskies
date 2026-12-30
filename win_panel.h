@@ -374,6 +374,8 @@ static void syncRows(PanelWindow *v, int changed) {
   v->adopted = v->ui.adopted;
   v->company = v->ui.company;
   v->shownPage = page;
+  if (switching && old == RENAME_PAGE)
+    ShowWindow(v->nameEdit, SW_HIDE);
   syncProgressControls(v);
   Species id = v->pet->species;
   if (switching) {
@@ -466,8 +468,7 @@ static void syncRows(PanelWindow *v, int changed) {
     if (page == RENAME_PAGE) {
       ShowWindow(v->nameEdit, SW_SHOWNOACTIVATE);
       selectPetName(v);
-    } else if (old == RENAME_PAGE)
-      ShowWindow(v->nameEdit, SW_HIDE);
+    }
     if (v->keyboard && page != RENAME_PAGE) {
       if (old == RENAME_PAGE && page == CARE_PAGE)
         SetFocus(v->button[UI_RENAME]);

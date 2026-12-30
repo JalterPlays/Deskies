@@ -407,17 +407,14 @@ static void requestQuit(void) {
 }
 // Refresh already-created guest windows only when names can change.
 // Newly invited guests take their current name when the layer is created.
-static void updateGuestNames(void) {
-  for (int i = 0; i < PET_COUNT; i++) {
-    HWND w = views[LAYER_COUNT + i].hwnd;
-    if (!w)
-      continue;
-    WCHAR name[16], title[52];
-    toWide(name, 16, petName(&home.progress, (Species)i));
-    swprintf(title, 52, L"Deskies friend - %ls", name);
-    SetWindowText(w, title);
-  }
-  controls.lastSpecies = -1;
+static void updateGuestName(Species id) {
+  HWND w = views[LAYER_COUNT + id].hwnd;
+  if (!w)
+    return;
+  WCHAR name[16], title[52];
+  toWide(name, 16, petName(&home.progress, id));
+  swprintf(title, 52, L"Deskies friend - %ls", name);
+  SetWindowText(w, title);
 }
 static void syncSpace(void) {
   space = currentSpace(&home);
@@ -627,7 +624,29 @@ static void fromProgress(int k) {
     ui->page = CARE_PAGE;
   refreshPanel(0, 1);
 }
-static void fromRoster(int k) {
+// With a large group, simulation can advance between a guest's repaints.
+// Pick up a walker where the player saw it. Leave perches, jumps, screen
+// changes and selections made through the roster in their current state.
+static void pickUpWalker(Pet *pet, World *world, const Surface *clicked) {
+  if (!clicked || !clicked->shown || clicked->lastSize != 48 * world->scale ||
+      pet->support != FLOOR_ID ||
+      (pet->activity != ROAM && pet->activity != APPROACH &&
+       pet->activity != CHASE))
+    return;
+  int x = clicked->last.x + 24 * world->scale;
+  int y = clicked->last.y + 47 * world->scale;
+  if (screenAt(world, x, y - 1) != pet->screen)
+    return;
+  pet->x = x;
+  // The pet can even have landed since its last visible frame. Once
+  // released, let it fall normally from the spot that was picked up.
+  if (y != (int)roundf(pet->y)) {
+    pet->y = y;
+    drop(pet);
+  }
+  constrain(world, pet);
+}
+static void rosterInput(int k, const Surface *clicked) {
   PanelState *ui = &controls.ui;
   if (ui->page == INDEX_PAGE && ui->pair.picking) {
     if (k == RC_CLEAR)
@@ -709,6 +728,7 @@ static void fromRoster(int k) {
     }
     if (!choosePet(&home, &p, id))
       return;
+    pickUpWalker(&p, &home.desk.world, clicked);
     controls.ui.page = CARE_PAGE;
     controls.ui.ready = 0;
     house.savedUntil = 0;
@@ -722,6 +742,7 @@ static void fromRoster(int k) {
   paintAll();
   refreshPanel(0, 1);
 }
+static void fromRoster(int k) { rosterInput(k, NULL); }
 static void showUpdates(void) {
   if (!home.family.adopted) {
     openPanel();
@@ -1392,7 +1413,7 @@ static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
       }
       if (msg == WM_LBUTTONDOWN || msg == WM_RBUTTONUP) {
         // Keep this animal in place as input moves to the primary surface.
-        fromRoster(RC_CHOOSE + id);
+        rosterInput(RC_CHOOSE + id, &views[view]);
         if ((int)p.species == id)
           mouseInput(views[CAT].hwnd, CAT, msg);
         return 0;
