@@ -207,7 +207,7 @@ int main(void) {
     assert(moving[k] && visits[k] && jumps[k] && greetingsCount[k] &&
            borrowed[k]);
   }
-  printf("PASS %d completed friendship activities across all 65 pets, every "
+  printf("PASS %d completed friendship activities across all 66 pets, every "
          "gold heart and stage retained\n",
          plays);
   printf("PASS 24 simulated hours, %d switches, %d commands, %d door trips, %d "

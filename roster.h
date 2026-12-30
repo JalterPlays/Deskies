@@ -9,7 +9,7 @@ static const char *rosterBreed(Species id) {
     return "Fold";
   if (id == COCO)
     return "Chimp";
-  return pets[id].animal;
+  return compactBreed(id);
 }
 static void roster(const Pet *p, const PanelState *ui) {
   uiBox(2, 27, 192, 15, 0x544483);
@@ -136,7 +136,7 @@ static void roster(const Pet *p, const PanelState *ui) {
     }
   }
   if (page == (unsigned)petPage(YUZU) &&
-      rosterEnd(page) == (int)(page * ROSTER_ROWS) + 1)
+      rosterEnd(page) == (int)(page * ROSTER_ROWS) + 2)
     riverNote(p, ui);
   for (int k = RC_SOLO; k <= RC_BACK; k++) {
     ButtonRect b = rosterRect(k);

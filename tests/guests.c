@@ -116,7 +116,7 @@ static void invitations(void) {
          !dinnerGuests(&home));
   playSolo(&home, &p);
   assert(!f->company);
-  puts("PASS indoor capacity, all 64 invites, pinned priority, active growth, "
+  puts("PASS indoor capacity, all 65 invites, pinned priority, active growth, "
        "saves, travel and room removal");
 }
 // Compare every drawn guest with the room without that animal. A real
@@ -171,7 +171,7 @@ static void portraits(void) {
       assert(starCount(home.family.placed) == 1);
       checkParty();
     }
-  puts("PASS all 65 guest sprites in both widths, live alpha hit tests and "
+  puts("PASS all 66 guest sprites in both widths, live alpha hit tests and "
        "in-place handoff");
 }
 static void rejectQueue(int offset, int value) {
@@ -239,7 +239,7 @@ static void sharedMeals(void) {
       control(UI_CLEAR);
       assert(!t->items[BOWL].visible);
     }
-  puts("PASS all 65 friends ate three bites in cozy and wide rooms, saved "
+  puts("PASS all 66 friends ate three bites in cozy and wide rooms, saved "
        "mid-bite, kept absent pets unchanged");
 }
 
@@ -330,7 +330,7 @@ static void furniture(void) {
   assert(choosePet(&home, &p, PEBBLE) && p.activity == WATCH_FISH &&
          guestUsing(&home, 0) < 0);
   checkParty();
-  puts("PASS all 65 indoor favorites, 65 guest activities, simultaneous "
+  puts("PASS all 66 indoor favorites, 66 guest activities, simultaneous "
        "visits, edit, removal and manual priority");
 }
 int main(void) {

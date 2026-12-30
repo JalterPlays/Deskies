@@ -56,10 +56,10 @@ int main(void) {
   CHECK(isolatedHome(&files) && seed(0) && launch(1));
   CHECK(waitFor(WEIGHT, L"Weight Regular") &&
         label(panel, WEIGHT, L"Weight - Regular"));
-  CHECK(label(panel, FEED, L"Give an extra bowl"));
+  CHECK(label(panel, FEED, L"Give an extra bowl - Tuna roll"));
   click(panel, WEIGHT);
   CHECK(waitFor(MEAL, L"Weight | Mochi | Regular"));
-  CHECK(label(panel, MEAL, L"Give an extra bowl"));
+  CHECK(label(panel, MEAL, L"Give an extra bowl - Tuna roll"));
   click(panel, MEAL);
   click(panel, MEAL);
   CHECK(waitFor(MEAL, L"Mochi | Chubby | Fullness 100%"));
@@ -96,7 +96,8 @@ int main(void) {
   CHECK(isolatedHome(&files) && seed(1) && launch(1));
   CHECK(waitFor(WEIGHT, L"Weight Skinny"));
   click(panel, WEIGHT);
-  CHECK(waitFor(MEAL, L"Mochi | Skinny") && label(panel, MEAL, L"Feed"));
+  CHECK(waitFor(MEAL, L"Mochi | Skinny") &&
+        label(panel, MEAL, L"Fill food bowl - Tuna roll"));
   CHECK(waitFor(MEAL, L"Speed -20% | Jump height -30% | Active energy use +35% "
                       L"| Max energy 70%"));
   click(panel, MEAL);

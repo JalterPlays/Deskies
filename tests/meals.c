@@ -1,5 +1,5 @@
 #include "../roaming.h"
-#include "../panel.h"
+#include "../room_cards.h"
 #include <assert.h>
 #include <stdio.h>
 static Home h;
@@ -38,6 +38,117 @@ static void table(int count) {
   h.family.members[BISCUIT].care.weight = -96;
   limitEnergy(&h.family.members[BISCUIT].care);
 }
+// Compare the actual panel and room pixels against each animal's favorite.
+// Keep the transparent border and bowl lip clear for picking and dragging.
+static void checkDish(Species id, const Toys *toys, const Pet *owner) {
+  assert(mealPet(toys, owner->species) == id);
+  drawLayer(toys, *owner, BOWL);
+  uint32_t dish[48][48];
+  memcpy(dish, pixels, sizeof dish);
+  memset(pixels, 0, sizeof pixels);
+  favoriteSnack(id, 23, toys->food == 3 ? 25 : 31);
+  int seen = 0;
+  for (int y = 0; y < 48; y++)
+    for (int x = 0; x < 48; x++) {
+      if (dish[y][x])
+        assert(y >= 47 - FULL_BOWL_HEIGHT && y <= 46 && x >= 9 && x <= 38);
+      if (pixels[y][x] && y < 37 && toys->food != 2) {
+        assert(pixels[y][x] == dish[y][x]);
+        seen++;
+      }
+    }
+  assert(seen > 10 || toys->food == 2);
+}
+static void checkButton(Species id, const PanelState *ui) {
+  toyButton(UI_FEED, &p, t, ui);
+  int x = buttons[UI_FEED].x, y = buttons[UI_FEED].y + selected(UI_FEED, t, &p);
+  memset(pixels, 0, sizeof pixels);
+  favoriteSnack(id, 12, 12);
+  for (int j = 1; j < 23; j++)
+    for (int i = 1; i < 23; i++)
+      if (pixels[j][i])
+        assert(panelImage[y + j][x + i] == pixels[j][i]);
+  char caption[24];
+  assert(textSpan(mealButton(caption, ui, &p, t), 1, 0) <=
+         buttons[UI_FEED].w - 25);
+}
+static void dishes(void) {
+  static uint32_t previous[PET_COUNT][48][48];
+  PanelState ui = {.adopted = EVERY_PET};
+  assert(!strcmp(bondName(MOCHI, SNACK), "Tuna roll"));
+  assert(!strcmp(bondName(CLOVER, SNACK), "Carrot"));
+  assert(!strcmp(bondName(YUZU, SNACK), "Cucumber"));
+  assert(!strcmp(bondName(PETER, SNACK), "Liver bites"));
+  table(1);
+  setOutAll(&h.desk.world, t, &p);
+  for (int food = 0; food <= BOWL_BITES; food++) {
+    t->food = food;
+    for (int i = 0; i < PET_COUNT; i++) {
+      Species id = (Species)i;
+      assert(choosePet(&h, &p, id));
+      assert(t->food == food && !t->round.total && mealPet(t, p.species) == id);
+      if (food)
+        checkDish(id, t, &p);
+      drawLayer(t, p, BOWL);
+      for (int j = 0; j < i; j++)
+        assert(!!memcmp(previous[j], pixels, sizeof pixels) == (food != 0));
+      memcpy(previous[i], pixels, sizeof pixels);
+      for (int coat = 0; coat < COAT_COUNT; coat++) {
+        p.coat = coat;
+        render(p);
+        drawStyledLayer(t, p, BOWL, 1);
+        assert(!memcmp(previous[i], pixels, sizeof pixels));
+      }
+      assert(textSpan(bondName(id, SNACK), 1, 0) <= buttons[UI_FEED].w - 25);
+      if (food == BOWL_BITES) {
+        Growth before = h.progress.pets[i];
+        assert(feedPets(&h, &p) && t->food == BOWL_BITES);
+        checkDish(id, t, &p);
+        checkButton(id, &ui);
+        assert(h.progress.pets[i].keepsakes == before.keepsakes &&
+               h.progress.pets[i].bond == before.bond);
+        stopPlay(t, &p);
+      }
+    }
+  }
+  puts("PASS every lead has a distinct three-, two- and one-bite bowl, "
+       "a common empty dish and matching food across all coats");
+}
+static void borrowedBowls(void) {
+  for (int inside = 0; inside <= 1; inside++) {
+    table(1);
+    h.indoors = inside;
+    h.rooms.guests = 1;
+    enterSpace(&h, &p);
+    t = &currentSpace(&h)->toys;
+    assert(toggleFriend(&h, &p, PETER));
+    setOutAll(&currentSpace(&h)->world, t, &p);
+    Pet *q = seat(PETER);
+    q->support = FLOOR_ID;
+    q->activity = ROAM;
+    q->settle = q->love = 0;
+    q->care.hunger = 90;
+    p.care.hunger = 10;
+    h.family.shareAt = 1;
+    offerTurn(&h, &p);
+    assert(h.family.borrower == PETER + 1 && !t->round.total);
+    assert(layerOwner(&h, &p, t, CAT) == &p &&
+           layerOwner(&h, &p, t, BOWL) == q);
+    checkDish(PETER, t, layerOwner(&h, &p, t, BOWL));
+    endFriendTurn(&h, p.time);
+    checkDish(MOCHI, t, layerOwner(&h, &p, t, BOWL));
+    if (inside) {
+      RoomCard card = {0};
+      makeCard(&card, &h.decor, t, MOCHI);
+      RoomCard last = card;
+      makeCard(&card, &h.decor, t, PETER);
+      assert(card.diner == PETER &&
+             memcmp(card.image, last.image, sizeof card.image));
+    }
+  }
+  puts("PASS visitors borrow their own food at Home and outside, "
+       "thumbnail refreshes when the main animal changes");
+}
 static void finishRound(int count) {
   for (int i = 0; i < 120000 && t->round.total; i++) {
     assert(t->round.total == count);
@@ -60,6 +171,7 @@ static void allTogether(void) {
     assert(textSpan(mealButton(label, &ui, &p, t), 1, 0) <= 59);
     assert(t->items[BOWL].visible && t->focus == BOWL);
     int rewards = 0, bites[PET_COUNT] = {0};
+    int last = 0, remaining = 0;
     double stamp[PET_COUNT];
     for (int j = 0; j < count; j++)
       stamp[j] = seat(j)->care.hunger;
@@ -68,11 +180,20 @@ static void allTogether(void) {
         assert(!feedPets(&h, &p));
       for (int j = 0; j < count; j++)
         assert(t->round.left[j] <= BOWL_BITES);
+      Species diner = mealPet(t, p.species);
+      if (count == PET_COUNT && t->round.serving && t->food &&
+          (last != t->round.serving || remaining != t->food)) {
+        checkDish(diner, t, &p);
+        checkButton(diner, &ui);
+        last = t->round.serving;
+        remaining = t->food;
+      }
       rewards += advanceSpace(&h, &p, .008f) == GOAL_MEAL;
       for (int j = 0; j < count; j++) {
         double now = seat(j)->care.hunger;
         if (stamp[j] - now > 1) {
           assert(fabs((stamp[j] - now) - BITE) < .01);
+          assert((int)diner == j);
           bites[j]++;
         }
         stamp[j] = now;
@@ -90,7 +211,7 @@ static void allTogether(void) {
     assert(bodyShape(&seat(BISCUIT)->care) == SLIM);
   }
   puts(
-      "PASS 2 through 65 diners across two screens, three real bites each, one "
+      "PASS 2 through 66 diners across two screens, three real bites each, one "
       "goal, repeated clicks ignored, inactive pets unchanged");
 }
 static void restart(void) {
@@ -167,6 +288,8 @@ static void changes(void) {
        "and Send Home");
 }
 int main(void) {
+  dishes();
+  borrowedBowls();
   srand(101);
   allTogether();
   restart();

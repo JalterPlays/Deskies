@@ -201,6 +201,31 @@ static void wildTrick(Pet p, float t) {
   float beat = sinf(18.84956f * t), pulse = fabsf(beat);
   int bob = roundf(beat * 2);
   switch (p.species) {
+  case PETER: {
+    // Keep the back paws planted as Peter reaches forward and dips his head.
+    float bend = softCurve((t - .09f) * 4) * softCurve((.93f - t) * 4);
+    int n = roundf(8 * bend), x = 24 + n / 2, y = 10 + n + roundf(bend * pulse);
+    tail(14, 33 - n, 3, 31, 5, 21);
+    limb(14, 33 - n, 13, 43, 's');
+    paw(13, 46);
+    body(19, 34 - n, 11, 8);
+    limb(18, 33 - n, 26, 36, 'o');
+    for (int s = -1; s <= 1; s += 2) {
+      int toe = 25 + s * 5 + n;
+      limb(25 + s * 4, 34 + n / 2, toe, 43, 'o');
+      paw(toe, 46);
+    }
+    scarf(x, y + 16);
+    face(x, y, n >= 6 ? DREAM : t > .72f ? SMILE : BRIGHT);
+    if (n >= 4) {
+      draw(x - 6, y - 9, "......#......", ".#...#y#...#.", "#y#..#y#..#y#",
+           "#yo##ywy##oy#", ".#yyyyyyyyy#.", ".#oyyyhhyyyo#.", ".#ZZyyyyyZZ#.",
+           "..#########..");
+      if (n == 8)
+        fleck(x - 10, y - 5 + bob, 'y');
+    }
+    break;
+  }
   case MISO:
     knead(p, t);
     break;

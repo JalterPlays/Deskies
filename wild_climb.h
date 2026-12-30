@@ -70,6 +70,11 @@ static void wildSideHead(const Pet *p, int x, int y, int flick) {
     oval(x - 9, y - 2 + flick, 4, 3, id == DAISY ? '4' : '1');
     oval(x - 10, y - 1 + flick, 3, 2, 'b');
   }
+  if (id == PETER) {
+    spanielEar(x + 6, y - 10, -1, flick);
+    if (brush.coat == 2)
+      draw(x + 3, y - 6, ".444.", "44444");
+  }
   if (id == NOVA)
     mane(x - 3, y - 8);
   if (id == CIDER || id == SKYE || id == MISO || id == GALE || id == SOL)
@@ -184,4 +189,5 @@ static const ClimbPose newClimbs[PET_COUNT] = {
     [PEARL] = {4, 3, 2, 11, 10},   [REX] = {3, -5, 2, 11, 12},
     [ONYX] = {0, 0, 0, 0, 0},      [YUKI] = {6, -4, 2, 10, 11},
     [ASTRA] = {4, 3, 2, 10, 12},   [YUZU] = {3, -1, 2, 12, 10},
+    [PETER] = {4, -3, 1, 11, 12},
 };

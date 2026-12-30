@@ -106,6 +106,162 @@ static void screens(void) {
   puts("PASS pinning, disconnect, reconnect, toy remapping, twelve run-ups and "
        "24 direct jumps with negative, stacked, offset and separated displays");
 }
+// A body condition changes timing and clearance but never locks a pet out
+// of an upper display. Exercise a gap, unequal widths and negative origins.
+static void stackedScreens(void) {
+  for (Species id = MOCHI; id < PET_COUNT; id++) {
+    assert(movementStyle[id] >= MOVE_BOUND && movementStyle[id] <= MOVE_FLY);
+    for (int weight = -2; weight <= 2; weight++)
+      for (int scale = 1; scale <= 4; scale++)
+        for (int above = 0; above < 2; above++) {
+          setup(ALL_SCREENS);
+          p.species = id;
+          p.care.weight = weight * 50;
+          p.screen = above ? 0 : 2;
+          w->scale = scale;
+          Box start = w->screens[p.screen];
+          int target = above ? 2 : 0;
+          p.x = start.x + 30 * scale;
+          p.y = start.b;
+          p.paused = 1; // manual crossing even when staying put
+          assert(crossTo(w, &p, target, 0));
+          int flights = 0;
+          while (crossing(&p) && flights < 600) {
+            advanceSpace(&h, &p, .008f);
+            within(&p);
+            flights++;
+          }
+          assert(flights > 30 && flights < 600 && p.screen == target &&
+                 p.support == FLOOR_ID && p.y == w->screens[target].b);
+        }
+  }
+  puts("PASS 2,640 stacked monitor crossings, both ways, every Deskie, four "
+       "scales and five builds");
+}
+
+static void shortScreens(void) {
+  for (Species id = MOCHI; id < PET_COUNT; id++) {
+    setup(0);
+    p.species = id;
+    w->screenCount = 2;
+    w->scale = 3;
+    w->area = w->screens[0] = (Box){0, 0, 1024, 210, 0};
+    w->screens[1] = (Box){-300, -212, 724, -40, 0};
+    p.x = 330;
+    p.y = 210;
+    for (int round = 0; round < 2; round++) {
+      int target = 1 - p.screen;
+      assert(crossTo(w, &p, target, 0));
+      int air = 0, seam = 0;
+      while (crossing(&p) && air++ < 500) {
+        advanceSpace(&h, &p, .008f);
+        within(&p);
+        // The body must clear the very top of this tiny two-screen stack.
+        assert(p.y >= w->screens[1].y + 42 * w->scale - .01f);
+        if (p.y <= w->screens[1].b - 3)
+          seam = 1;
+      }
+      assert(seam && p.screen == target && p.support == FLOOR_ID);
+    }
+  }
+  puts("PASS all 66 pets up and down a short stack with room for the sprite at "
+       "the apex");
+}
+
+static void fullScreenWindows(void) {
+  int climbs = 0, flies = 0;
+  for (Species id = MOCHI; id < PET_COUNT; id++) {
+    climbs += canClimb(id);
+    flies += canFly(id);
+    assert(!(canClimb(id) && canFly(id)));
+    for (int weight = -2; weight <= 2; weight++) {
+      setup(0);
+      p.species = id;
+      p.care.weight = weight * 50;
+      p.x = 78;
+      p.paused = 1;
+      w->windows[0] = (Box){980, 132, 1240, 680, 44}; // highest legal perch
+      w->windows[1] = (Box){80, 402, 296, 734, 28};
+      w->count = 2;
+      for (int dest = 0; dest < 2; dest++) {
+        Box *a = w->windows + dest;
+        Route r = ledgeRoute(w, &p, a->id, 0);
+        assert(r.window.id == a->id && followRoute(&p, r));
+        assert(p.landing.window == a->id);
+        int air = 0;
+        for (int n = 0; n < 1000 && ledgeMove(p.activity); n++) {
+          assert(!onWall(&p));
+          if (p.activity != LEDGE_READY) {
+            assert(p.activity == (canFly(id) ? LEDGE_FLIGHT : LEDGE_JUMP));
+            assert(!p.support);
+            if (++air == 19) {
+              a->x -= 6;
+              a->r -= 6;
+              a->y += 6;
+            }
+          }
+          advanceSpace(&h, &p, .008f);
+          within(&p);
+        }
+        assert(air > 30 && p.support == a->id && p.y == a->y &&
+               !p.landing.window);
+        assert(fabsf(p.x - (r.toX - 6)) < .01f);
+      }
+      assert(followRoute(&p, acrossScreen(w, &p)));
+      for (int n = 0; n < 1000 && ledgeMove(p.activity); n++) {
+        advanceSpace(&h, &p, .008f);
+        within(&p);
+      }
+      assert(p.support == FLOOR_ID && p.x > 1000 && p.y == 800);
+    }
+  }
+  assert(climbs == 19 && flies == 8);
+  assert(canClimb(MOCHI) && canClimb(MANGO) && canClimb(DOZE));
+  assert(canFly(PUDDLE) && canFly(EMBER) && !canFly(PICKLES));
+  assert(!canClimb(PETER) && !canClimb(CLOVER) && !canClimb(NELLY));
+  puts("PASS 660 moving ledge landings and 330 full screen returns with no "
+       "height or distance cap");
+}
+
+static void routeLoss(void) {
+  for (Species id = MOCHI; id < PET_COUNT; id++) {
+    for (int reason = 0; reason < 5; reason++) {
+      setup(0);
+      p.species = id;
+      p.paused = 1;
+      p.x = 105;
+      w->count = 1;
+      Box a = {690, 180, 1050, 580, 49};
+      w->windows[0] = a;
+      assert(followRoute(&p, ledgeRoute(w, &p, 0, 0)));
+      for (int n = 0; n < 80; n++)
+        advanceSpace(&h, &p, .008f);
+      assert(ledgeMove(p.activity) && !p.support);
+      float x = p.x, y = p.y;
+      if (reason == 0)
+        w->count = 0;
+      else if (reason == 1) {
+        w->windows[1] = a;
+        w->windows[0] = (Box){560, 60, 1100, 296, 50};
+        w->count = 2;
+      } else if (reason == 2)
+        w->windows[0].y += 180;
+      else if (reason == 3)
+        stopPlay(&h.desk.toys, &p);
+      else
+        w->windows[0].r = a.x + 5;
+      advanceSpace(&h, &p, .008f);
+      assert(!ledgeMove(p.activity) && !p.landing.window && !p.support);
+      assert(fabsf(x - p.x) < 1 && fabsf(y - p.y) < 1);
+      for (int n = 0; n < 400 && !p.support; n++)
+        advanceSpace(&h, &p, .008f);
+      assert(p.support && !p.landing.window);
+    }
+  }
+  puts("PASS window close, cover, sudden move, cancellation and resize release "
+       "every flight and jump safely");
+}
+
 static void routes(void) {
   for (int id = 0; id < PET_COUNT; id++)
     for (int side = -1; side <= 1; side += 2) {
@@ -115,6 +271,19 @@ static void routes(void) {
       w->count = 1;
       w->windows[0] = (Box){300, 180, 980, 620, 10};
       Route r = frameRoute(w, &p, w->frames[0]);
+      if (!canClimb(p.species)) {
+        assert(!r.side && !monitorRoute(w, &p).side && !startClimb(w, &p));
+        assert(
+            !followRoute(&p, (Route){.window = w->windows[0], .side = side}));
+        assert(followRoute(&p, outsideRoute(w, &p, 10)));
+        for (int n = 0; n < 800 && p.support != 10; n++) {
+          assert(ledgeMove(p.activity) && !onWall(&p));
+          advanceSpace(&h, &p, .008f);
+          within(&p);
+        }
+        assert(p.support == 10 && p.y == 180 && !p.landing.window);
+        continue;
+      }
       assert(r.side == side && followRoute(&p, r));
       unsigned long long seen = 0;
       for (int n = 0; n < 4000 && (p.activity == APPROACH || onWall(&p)); n++) {
@@ -129,6 +298,7 @@ static void routes(void) {
         assert((seen >> sequence[j]) & 1);
       assert(!onWall(&p) && !p.support);
       setup(0);
+      p.species = (Species)id;
       p.x = side == 1 ? 140 : 1140;
       w->count = 1;
       w->windows[0] = (Box){256, 8, 940, 635, 11};
@@ -147,6 +317,7 @@ static void routes(void) {
       advanceSpace(&h, &p, .008f);
       assert(!p.support && !onWall(&p));
       setup(0);
+      p.species = (Species)id;
       p.x = side == 1 ? 140 : 1140;
       Route screen = monitorRoute(w, &p);
       assert(screen.side == -side && followRoute(&p, screen));
@@ -162,6 +333,7 @@ static void routes(void) {
       assert(grips > 80 && !onWall(&p) && !p.support && p.vx * side > 0);
     }
   setup(0);
+  p.species = MOCHI;
   w->windows[0] = (Box){24, 24, 1256, 624, 10};
   w->count = 1;
   assert(followRoute(&p, frameRoute(w, &p, 10)) && p.route.underneath);
@@ -201,18 +373,25 @@ static void wandering(void) {
       within(q);
       visited |= 1u << q->screen;
       guests += q != &p && q->screen != 0;
+      assert(!onWall(q) || canClimb(q->species));
+      assert(q->activity != APPROACH || canClimb(q->species));
+      assert(q->activity != LEDGE_FLIGHT || canFly(q->species));
       climbs += onWall(q);
     }
     if (i % 5000 == 4999)
       choosePet(&h, &p, (Species)((p.species + 1) % PET_COUNT));
   }
   assert(visited == 15 && guests > 3000 && climbs > 3000);
-  puts("PASS 65 independent pets roamed all four work areas, kept their own "
+  puts("PASS 66 independent pets roamed all four work areas, kept their own "
        "floors and changed leads safely");
 }
 int main(void) {
   srand(8);
   screens();
+  stackedScreens();
+  shortScreens();
+  fullScreenWindows();
+  routeLoss();
   routes();
   wandering();
   return 0;

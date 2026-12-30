@@ -15,7 +15,7 @@ enum {
 static const struct {
   const char *title;
   int seconds;
-} scenes[SCENES] = {{"Window climbing", 6}, {"Catch the cursor", 5},
+} scenes[SCENES] = {{"Window routes", 6},   {"Catch the cursor", 5},
                     {"Chase the laser", 5}, {"Play ball", 6},
                     {"Dinner time", 6},     {"A sleepy stretch", 8},
                     {"Say hello", 4}};
@@ -81,7 +81,7 @@ static void playFrame(int id, int sceneId, int n) {
   int local = n - 10 - id % ROSTER_ROWS;
   float t = local / (float)FPS;
   if (sceneId == CLIMB_SCENE) {
-    if (!local && !startClimb(w, p))
+    if (!local && !followRoute(p, windowRoute(w, p)))
       abort();
     float u = softCurve((t - 2.12f) / 1.33f);
     int dx = (int)roundf(29 * u), dy = (int)roundf(15 * u);
@@ -269,7 +269,7 @@ static void drawGame(int id, int sceneId, int n) {
   World *w = &game->h.desk.world;
   Toys *toys = &game->h.desk.toys;
   const char *caption =
-      sceneId == FRIEND_SCENE ? pets[buddy(id)].name : pets[id].animal;
+      sceneId == FRIEND_SCENE ? pets[buddy(id)].name : compactBreed(id);
   char tag[32];
   if (sceneId == FRIEND_SCENE) {
     snprintf(tag, sizeof tag, "with %s", caption);

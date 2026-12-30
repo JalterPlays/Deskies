@@ -4,7 +4,7 @@ SHELL := /bin/bash
 ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
-HEADERS = performance.h pair_art.h pairing.h search.h attraction_pose.h toychest.h pantry.h extra_tricks.h stride.h silhouettes.h features.h play_pose.h wild_games.h treats.h wild_tricks.h wild_climb.h wild_motion.h wild_face.h wild_body.h markings.h climbing.h screens.h edges.h preferences.h profile_format.h decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h friendship.h bond_art.h tricks.h coats.h poses.h
+HEADERS = performance.h pair_art.h pairing.h search.h attraction_pose.h toychest.h pantry.h extra_tricks.h stride.h silhouettes.h features.h play_pose.h wild_games.h treats.h wild_tricks.h wild_climb.h wild_motion.h wild_face.h wild_body.h markings.h climbing.h screens.h edges.h perches.h preferences.h profile_format.h decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h friendship.h bond_art.h tricks.h coats.h poses.h
 HOME_HEADERS = together.h pair_moves.h pet_rooms.h item_picker.h yards.h horizons.h yard_picker.h extra_scenery.h arcade.h haven.h loom.h ambience.h detail_picker.h room_cards.h room_menu.h studio_art.h retreats.h views.h room_save.h home_rooms.h meals.h favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
 UPDATE_HEADERS = updates.h version.h
 PANEL_HEADERS = river_card.h pair_panel.h pair_controls.h guide.h decor_names.h portraits.h pet_index.h index_art.h settings_page.h roster.h progress_page.h bond_panel.h weight_panel.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
@@ -80,7 +80,7 @@ build/test-catalog: tests/catalog.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) 
 build/test-anatomy: tests/anatomy.c $(HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
-build/test-migration: tests/migration.c tests/fixtures/deskies-v11.bin $(HEADERS) $(HOME_HEADERS) | build
+build/test-migration: tests/migration.c tests/fixtures/deskies-v11.bin tests/fixtures/deskies-v12.bin $(HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-modes: tests/modes.c tests/v10_fixture.h roaming.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
@@ -369,6 +369,7 @@ build/displays.exe: tests/windows_displays.c tests/window_fixture.h tests/save_f
 
 smoke-displays: build/display-fixture.exe build/displays.exe
 	cd build && timeout 120 xvfb-run -a -s '-screen 0 2560x800x24' wine64 displays.exe
+	cd build && timeout 600 xvfb-run -a -s '-screen 0 1280x1600x24' wine64 displays.exe
 
 build/settings.exe: tests/windows_settings.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@

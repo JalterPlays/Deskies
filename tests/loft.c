@@ -28,7 +28,7 @@ static void climbUp(void) {
   for (int i = 0; i < 2100 && p.support != LOFT_ID; i++) {
     assert(frame() == NO_GOAL);
     if (p.activity == CLIMB) {
-      assert(climbingLoft(&p) && p.x == LOFT_LEFT - 45);
+      assert(canClimb(p.species) && goingToLoft(&p) && p.x == LOFT_LEFT - 45);
       if (!(saw & 1)) {
         renderHome(&home, &p, &(HomeUI){0}, .5f);
         saw |= 1;
@@ -36,9 +36,16 @@ static void climbUp(void) {
     }
     if (p.activity == MANTLE)
       saw |= 2;
+    if (p.activity == LEDGE_JUMP || p.activity == LEDGE_FLIGHT) {
+      assert(!canClimb(p.species) && goingToLoft(&p));
+      assert((p.activity == LEDGE_FLIGHT) == canFly(p.species));
+      if (!saw)
+        renderHome(&home, &p, &(HomeUI){0}, .5f);
+      saw |= 4;
+    }
   }
-  assert(saw == 3 && p.support == LOFT_ID && p.base.id == LOFT_ID &&
-         p.y == LOFT_Y);
+  assert(saw == (canClimb(p.species) ? 3 : 4) && p.support == LOFT_ID &&
+         p.base.id == LOFT_ID && p.y == LOFT_Y);
   assert(!p.loftTrip && p.activity == ROAM && p.x > LOFT_LEFT &&
          p.x < LOFT_RIGHT);
 }
@@ -65,7 +72,8 @@ static void entrances(void) {
       climbUp();
       down();
     }
-  puts("PASS 650 loft climbs and returns, floor and sill approaches, all 65 "
+  puts("PASS 660 loft climbs, jumps, flights and returns, floor and sill "
+       "approaches, all 66 "
        "pets and five builds, pause and six loft styles");
 }
 static void saveAndLoad(void) {
@@ -221,10 +229,10 @@ static void actions(int packed) {
         }
       }
   if (packed)
-    puts("PASS 975 visits to a fully occupied loft, every item, all 65 pets "
+    puts("PASS 990 visits to a fully occupied loft, every item, all 66 pets "
          "and all five body shapes");
   else
-    puts("PASS 975 upstairs bed, bowl and ball interactions with editor drags, "
+    puts("PASS 990 upstairs bed, bowl and ball interactions with editor drags, "
          "undo, redo, inactive rooms and restarts");
 }
 static void interrupted(void) {

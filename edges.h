@@ -35,7 +35,7 @@ static inline float underX(const World *w, Box a, int side) {
 }
 static inline Route frameRoute(const World *w, const Pet *p, uintptr_t id) {
   Route best = {0};
-  if (p->support != FLOOR_ID || !id)
+  if (!canClimb(p->species) || p->support != FLOOR_ID || !id)
     return best;
   float distance = INFINITY;
   for (int i = 0; i < w->count; i++) {
@@ -65,7 +65,7 @@ static inline Route frameRoute(const World *w, const Pet *p, uintptr_t id) {
   return best;
 }
 static inline Route monitorRoute(const World *w, const Pet *p) {
-  if (!w->screenCount || p->support != FLOOR_ID ||
+  if (!canClimb(p->species) || !w->screenCount || p->support != FLOOR_ID ||
       w->area.b - w->area.y < 60 * w->scale)
     return (Route){0};
   return (Route){.window = w->area,
@@ -76,6 +76,8 @@ static inline int startClimb(World *w, Pet *p) {
   return followRoute(p, nearestSide(w, p));
 }
 static inline int exploreEdges(World *w, Pet *p) {
+  if (!canClimb(p->species))
+    return 0;
   if (!w->screenCount)
     return startClimb(w, p);
   // Rotate between surfaces, including on a desktop with no other apps.

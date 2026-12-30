@@ -63,9 +63,10 @@ static void connected(Pet p) {
 }
 static void poses(void) {
   static const Activity states[] = {
-      ROAM,        ROAM, NAP,        STRETCH,        CHASE,
-      CLIMB,       EAT,  WATCH_FISH, FURNITURE_JUMP, BAT_DANGLE,
-      CRAWL_UNDER, SWAT, POUNCE,     RETRIEVE};
+      ROAM,           ROAM,       NAP,         STRETCH,
+      CHASE,          CLIMB,      EAT,         WATCH_FISH,
+      FURNITURE_JUMP, BAT_DANGLE, CRAWL_UNDER, SWAT,
+      POUNCE,         RETRIEVE,   LEDGE_READY, LEDGE_JUMP};
   int count = 0;
   for (int id = 0; id < PET_COUNT; id++)
     for (int age = 0; age < AGE_COUNT; age++)
@@ -90,6 +91,13 @@ static void poses(void) {
                        .care = {.weight = 50 * weight}};
               if (j == 1 || a == CHASE || a == RETRIEVE)
                 q.vx = 80;
+              if (a == LEDGE_READY)
+                q.elapsed = phase * windup(q.species);
+              if (a == LEDGE_JUMP) {
+                q.activity = canFly(q.species) ? LEDGE_FLIGHT : LEDGE_JUMP;
+                q.support = 0;
+                q.route.duration = 2.3f;
+              }
               if (a == FURNITURE_JUMP) {
                 q.support = 0;
                 q.visit.progress = phase;
@@ -161,7 +169,7 @@ static void checkVariations(void) {
           memcpy(canvas[next++], pixels, sizeof pixels);
         }
   }
-  puts("PASS 90 visually distinct combinations per Deskie across 5,850 coat, "
+  puts("PASS 90 visually distinct combinations per Deskie across 5,940 coat, "
        "age and weight selections");
 }
 int main(void) {

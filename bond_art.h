@@ -106,7 +106,8 @@ static void sitTogether(Pet p, int x, int dip, int lean, Face mood,
   tail(x - 5, 39, 3, 46, 5, 32 - sway);
   seatedLegs(x - 6, x + 6, 46);
   body(x - 1, 34 + dip / 2, 11, 10);
-  oval(x + 2, 36 + dip / 2, 6 + brush.size, 7 + brush.size / 2, 'w');
+  oval(x + 2, 36 + dip / 2, 6 + brush.size, 7 + brush.size / 2,
+       p.species == PETER ? '5' : 'w');
   paw(x - 6, 46);
   paw(x + 6, 46);
   scarf(x + lean, y + 16);
@@ -319,6 +320,19 @@ static void specialPlay(Pet p) {
   int raise = roundf(13 * arc);
   int x = 17, hand = 31 + roundf(4 * arc), y = 37 - raise;
   Face mood = arc > .42f ? LOOK_UP : (u > .82f ? SMILE : BRIGHT);
+  if (p.species == PETER) {
+    int pull = roundf(5 * arc);
+    int jaw = 28 + dip - pull;
+    sitTogether(p, 24 - pull, dip - pull, 0, arc > .45f ? HUNT : BRIGHT, 0);
+    for (int s = -1; s <= 1; s += 2) {
+      limb(24 + s * 6 - pull, 34 - pull, 25 + s * 7, 43, 'o');
+      paw(25 + s * 7, 46);
+    }
+    tugRope(24 - pull, 39 + pull / 2, jaw + (p.stage == AGE_BABY));
+    if (pull == 5)
+      fleck(42, jaw - 7, 'y');
+    return;
+  }
   if (p.species == BAMBOO && arc > .5f)
     mood = SMILE;
   if (p.species == EMBER && u > 0 && u < .42f)

@@ -372,7 +372,7 @@ static void extension(void) {
   assert(resizeRoom(&home, &p, 0));
   bounds(&s->world, &p);
   assert(home.decor.rugX == 230 && home.room.toys.food == 1);
-  puts("PASS eight pages, favorite finder for 65 pets, view undo, six-piece "
+  puts("PASS eight pages, favorite finder for 66 pets, view undo, six-piece "
        "drags, overflow protection and safe shrinking");
 }
 static void allPairs(void) {
@@ -431,7 +431,7 @@ static void wingVisits(void) {
       count++;
     }
   assert(count == PET_COUNT * (FURNITURE_COUNT - AQUARIUM + 1));
-  puts("PASS 4,160 visits at the far edge of a wide room, all 65 pets and "
+  puts("PASS 4,224 visits at the far edge of a wide room, all 66 pets and "
        "every activity, with exactly one goal per visit");
 }
 static void travelAndExplore(void) {
@@ -489,7 +489,7 @@ static void travelAndExplore(void) {
     control(UI_BALL);
     assert(goToRoom(&home, &p, 1) && !s->toys.focus && !visiting(&p));
   }
-  puts("PASS 65 wide-room departures and returns, room changes outdoors, "
+  puts("PASS 66 wide-room departures and returns, room changes outdoors, "
        "automatic exploration and care and drag locks");
 }
 static void reject(int offset, int value) {
@@ -535,8 +535,10 @@ static void invalid(void) {
   reject(EXTRA_LAYOUTS + 36, STYLE_COUNT);
   reject(EXTRA_LAYOUTS + 40, FURNITURE_COUNT);
   reject(EXTRA_LAYOUTS + ROOM_LAYOUT_SIZE + 1, 1);
-  reject(ADOPTED_EXTRA, 3);
-  reject(INVITED_EXTRA, 2);
+  // Set one bit past the current roster. Both Yuzu and Peter are valid.
+  int unknownPet = 1 << (PET_COUNT - V11_PETS);
+  reject(ADOPTED_EXTRA, stored.bytes[ADOPTED_EXTRA] | unknownPet);
+  reject(INVITED_EXTRA, unknownPet);
   reject(SOCIAL_PREF_AT, 2);
   reject(PERFORMANCE_AT, PERFORMANCE_COUNT);
   reject(LIMIT_AT, PET_COUNT + 1);
@@ -604,7 +606,7 @@ static void details(void) {
                sizeof print[0][0]);
       for (int previous = 0; previous < coat; previous++)
         assert(memcmp(print[previous], print[coat], sizeof print[0]));
-      makeCard(&cards[0][1], &home.decor, &home.room.toys);
+      makeCard(&cards[0][1], &home.decor, &home.room.toys, p.species);
       assert(sameDecor(&cards[0][1].look, &home.decor));
     }
   }
@@ -613,7 +615,7 @@ static void details(void) {
   assert(roomDecor(&home, 1)->portrait == PET_COUNT - 1 &&
          roomDecor(&home, 1)->portraitCoat == COAT_COUNT - 1);
   assert(!home.decor.detail[WALL_PRINT]);
-  puts("PASS 36 finishing touches, undo and redo, all 195 permanent portraits "
+  puts("PASS 36 finishing touches, undo and redo, all 198 permanent portraits "
        "and thumbnail refreshes");
   e.active = 0;
 }
@@ -770,7 +772,7 @@ static void pinTests(void) {
   // Even a syntactically valid room number must belong to an owned pet.
   r->pinned[MOCHI] = 1;
   assert(!validPins(r, home.family.adopted & ~petBit(MOCHI)));
-  puts("PASS 65 independent room pins, doorway hops, paused and outdoor "
+  puts("PASS 66 independent room pins, doorway hops, paused and outdoor "
        "switching, Send Home, deletion and mode changes");
 }
 
@@ -892,8 +894,8 @@ static void rideTests(void) {
       }
   }
   assert(kinds == 10 && runs == 2 * PET_COUNT * kinds && covered > runs / 2);
-  puts("PASS 1,300 real arrivals and pointer masks on all 10 layered rides and "
-       "perches, 65 species at both weight limits");
+  puts("PASS 1,320 real arrivals and pointer masks on all 10 layered rides and "
+       "perches, 66 species at both weight limits");
 }
 static void scenicMotion(void) {
   setup(1, PEARL);
@@ -1032,7 +1034,7 @@ static void petDesigns(void) {
   assert(p.species == MOCHI && home.family.adopted == petBit(MOCHI) &&
          home.decor.portrait == ASTRA &&
          !strcmp(home.rooms.slots[1].name, petRooms[ASTRA].name));
-  puts("PASS 65 pet rooms with 195 coat previews, all 65 furniture types, "
+  puts("PASS 66 pet rooms with 198 coat previews, all 65 furniture types, "
        "pins, locked pets, duplicate names, expansion and reloads");
 }
 int main(void) {

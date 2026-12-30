@@ -30,7 +30,7 @@ static int hasTitle(const char *needle, int limit) {
 static int pickPet(int id) {
   click(panel, PETS);
   click(panel, FIND);
-  if (!hasTitle("65 matches", 2500) ||
+  if (!hasTitle("66 matches", 2500) ||
       !IsWindowVisible(GetDlgItem(panel, petRowId(id, 0))))
     return 0;
   click(panel, petRowId(id, 0));
@@ -53,7 +53,7 @@ static const char *napName(int k) {
          : k == FIRE_NEST   ? "Cozy nest"
                             : "Sofa snooze";
 }
-static int play(int k) {
+static int play(Species id, int k) {
   press('V');
   if (napSpot(k)) {
     if (!hasTitle(napName(k), 10000) || !label(panel, BED_ACTION, L"Wake up"))
@@ -75,7 +75,9 @@ static int play(int k) {
   if (!hasTitle("Jumping down", 18000) || !hasTitle("Feeling loved", 6500))
     return 0;
   press('U');
-  if (!waitHomeTitle(L"Deskies Home - Climbing to loft") ||
+  if (!waitHomeTitle(canClimb(id) ? L"Deskies Home - Climbing to loft"
+                     : canFly(id) ? L"Deskies Home - Flying to loft"
+                                  : L"Deskies Home - Jumping to loft") ||
       !waitHomeTitle(L"Deskies Home - Loft"))
     return 0;
   press('U');
@@ -116,7 +118,7 @@ static int favoriteTours(void) {
     setRoomSize(&want.decor, 1);
     CHECK(windowSize(1, 0) && currentSave() &&
           sameDecor(&want.decor, &saved.decor) && saved.rooms.pinned[id] == 2);
-    CHECK(play(favoriteOf(id)));
+    CHECK(play(id, favoriteOf(id)));
     if (i % 8 == 7) {
       CHECK(quit() && launch(1) && currentSave() && windowSize(1, 0) &&
             sameDecor(&want.decor, &saved.decor));
@@ -131,12 +133,12 @@ static int favoriteTours(void) {
           !saved.rooms.pinned[id] && saved.family.adopted == EVERY_PET);
     click(room, MAP + MC_GO);
     CHECK(!shown(MAP + MC_SIZE));
-    printf("PASS %2d / 65    %-10s    %-16s   %s\n", i + 1, pets[id].name,
+    printf("PASS %2d / 66    %-10s    %-16s   %s\n", i + 1, pets[id].name,
            want.name, visitHint(favoriteOf(id)));
   }
   CHECK(quit());
   printf("PASS %d Free Play selections with coat, matching expanded room, pin, "
-         "favorite played to completion and round trip up the ladder\n",
+         "favorite played to completion and round trip to the loft\n",
          PET_COUNT);
   rc = 0;
 cleanup:
@@ -217,11 +219,11 @@ static int allDesigns(void) {
           windowSize(0, 0));
     click(room, ROOMS);
     CHECK(!shown(MAP + MC_SIZE));
-    printf("PASS %2d / 89   %2d   %s  %s\n", pass + 1, step, want.name,
+    printf("PASS %2d / 90   %2d   %s  %s\n", pass + 1, step, want.name,
            pass % 8 == 7 ? "restarted" : "");
   }
   CHECK(quit());
-  puts("PASS Windows picker all 89 saved designs, expansions, pins, removals, "
+  puts("PASS Windows picker all 90 saved designs, expansions, pins, removals, "
        "11 restarts and unowned-pet adoption guards");
   status = 0;
 cleanup:
@@ -283,12 +285,12 @@ static void chooseAction(int row) {
   sendPetKey(VK_RETURN);
 }
 static int runWall(int d, int id) {
-  // Left and right approach, move after a real grip, move again on
-  // the top and hide. The window is 260 by 425 logical screen pixels.
+  // Move during the climb, jump or flight, again once perched, then hide.
   enum { W = 260, H = 425 };
   int left = d > 0 ? 495 : 220, top = 340, firstEdge = left + (d > 0 ? 0 : W);
   int x = -1, y = -1, prev = 800, first = 0, later = 0, shifted = 0, landed = 0;
   int barX = firstEdge - 45 * d;
+  int climb = canClimb((Species)id), required = climb ? 8 : 3;
   if (!SetWindowPos(wall, HWND_TOPMOST, left, top, W, H,
                     SWP_SHOWWINDOW | SWP_NOACTIVATE))
     return 0;
@@ -300,13 +302,17 @@ static int runWall(int d, int id) {
     pumpEvents();
     if (!getPos(&x, &y))
       return 0;
-    if (y >= top + 106 && y <= top + H - 28 && x == barX && y < prev) {
+    // A jump continues rising beyond the title bar. Count that part of
+    // the arc too. A climber must be in contact with the wall itself.
+    int rising = climb ? y >= top + 106 && y <= top + H - 28 && x == barX
+                       : y > 0 && y < 800;
+    if (rising && y < prev) {
       if (!shifted)
         first++;
       else
         later++;
     }
-    if (!shifted && first >= 8 && y < top + 300) {
+    if (!shifted && first >= required && y < top + 300) {
       left += d * 18;
       top -= 12;
       barX += d * 18;
@@ -322,7 +328,7 @@ static int runWall(int d, int id) {
       landed = 0;
     prev = y;
   } while (GetTickCount64() < until);
-  if (landed < 8 || first < 8 || later < 8) {
+  if (landed < 8 || first < required || later < required) {
     WCHAR title[256] = {0};
     GetWindowText(panel, title, 256);
     fprintf(stderr,
@@ -370,16 +376,16 @@ static int desktopClimbs(void) {
     current = i;
     CHECK(pickPet(id) && stableAt(-1, 800) && getPos(&x, &y));
     int first = x > 488 ? -1 : 1;
-    printf("Climbing %d %s at %d,%d\n", i + 1, pets[id].name, x, y);
+    printf("Window route %d %s at %d,%d\n", i + 1, pets[id].name, x, y);
     CHECK(runWall(first, id));
     CHECK(runWall(-first, id));
-    printf("PASS %2d / 65   %-10s   both climbs on moving windows, two perches "
+    printf("PASS %2d / 66   %-10s   both routes on moving windows, two perches "
            "and falls\n",
            i + 1, pets[id].name);
   }
   CHECK(quit());
-  printf("PASS %d desktop pets, %d window climbs and perches, %d movements "
-         "during climbs and rides, %d releases, %d distinct rising samples\n",
+  printf("PASS %d desktop pets, %d window routes and perches, %d movements "
+         "during ascents and rides, %d releases, %d distinct rising samples\n",
          PET_COUNT, landCount, shiftCount, fallCount, riseCount);
   rc = 0;
 cleanup:

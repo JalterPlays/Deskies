@@ -316,6 +316,7 @@ static const char *mealButton(char label[24], const PanelState *ui,
     return mealLabel(p, t);
   return label;
 }
+static void activityIcon(Species id, BondAction k, int x, int y);
 static void toyButton(Control k, const Pet *p, const Toys *t,
                       const PanelState *ui) {
   static const int colors[][3] = {{0xffedb1, 0xffda85, 0xe59c62},
@@ -336,6 +337,13 @@ static void toyButton(Control k, const Pet *p, const Toys *t,
   uiRound(x + 1, y + 1, r.w - 2, h - 2, 2, c[2]);
   uiRound(x + 1, y + 1, r.w - 2, h - 5 + d, 2, hot ? HILITE : c[0]);
   uiRound(x + 2, y + 3, r.w - 4, h - 8 + d, 1, hot ? c[0] : c[1]);
+  if (k == UI_FEED) {
+    Species id = mealPet(t, p->species);
+    activityIcon(id, SNACK, x + 12, y + 12);
+    uiText(x + 22, y + 3, text, 1, 0, INK);
+    uiText(x + 22, y + 13, bondName(id, SNACK), 1, 0, 0x77384b);
+    return;
+  }
   if (active) {
     uiRound(x + r.w - 9, y + 4, 5, 5, 1, k == UI_LASER ? 0xea4664 : OUTLINE);
     uiBox(x + r.w - 8, y + 5, 2, 1, HILITE);
@@ -363,6 +371,9 @@ static void arrangeButton(Control k, const Toys *t, const PanelState *ui) {
   int x = b.x + (b.w - textSpan(label, 1, 0)) / 2;
   uiText(x, b.y + 4 + d, label, 1, 0, ok ? INK : set ? 0x476852 : 0x946959);
 }
+static const char *trickButton(Species id) {
+  return id == PETER ? "Bow" : pets[id].trick;
+}
 static void homeButton(Control k, const PanelState *ui, Species id) {
   ButtonRect b = buttons[k];
   int plain = k == UI_HOME, hot = ui->hot == k, d = ui->pressed == k ? 2 : 0;
@@ -380,7 +391,7 @@ static void homeButton(Control k, const PanelState *ui, Species id) {
   uiRound(b.x + 1, y + 1, b.w - 2, b.h - 5, 2, HILITE);
   uiRound(b.x + 2, y + 3, b.w - 4, b.h - 8, 1, hot ? HILITE : base);
   if (k == UI_TRICK) {
-    const char *name = pets[id].trick;
+    const char *name = trickButton(id);
     int width = textSpan(name, 1, 0);
     int star = width < 32;
     int left = b.x + (b.w - width - 10 * star) / 2;

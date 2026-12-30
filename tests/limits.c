@@ -83,7 +83,7 @@ static void range(void) {
   }
   home.prefs.maxOut = PET_COUNT + 1;
   assert(!validPrefs(&home.prefs));
-  puts("PASS all limits 1 through 65 up and down with lead changes, full "
+  puts("PASS all limits 1 through 66 up and down with lead changes, full "
        "invitations, saves and UI counts");
 }
 static void social(void) {
@@ -173,7 +173,7 @@ static void changeDuringDinner(void) {
     checkSeats(petLimit(&home.prefs));
   }
   assert(!s->toys.round.total && served == (petBit(10) - 1));
-  puts("PASS Feed All snapshots ten out of 65, then changes limits without "
+  puts("PASS Feed All snapshots ten out of 66, then changes limits without "
        "losing or duplicating servings");
 }
 static void clearRotatingMeal(void) {

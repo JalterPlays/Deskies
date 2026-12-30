@@ -125,7 +125,84 @@ static void invalid(int offset, uint8_t value) {
   assert(decodeSession(bad, sizeof bad, &h, &lead) == RECORD_INVALID);
   assert(!memcmp(&copy, &h, sizeof h) && !memcmp(&p, &lead, sizeof p));
 }
+// The v0.12.10 encoder at 9478bc6 wrote this fixture. Both profiles own
+// Yuzu, with different pins and coats. Free Play has 65 pending servings.
+static void verifyV12(int freeMode) {
+  assert(h.freePlay == freeMode && h.behind && h.rooms.count == 16);
+  assert(h.prefs.display == ALL_SCREENS && h.prefs.manualPairs &&
+         h.prefs.performance == PERF_SAVER && petLimit(&h.prefs) == 17 &&
+         !strcmp(h.prefs.ignored[0], "IgnoreOverlay.exe"));
+  assert(!h.rooms.pinned[PETER] && !h.desk.toys.round.left[PETER] &&
+         !(h.family.company & petBit(PETER)));
+  assert(h.rooms.pinned[YUZU] == (freeMode ? 8 : 16));
+  if (freeMode) {
+    assert(lead.species == ASTRA && h.family.adopted == EVERY_PET);
+    assert(lifeStage(&h.progress.pets[PETER]) == AGE_ADULT &&
+           bondAvailable(h.progress.pets[PETER].bond, SPECIAL));
+    assert(h.family.company & petBit(YUZU));
+    assert(h.progress.pets[YUZU].coat == 1 &&
+           lifeStage(&h.progress.pets[YUZU]) == AGE_TEEN);
+    assert(h.desk.toys.round.total == V12_PETS &&
+           h.desk.toys.round.left[YUZU] == 2);
+  } else {
+    assert(lead.species == YUZU && h.family.adopted == petBit(PETER) - 1);
+    assert(lead.care.hunger == 16.75 && lead.care.weight == -81 &&
+           h.progress.pets[YUZU].active == 851 && lead.coat == 2);
+    assert(h.decor.portrait == YUZU && h.decor.portraitCoat == 2 &&
+           h.progress.coins == 114);
+  }
+}
+static void fromV12(void) {
+  uint8_t data[HOME_V12_SIZE];
+  FILE *f = fopen("tests/fixtures/deskies-v12.bin", "rb");
+  assert(f && fread(data, sizeof data, 1, f) == 1 && fgetc(f) == EOF);
+  fclose(f);
+  assert(data[7] == 12 && data[V12_PROFILE_SIZE + 7] == 12);
+  for (int active = 0; active < 2; active++) {
+    h = (Home){.desk.world = world};
+    assert(decodeSession(data, sizeof data, &h, &lead) == RECORD_OK);
+    verifyV12(active);
+    reload();
+    verifyV12(active);
+    switchGame();
+    verifyV12(!active);
+    reload();
+    verifyV12(!active);
+    if (!active)
+      switchGame();
+    assert(unlockPet(&h, &lead, PETER) && h.progress.coins == 89);
+    h.rooms.pinned[PETER] = 4;
+    h.progress.pets[PETER].coat = 1;
+    lead.care.weight = 45;
+    reload();
+    assert(lead.species == PETER && h.family.adopted == EVERY_PET &&
+           lead.coat == 1 && lead.care.weight == 45);
+    assert(h.rooms.pinned[YUZU] == 16 && h.rooms.pinned[PETER] == 4);
+    switchGame();
+    verifyV12(1);
+    uint8_t tmp[V12_PROFILE_SIZE];
+    memcpy(tmp, data, sizeof tmp);
+    memcpy(data, data + sizeof tmp, sizeof tmp);
+    memcpy(data + sizeof tmp, tmp, sizeof tmp);
+    put32(data + sizeof data - 4, checksumBytes(data, sizeof data - 4));
+  }
+  // A v12 file can't claim ownership, a portrait or a limit for pet 66.
+  int offsets[] = {ADOPTED_EXTRA, ROOM_DETAILS + 30, V12_PINS_AT,
+                   HOME_V12_SIZE - 5};
+  int values[] = {3, PETER, MAX_ROOMS + 1, PET_COUNT};
+  for (unsigned i = 0; i < sizeof offsets / sizeof offsets[0]; i++) {
+    uint8_t bad[HOME_V12_SIZE];
+    memcpy(bad, data, sizeof bad);
+    bad[offsets[i]] = values[i];
+    put32(bad + sizeof bad - 4, checksumBytes(bad, sizeof bad - 4));
+    assert(decodeSession(bad, sizeof bad, &h, &lead) == RECORD_INVALID);
+    verifyV12(1);
+  }
+  puts("PASS v0.12.10 migration in both orders, settings, Yuzu's pins, "
+       "partial portions and Peter in Free Play and Progression");
+}
 int main(void) {
+  fromV12();
   FILE *f = fopen("tests/fixtures/deskies-v11.bin", "rb");
   assert(f && fread(legacy, 1, sizeof legacy, f) == sizeof legacy &&
          fgetc(f) == EOF);
@@ -167,7 +244,7 @@ int main(void) {
   h.progress.pets[YUZU] =
       (Growth){.bond = 24, .coat = 2, .keepsakes = 15, .active = 851};
   reload();
-  assert(h.family.adopted == EVERY_PET && lead.species == YUZU &&
+  assert(h.family.adopted == petBit(PETER) - 1 && lead.species == YUZU &&
          lead.care.hunger == 16.75 && lead.care.weight == -81 &&
          lead.care.happiness == 89 && lead.care.energy == 52 &&
          lead.coat == 2 && h.progress.pets[YUZU].active == 851 &&

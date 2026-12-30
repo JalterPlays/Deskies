@@ -34,8 +34,12 @@ static void adoptAndSave(void) {
     assert(p.species == (Species)i && (f->adopted & petBit(p.species)));
     if (i)
       assert(!memcmp(&p.care, &(Care)INITIAL_CARE, sizeof(Care)));
-    p.care = values[i] =
-        (Care){35 + i + .25, 96 - i + .5, 24 + i * .625, (i - 31) * 2.875};
+    // Keep every synthetic meter in range as more pets join the roster.
+    double u = (double)i / (PET_COUNT - 1);
+    p.care = values[i] = (Care){.hunger = .25 + 99 * u,
+                                .happiness = 96.5 - 90 * u,
+                                .energy = 24 + 50 * u,
+                                .weight = -92.25 + 184.5 * u};
   }
   assert(f->adopted == EVERY_PET);
   for (int id = 0; id < PET_COUNT; id++) {
@@ -61,7 +65,7 @@ static void adoptAndSave(void) {
       assert(!(loaded.family.company & petBit(lead.species)));
     }
   }
-  puts("PASS adopt and switch all 65 ways, 260 independent fractional "
+  puts("PASS adopt and switch all 66 ways, 264 independent fractional "
        "meters, invitation masks and exact reloads");
   SessionRecord record;
   setup(1, MOCHI);
@@ -124,7 +128,7 @@ static void portraitTests(void) {
   for (int i = 0; i < PET_COUNT; i++) {
     setup(1, (Species)i);
     assert(textSpan(pets[i].name, 2, 1) + 70 < buttons[UI_PETS].x);
-    assert(textSpan(pets[i].trick, 1, 0) + 6 <= buttons[UI_TRICK].w);
+    assert(textSpan(trickButton((Species)i), 1, 0) + 6 <= buttons[UI_TRICK].w);
     PanelState ui = {.adopted = EVERY_PET,
                      .company = EVERY_PET ^ petBit(p.species),
                      .page = PETS_PAGE,
@@ -218,7 +222,7 @@ static void ordinaryPlay(void) {
       waitFor(ROAM);
       assert(!s->toys.carrying && s->toys.hits == 2);
     }
-  puts("PASS all 65 at Home and on desktop, hungry, sleepy and bored "
+  puts("PASS all 66 at Home and on desktop, hungry, sleepy and bored "
        "decisions, eating, bed, stretching, petting, laser, cursor and ball");
 }
 static void fetch(void) {
@@ -268,11 +272,12 @@ static void climbsAndTricks(void) {
       w->count = 2;
       p.x = 320;
       if (scenario == 0) {
-        assert(startClimb(w, &p));
-        waitFor(CLIMB);
+        assert(followRoute(&p, windowRoute(w, &p)));
+        waitFor(canClimb(id) ? CLIMB : canFly(id) ? LEDGE_FLIGHT : LEDGE_JUMP);
         w->windows[0].x += 10;
         w->windows[0].r += 10;
-        waitFor(MANTLE);
+        if (canClimb(id))
+          waitFor(MANTLE);
         waitFor(ROAM);
         assert(p.support == 91);
       } else {
@@ -284,7 +289,7 @@ static void climbsAndTricks(void) {
       control(UI_TRICK);
       assert(p.activity == TRICK);
       assert(!strcmp(activityText(&p, &s->toys), pets[id].doing));
-      int dest = canFly(id) ? 1 : 0;
+      int dest = fliesDuringTrick(id) ? 1 : 0;
       assert(p.trick.support == w->windows[dest].id);
       tick(90);
       render(p);
@@ -323,8 +328,9 @@ static void climbsAndTricks(void) {
     waitFor(ROAM);
     assert(p.nextTrick >= p.time + 20);
   }
-  puts("PASS moving window climbs, queued and automatic tricks, ledge moves, "
-       "disappearing targets, mid-trick meals and seven flying species");
+  puts("PASS moving window climbs, leaps and flights, queued and automatic "
+       "tricks, ledge moves, "
+       "disappearing targets, mid-trick meals and seven flying tricks");
 }
 // Petting a Deskie or switching leads at the top of a leap should
 // release the pose to gravity from its current height.
@@ -406,7 +412,7 @@ static void allFurniture(void) {
     }
   assert(completed == 3 * (FURNITURE_COUNT - 1) * PET_COUNT);
   puts(
-      "PASS 12,480 visits to all interactive pieces and the hanging ball, both "
+      "PASS 12,672 visits to all interactive pieces and the hanging ball, both "
       "walls, occupied moves and switching during visits");
 }
 static void roundTrip(void) {
@@ -490,7 +496,7 @@ static void social(void) {
   tick(1100);
   assert(!memcmp(frozen, f->members, sizeof frozen));
   puts("PASS mutual greeting, happiness, in-place handoff, two minutes with "
-       "all 65 and closed windows, frozen absent pets");
+       "all 66 and closed windows, frozen absent pets");
 }
 static void shareToys(void) {
   for (Layer toy = BED; toy <= BALL; toy++)

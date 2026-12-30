@@ -190,6 +190,8 @@ static void baseFace(int x, int y, Face mood, int glanceX, int glanceY) {
 // Put growth details on the moving head, including during tricks and naps.
 // All silhouettes keep the same foot and toy contact points.
 static void aimFace(int x, int y, Face mood, int glanceX, int glanceY) {
+  if (brush.id == PETER)
+    x = (int)clamp(x, 19, 28);
   baseFace(x, y, mood, glanceX, glanceY);
   switch (brush.stage) {
   case AGE_BABY:
@@ -360,7 +362,7 @@ static void seated(Pet p) {
   }
   body(20, 33 - bob, 11, 12);
   body(17, 39, 9, 7);
-  oval(26, 34 - bob, 5, 8, 'w');
+  oval(26, 34 - bob, 5, 8, p.species == PETER ? '5' : 'w');
   paw(18, 46);
   limb(24, 32, 25, 43, 'o');
   paw(25, 46);
@@ -494,7 +496,7 @@ static void standing(Pet p) {
   int belly = brush.size;
   int chest = belly ? 6 - young / 2 + belly : 6;
   oval(27 - abs(belly), y + 1, 5 + (belly > 0 ? 2 * belly : belly), chest,
-       campSpecies(p.species) ? '5' : 'w');
+       campSpecies(p.species) || p.species == PETER ? '5' : 'w');
   for (int i = -1; i <= 1; i += 2) {
     int x = (i < 0 ? 15 : 28) + (a + brush.size + longBack * 3) * i;
     int foot = 46 - (run && a * i < 0 ? 3 : 0) - (air ? 3 : 0);
@@ -552,9 +554,10 @@ static void eatPose(Pet p) {
   limb(23, 37, 24, 43, 'o');
   paw(24, 46);
   scarf(23, 30 + dip / 2);
-  face(30 + dip / 2, 12 + dip, dip > 4 ? DREAM : BRIGHT);
+  int head = p.species == PETER ? 28 : 30 + dip / 2;
+  face(head, 12 + dip, dip > 4 ? DREAM : BRIGHT);
   if (dip > 4)
-    draw(30 + dip / 2 - 1, 28 + dip, "#h#", ".p.");
+    draw(head - 1, 28 + dip, "#h#", ".p.");
   if (phase > .67f) {
     int u = (int)((phase - .67f) * 24);
     oval(40 + u / 2, 27 - u, 1, 1, 'n');
@@ -599,6 +602,11 @@ static inline void render(Pet p) {
            p.activity == TOWER_SCRAMBLE ||
            (p.activity == TOWER_PULL && p.visit.progress < .51f))
     climbPose(p);
+  else if (p.activity == LEDGE_READY) {
+    float t = clamp(p.elapsed / windup(p.species), 0, 1);
+    jumpPose(0, 0, sinf(t * 3.14159265f));
+  } else if (p.activity == LEDGE_FLIGHT || p.activity == LEDGE_JUMP)
+    jumpPose(1, ledgeProgress(&p), 0);
   else if (p.activity == TOWER_SPRING || p.activity == TANK_JUMP ||
            p.activity == FURNITURE_JUMP || p.activity == VISIT_LAND ||
            p.activity == VISIT_RETURN)

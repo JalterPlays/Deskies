@@ -528,6 +528,10 @@ static inline void greetings(Home *h, Pet *lead, float dt) {
 // choose different places. Reservations disappear when a route ends.
 static inline Perch reservation(const World *w, const Pet *other) {
   Perch a = other->landing;
+  // The pet still has its feet on the old surface during the crouch.
+  // Reserve its intended perch now, before a friend picks the same one.
+  if (ledgeMove(other->activity))
+    return a.window == FLOOR_ID ? (Perch){0} : a;
   if (other->activity == APPROACH || onWall(other)) {
     int d = other->route.side;
     Box window = other->route.window;

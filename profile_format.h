@@ -53,6 +53,13 @@ enum {
   ADOPTED_EXTRA = V11_PROFILE_SIZE,
   INVITED_EXTRA = ADOPTED_EXTRA + 1,
   BONUS_PETS_AT = INVITED_EXTRA + 1,
+  V12_PETS = 65,
+  V12_PINS_AT = BONUS_PETS_AT + (V12_PETS - V11_PETS) * NEW_PET_SIZE,
+  V12_PROFILE_SIZE = V12_PINS_AT + V12_PETS - V11_PETS,
+  HOME_V12_SIZE = 2 * V12_PROFILE_SIZE + 8 + MAX_IGNORED * APP_NAME_BYTES + 3 +
+      4,
+  // v13 keeps the v12 masks and Yuzu record. The pin array follows all
+  // of the new pet records, and shared settings still follow both modes.
   BONUS_PINS_AT = BONUS_PETS_AT + (PET_COUNT - V11_PETS) * NEW_PET_SIZE,
   PROFILE_SIZE = BONUS_PINS_AT + PET_COUNT - V11_PETS,
   DISPLAY_AT = 2 * PROFILE_SIZE,
@@ -62,7 +69,7 @@ enum {
   LIMIT_AT = PERFORMANCE_AT + 1,
   SESSION_CHECK = LIMIT_AT + 1,
   SESSION_SIZE = SESSION_CHECK + 4,
-  SESSION_VERSION = 12
+  SESSION_VERSION = 13
 };
 typedef struct {
   uint8_t bytes[PROFILE_SIZE];

@@ -132,8 +132,8 @@ static void refreshHomeAt(int force, const RECT *position) {
                              ? activityText(v->pet, &h->room.toys)
                              : NULL;
   if (!planningHome() && h->indoors && h->decor.wide && !h->trip.active) {
-    if (climbingLoft(v->pet))
-      reported = "Climbing to loft";
+    if (goingToLoft(v->pet))
+      reported = loftStatus(v->pet->species);
     else if (v->pet->support == LOFT_ID && v->pet->activity == ROAM)
       reported = "Loft";
   }

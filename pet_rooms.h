@@ -93,6 +93,7 @@ static const PetRoom petRooms[PET_COUNT] = {
     [ONYX] = {"Onyx's Oasis", PLAINS, ZEN_FOUNTAIN, 17, 6, 17, 17, 3, 2},
     [YUKI] = {"Yuki's Shrine", FIRST_YARD + GLOW_WOOD - 1, KOI_BRIDGE, 19, 10,
               19, 10, 3, 1},
+    [PETER] = {"Peter's Parlor", BLOSSOM, SOFA, 8, 4, 11, 7, 0, 2},
     [YUZU] = {"Yuzu's Brook", FIRST_YARD + BROOK - 1, PICNIC, 10, 4, 4, 11, 4,
               4},
     [ASTRA] = {"Astra's Orbit", FIRST_YARD + CLOUD_BANK - 1, TELESCOPE, 14, 9,

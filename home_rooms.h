@@ -367,7 +367,7 @@ static inline int resizeRoom(Home *h, Pet *p, int wide) {
     for (int i = 0; i < PET_COUNT; i++)
       if (guestVisible(h, i)) {
         Pet *q = &h->family.members[i];
-        if (!wide && (climbingLoft(q) || q->support == LOFT_ID ||
+        if (!wide && (goingToLoft(q) || q->support == LOFT_ID ||
                       (visiting(q) && q->x > ROOM_W - 72))) {
           if (h->family.borrower == i + 1)
             endFriendTurn(h, p->time);

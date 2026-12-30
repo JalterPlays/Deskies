@@ -152,6 +152,7 @@ int main(void) {
   CHECK(checkMap(MAP_ADD, 0) && label(room, MAP + MC_PETS, L"Room themes"));
   click(room, MAP + MC_PREV);
   CHECK(waitLabel(MAP + MC_FIRST, L"65. Yuzu's Brook") &&
+        waitLabel(MAP + MC_FIRST + 1, L"66. Peter's Parlor") &&
         !shown(MAP + MC_LAST));
   click(room, MAP + MC_PREV);
   CHECK(waitLabel(MAP + MC_LAST, L"64. Astra's Orbit"));

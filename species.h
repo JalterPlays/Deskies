@@ -67,6 +67,7 @@ typedef enum {
   YUKI,
   ASTRA,
   YUZU,
+  PETER,
   PET_COUNT
 } Species;
 // Keep species IDs stable across adoption, invitations, meals and room pins.
@@ -220,6 +221,8 @@ static const Personality pets[PET_COUNT] = {
                1.09f, 34, 0xbdc8ff},
     [YUZU] = {"Yuzu", "Capybara", "Duck taxi", "Duck taxi!", "Duck aboard",
               .83f, .89f, 44, 0xfbc960},
+    [PETER] = {"Peter", "Cavalier King Charles Spaniel", "Royal bow", "Bowing!",
+               "Happy wags!", 1.08f, 1.13f, 33, 0xffac87},
 };
 
 // Species IDs are permanent. The roster can group new breeds without
@@ -291,6 +294,7 @@ static const unsigned petTier[PET_COUNT] = {
     [YUKI] = 7,
     [ASTRA] = 7,
     [YUZU] = 5,
+    [PETER] = 2,
 };
 static const Species rosterOrder[PET_COUNT] = {
     MOCHI,  BISCUIT, SUNNY,  CLOVER, MAPLE,  BAMBOO, PICKLES, EMBER,  MISO,
@@ -300,7 +304,7 @@ static const Species rosterOrder[PET_COUNT] = {
     WAFFLE, FIFI,    SUKI,   BEAN,   LEO,    ZUZU,   DASH,    NELLY,  HONEY,
     FLINT,  MISTY,   ZIGGY,  KIWI,   ROO,    WALNUT, FERN,    PETAL,  DOZE,
     CHURRO, NIBLET,  SHELLY, TANGO,  HOOT,   PEARL,  REX,     ONYX,   YUKI,
-    ASTRA,  YUZU};
+    ASTRA,  YUZU,    PETER};
 static inline int petRow(Species id) {
   for (int n = 0; n < PET_COUNT; n++)
     if (rosterOrder[n] == id)
@@ -373,14 +377,63 @@ static const char *const coatName[PET_COUNT][COAT_COUNT] = {
     [YUKI] = {"Shrine", "Moon", "Eclipse"},
     [ASTRA] = {"Cloud", "Night", "Sunrise"},
     [YUZU] = {"Honey", "Vanilla", "Cinnamon"},
+    [PETER] = {"Ruby", "Blenheim", "Tri-color"},
 };
+// The guide and Windows control names use the full breed.
+static inline const char *compactBreed(Species id) {
+  return id == PETER ? "Cavalier" : pets[id].animal;
+}
 static inline int isDog(Species id) {
-  return id == BISCUIT || id == SUNNY || id == SKYE ||
+  return id == BISCUIT || id == SUNNY || id == SKYE || id == PETER ||
          (id >= DOT && id <= BEAN);
 }
-static inline int canFly(Species id) {
-  return id == EMBER || id == FIG || id == SOL || id == GALE || id == HOOT ||
-         id == TANGO || id == ASTRA;
+// Travel is independent of the pet's trick. Puddle can fly to a perch
+// and still stay put to splash. An unassigned pet never inherits a grip.
+typedef enum {
+  MOVE_BOUND = 1,
+  MOVE_CLAMBER,
+  MOVE_LEAP,
+  MOVE_BOUNCE,
+  MOVE_FLUTTER,
+  MOVE_FLY
+} MovementStyle;
+static const MovementStyle movementStyle[PET_COUNT] = {
+    [MOCHI] = MOVE_CLAMBER,  [BISCUIT] = MOVE_BOUND,  [CLOVER] = MOVE_LEAP,
+    [MAPLE] = MOVE_LEAP,     [BAMBOO] = MOVE_CLAMBER, [PICKLES] = MOVE_BOUNCE,
+    [EMBER] = MOVE_FLY,      [SUNNY] = MOVE_BOUND,    [MISO] = MOVE_CLAMBER,
+    [SKYE] = MOVE_LEAP,      [NUGGET] = MOVE_FLUTTER, [TAFFY] = MOVE_BOUNCE,
+    [DAISY] = MOVE_BOUNCE,   [WOOLLY] = MOVE_LEAP,    [PIP] = MOVE_LEAP,
+    [PUDDLE] = MOVE_FLY,     [CIDER] = MOVE_CLAMBER,  [BANDIT] = MOVE_CLAMBER,
+    [PEBBLE] = MOVE_BOUND,   [CHAI] = MOVE_BOUNCE,    [MANGO] = MOVE_CLAMBER,
+    [KIKO] = MOVE_CLAMBER,   [COCO] = MOVE_CLAMBER,   [ATLAS] = MOVE_CLAMBER,
+    [QUILL] = MOVE_BOUNCE,   [NOODLE] = MOVE_CLAMBER, [BOBA] = MOVE_BOUNCE,
+    [SPROUT] = MOVE_LEAP,    [FIG] = MOVE_FLY,        [SOL] = MOVE_FLY,
+    [NOVA] = MOVE_LEAP,      [GALE] = MOVE_FLY,       [PIPPA] = MOVE_CLAMBER,
+    [PEPPER] = MOVE_CLAMBER, [LULU] = MOVE_CLAMBER,   [DOT] = MOVE_BOUND,
+    [WAFFLE] = MOVE_BOUND,   [FIFI] = MOVE_BOUND,     [SUKI] = MOVE_LEAP,
+    [BEAN] = MOVE_BOUND,     [LEO] = MOVE_LEAP,       [ZUZU] = MOVE_LEAP,
+    [DASH] = MOVE_LEAP,      [NELLY] = MOVE_BOUNCE,   [HONEY] = MOVE_BOUNCE,
+    [FLINT] = MOVE_BOUNCE,   [MISTY] = MOVE_BOUNCE,   [ZIGGY] = MOVE_LEAP,
+    [KIWI] = MOVE_CLAMBER,   [ROO] = MOVE_LEAP,       [WALNUT] = MOVE_CLAMBER,
+    [FERN] = MOVE_LEAP,      [PETAL] = MOVE_BOUND,    [DOZE] = MOVE_CLAMBER,
+    [CHURRO] = MOVE_CLAMBER, [NIBLET] = MOVE_CLAMBER, [SHELLY] = MOVE_BOUNCE,
+    [TANGO] = MOVE_FLY,      [HOOT] = MOVE_FLY,       [PEARL] = MOVE_BOUNCE,
+    [REX] = MOVE_BOUNCE,     [ONYX] = MOVE_CLAMBER,   [YUKI] = MOVE_LEAP,
+    [ASTRA] = MOVE_FLY,      [YUZU] = MOVE_BOUNCE,    [PETER] = MOVE_BOUND,
+};
+static inline const char *movementName(Species id) {
+  static const char *const names[] = {
+      [MOVE_BOUND] = "Bounds",     [MOVE_CLAMBER] = "Climbs",
+      [MOVE_LEAP] = "Leaps",       [MOVE_BOUNCE] = "Bounces",
+      [MOVE_FLUTTER] = "Flutters", [MOVE_FLY] = "Flies"};
+  return names[movementStyle[id]];
+}
+static inline int canClimb(Species id) {
+  return movementStyle[id] == MOVE_CLAMBER;
+}
+static inline int canFly(Species id) { return movementStyle[id] == MOVE_FLY; }
+static inline int fliesDuringTrick(Species id) {
+  return canFly(id) && id != PUDDLE;
 }
 static inline int campSpecies(Species id) { return id >= PIPPA && id <= ASTRA; }
 static inline int capybara(Species id) { return id == CHAI || id == YUZU; }

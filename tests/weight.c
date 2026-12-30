@@ -112,7 +112,7 @@ static void meals(void) {
       waitForMeal();
       assert(bodyShape(&p.care) == REGULAR);
     }
-  puts("PASS all 65 at Home and outside, stocking, cancelled and partial "
+  puts("PASS all 66 at Home and outside, stocking, cancelled and partial "
        "meals, repeat input, ball play, low fullness and normal feeding");
 }
 
@@ -241,7 +241,7 @@ static void appearances(void) {
         assert(!brush.size);
       }
     }
-  puts("PASS 1,950 age and size combinations with increasing silhouettes, "
+  puts("PASS 1,980 age and size combinations with increasing silhouettes, "
        "grounded paws, all poses, Home jumps and weight controls");
 }
 

@@ -327,6 +327,12 @@ int main(int argc, char **argv) {
   }
   CHECK(waitTitle("Guide | Mochi"));
   press(panel, VK_LEFT);
+  CHECK(waitTitle("Cavalier King Charles Spaniel | Ruby"));
+  click(panel, GUIDE_COAT + 1);
+  CHECK(waitTitle("Spaniel | Blenheim"));
+  click(panel, GUIDE_COAT + 2);
+  CHECK(waitTitle("Spaniel | Tri-color") && waitTitle("Tug of war"));
+  press(panel, VK_LEFT);
   CHECK(waitTitle("Guide | Yuzu"));
   press(panel, VK_LEFT);
   CHECK(waitTitle("Guide | Astra"));
@@ -348,18 +354,22 @@ int main(int argc, char **argv) {
   click(panel, GUIDE_BACK);
   CHECK(panelPage(1));
   click(panel, FIND_PET);
-  CHECK(waitTitle("All | 65 matches") && catalogButtons() &&
+  CHECK(waitTitle("All | 66 matches") && catalogButtons() &&
         !IsWindowEnabled(GetDlgItem(panel, PET_CLEAR)));
   click(panel, PET_FILTER);
   CHECK(waitTitle("Owned | 1 match") &&
         IsWindowEnabled(GetDlgItem(panel, CHOOSE)) &&
         !IsWindowEnabled(GetDlgItem(panel, CHOOSE + BISCUIT)));
   click(panel, PET_FILTER);
-  CHECK(waitTitle("Ready | 64 matches") &&
+  CHECK(waitTitle("Ready | 65 matches") &&
         !IsWindowEnabled(GetDlgItem(panel, CHOOSE)));
   click(panel, PET_FILTER);
   CHECK(waitTitle("Invited | 0 matches") &&
         !IsWindowEnabled(GetDlgItem(panel, OPEN_GUIDE)));
+  click(panel, PET_CLEAR);
+  typeFind("CAVALIER KING CHARLES SPANIEL");
+  CHECK(waitTitle("1 match | cavalier king charles spaniel") &&
+        IsWindowEnabled(GetDlgItem(panel, petRowId(PETER, 0))));
   click(panel, PET_CLEAR);
   typeFind("RED PANDA");
   CHECK(waitTitle("1 match | red panda") && catalogButtons() &&
@@ -370,7 +380,7 @@ int main(int argc, char **argv) {
         !IsWindowEnabled(GetDlgItem(panel, GUIDE_NEXT)));
   click(panel, GUIDE_BACK);
   CHECK(waitTitle("1 match | red panda") && catalogButtons());
-  puts("PASS all 65 guide cards, coat previews, right-click, keyboard, filters "
+  puts("PASS all 66 guide cards, coat previews, right-click, keyboard, filters "
        "and adoption guard");
   click(panel, CHOOSE + BISCUIT);
   CHECK(waitTitle("1 match | red panda"));
@@ -384,13 +394,13 @@ int main(int argc, char **argv) {
   press(panel, 'S');
   CHECK(waitTitle("1 match | pegasus"));
   press(panel, VK_ESCAPE);
-  CHECK(waitTitle("All | 65 matches"));
+  CHECK(waitTitle("All | 66 matches"));
   press(panel, '8');
   CHECK(waitTitle("Beyond 8/9") && panelPage(1) &&
         shown(panel, petRowId(ASTRA, 0)));
   press(panel, VK_ESCAPE);
   CHECK(panelPage(0));
-  puts("PASS 65 native search targets, four filters, typing a species, direct "
+  puts("PASS 66 native search targets, four filters, typing a species, direct "
        "adoption preview, hidden row safety and page jumps");
   for (int k = 0; k < PET_COUNT; k++) {
     int i = rosterOrder[k];
@@ -409,11 +419,13 @@ int main(int argc, char **argv) {
     MultiByteToWideChar(CP_UTF8, 0, pets[i].name, -1, name, 16);
     swprintf(action, 40, L"Pet %ls", name);
     CHECK(label(panel, PORTRAIT, action));
+    if (i == PETER)
+      CHECK(waitMeal(L"Liver bites"));
     click(panel, TRICK_BUTTON);
     CHECK(waitTitle(pets[i].doing));
     click(panel, PORTRAIT);
   }
-  puts("PASS 65 real panel portraits, adoption, keyboard choice, escape and "
+  puts("PASS 66 real panel portraits, adoption, keyboard choice, escape and "
        "every trick");
   click(panel, PETS);
   CHECK(showPet(EMBER));
@@ -466,7 +478,7 @@ int main(int argc, char **argv) {
   PetSet others = EVERY_PET ^ petBit(EMBER);
   CHECK(visibleFriends(others) && restored(EMBER, others));
   CHECK(quit() && launch(0) && waitTitle("Ember") && visibleFriends(others));
-  puts("PASS 64 independent companion windows, travel lock, saved "
+  puts("PASS 65 independent companion windows, travel lock, saved "
        "invitations "
        "and restart outside");
   HWND dog = guest(BISCUIT);

@@ -48,8 +48,8 @@ static inline int animalName(Species id, const char *q) {
   if (petContains(pets[id].name, q) || petContains(animal, q))
     return 1;
   size_t n = strlen(q);
-  if (n >= 3 && n <= 24 && q[n - 1] == 's') {
-    char singular[25];
+  if (n >= 3 && n < 32 && q[n - 1] == 's') {
+    char singular[32];
     memcpy(singular, q, n);
     singular[n - 1] = 0;
     if (petContains(animal, singular))
@@ -62,6 +62,9 @@ static inline int animalName(Species id, const char *q) {
         return 1;
     }
   }
+  if (id == PETER &&
+      (petContains("ckcs cavaliers", q) || petContains("cavalier spaniel", q)))
+    return 1;
   if (isDog(id) && petContains("dogs puppy puppies", q))
     return 1;
   if ((id == MOCHI || id == MISO || id == PIPPA || id == PEPPER ||

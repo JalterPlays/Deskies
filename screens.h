@@ -14,6 +14,19 @@ static inline void launchAcross(const World *w, Pet *p) {
   c->fromX = p->x;
   c->fromY = p->y;
   c->lift = 60 * w->scale * liftScale(&p->care);
+  Box a = workArea(w, p->screen), b = w->screens[c->target];
+  if (b.x < a.r && b.r > a.x && (b.b <= a.y || b.y >= a.b)) {
+    // Work in the same gap-free column used below at the seam. Put the
+    // apex just above the higher endpoint, with room for the sprite.
+    // Only the extra arc shrinks on short displays, never the crossing.
+    int above = b.b <= a.y;
+    float gap = above ? b.b - a.y : b.y - a.b;
+    float end = b.b - gap, high = fminf(end, p->y);
+    float ceiling = (above ? b.y - gap : a.y) + 42 * w->scale;
+    float apex = high - fminf(c->lift * .55f, fmaxf(0, high - ceiling));
+    float span = sqrtf(p->y - apex) + sqrtf(end - apex);
+    c->lift = .25f * span * span;
+  }
   float distance = hypotf(c->toX - p->x, c->toY - p->y);
   c->duration = clamp(.58f + distance / (820 * w->scale), .7f, 1.55f) /
                 paceScale(&p->care);
@@ -77,6 +90,8 @@ static inline void crossingStep(World *w, Pet *p, float dt) {
   }
   Box from = workArea(w, p->screen), to = w->screens[c->target];
   float t = flightProgress(p);
+  if (canFly(p->species))
+    t = t * t * (3 - 2 * t);
   float x = c->fromX + (c->toX - c->fromX) * t;
   float y = c->fromY + (c->toY - c->fromY) * t - 4 * c->lift * t * (1 - t);
   // Cross a shared seam continuously. Skip empty virtual space for

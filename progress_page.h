@@ -164,7 +164,7 @@ static const char *const talents[PET_COUNT] = {
     [HOOT] = "Sails on silent wings",    [PEARL] = "Balances a beach ball",
     [REX] = "Makes the ground shake",    [ONYX] = "Fans a jeweled hood",
     [YUKI] = "Summons dancing wisps",    [ASTRA] = "Soars among stars",
-    [YUZU] = "Gives ducklings rides",
+    [YUZU] = "Gives ducklings rides",    [PETER] = "Bows with a happy wag",
 };
 static void offerPage(const Pet *p, const PanelState *ui) {
   Species id = ui->offer;
@@ -178,7 +178,7 @@ static void offerPage(const Pet *p, const PanelState *ui) {
   uiRound(62, 136, 72, 8, 3, 0x966b84);
   showcase(id, AGE_BABY, 0, p->time, 50, 49, 2, 1, 0);
   char line[40];
-  snprintf(line, sizeof line, "Tier %u  -  %s", petTier[id], a->animal);
+  snprintf(line, sizeof line, "Tier %u  -  %s", petTier[id], compactBreed(id));
   centeredLine(144, line, 1, 1, HILITE);
   centeredLine(161, talents[id], 1, 1, INK);
   if (starter)

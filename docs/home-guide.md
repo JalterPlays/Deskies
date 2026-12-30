@@ -1,6 +1,6 @@
 # Build a Deskies Home
 
-[Back to Deskies](../README.md) · [Pet field guide](field-guide.md) · [24 room and yard themes](room-themes.png) · [65 pet rooms](pet-rooms.png)
+[Back to Deskies](../README.md) · [Pet field guide](field-guide.md) · [24 room and yard themes](room-themes.png) · [66 pet rooms](pet-rooms.png)
 
 ## A first project with Kiko
 
@@ -13,13 +13,13 @@
 
 ## Manage the floor plan
 
-Each play mode holds up to **16 rooms**, including the first living room. The 89 designs are starting points. Every new room, expansion, toy and decoration is free in both modes. The selected room is the place your pets use. Other rooms keep their layouts, toys and remaining food while you’re away.
+Each play mode holds up to **16 rooms**, including the first living room. The 90 designs are starting points. Every new room, expansion, toy and decoration is free in both modes. The selected room is the place your pets use. Other rooms keep their layouts, toys and remaining food while you’re away.
 
 | In Home | What happens |
 | --- | --- |
 | **Rooms** or **R** | Select a thumbnail, then choose **Visit**. **Done** returns to the room you’re in. |
 | Header arrows or **Page Up / Page Down** | Go straight to the previous or next room. While your pet is on the desktop this changes which room Home displays. |
-| **+ Add** or an empty card | Browse 16 indoor themes and eight yards. **O** jumps between indoor and outdoor choices. **Pet rooms** or **P** switches to 65 personalized designs, one per Deskie. The preview is free to browse. Choose **Create room** to add it. |
+| **+ Add** or an empty card | Browse 16 indoor themes and eight yards. **O** jumps between indoor and outdoor choices. **Pet rooms** or **P** switches to 66 personalized designs, one per Deskie. The preview is free to browse. Choose **Create room** to add it. |
 | Arrow buttons, arrow keys, scroll wheel, **1–8** | Browse pages and select a card on the visible page. You can create multiple rooms using the same theme. The app adds a number to repeated names. |
 | **Expand** | Adds 50% more floor space, a loft, a ladder and room for six furniture pieces instead of four. The rug, bed, bowl and loose ball have separate places. |
 | **Shrink** | Clears the loft and returns the room to its original width. First keep at most four pieces and move the rug, toys and furniture out of the extension. Deskies blocks the change if a placed object would be lost. |
@@ -37,7 +37,7 @@ The **Guests** switch starts off. Choose **Together** on the care panel to invit
 
 For a capybara playdate in **Free Play**, switch to **Yuzu** in Pets and create **Yuzu’s Brook** from the Pet rooms page. Open **Together**, choose **Chai** and invite them. Try **Catch** on the lawn, then **Nap**. Use **Let Out** to bring the same friends onto the desktop.
 
-**Feed all** counts only the current group. Changing rooms or leaving Home ends an unfinished group meal in that room. You can quit and reopen the app midway through a meal in the same room. The unserved bites are saved.
+**Feed** shows the selected Deskie’s favorite food. **Feed all** counts only the current group and serves [each diner’s favorite](deskies-menu.png) in turn. Changing rooms or leaving Home ends an unfinished group meal in that room. You can quit and reopen the app midway through a meal in the same room. The unserved bites are saved.
 
 ## Decorate
 
@@ -100,7 +100,7 @@ Each page contains 13 pieces and four swatches for each finish. The first rug ch
 
 ## Furniture and activities
 
-All 65 pets can try the same activities. Click the piece while playing in Home. Two pieces are decorative. The cat tower has an extra target on its hanging ball.
+All 66 pets can try the same activities. Click the piece while playing in Home. Two pieces are decorative. At the cat tower and loft, climbers take the post or ladder. Jumpers spring up to the perch and flyers use their wings. Click the hanging ball to play with it separately.
 
 ### Classic
 
@@ -109,11 +109,11 @@ All 65 pets can try the same activities. Click the piece while playing in Home. 
 | Nightstand | Decoration | — |
 | Bookshelf | Decoration | — |
 | Aquarium | Watch fish | — |
-| Cat tower | Climb to the perch or bat the hanging ball | — |
+| Cat tower | Reach the perch or bat the hanging ball | — |
 | Sofa | Nap on sofa | Bean |
 | Cardboard box | Hide in box | Pepper |
 | Scratching post | Scratch post | Mochi, Miso |
-| Kennel | Nap in kennel | Biscuit, Sunny, Skye |
+| Kennel | Nap in kennel | Biscuit, Sunny, Skye, Peter |
 | Bunny tunnel | Burrow inside | Clover |
 | Hollow log | Hide in log | Maple |
 | Bamboo grove | Snack on bamboo | Bamboo, Cider, Zuzu |

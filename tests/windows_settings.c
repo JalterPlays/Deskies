@@ -214,14 +214,14 @@ int main(void) {
   click(panel, ADD + MOCHI);
   click(panel, ADD + CLOVER);
   click(panel, CLOSE_PETS);
-  CHECK(label(panel, FEED, L"Fill food bowl"));
+  CHECK(label(panel, FEED, L"Fill food bowl - Chicken"));
   click(panel, TRAVEL);
   for (int i = 0; i < 600 && !label(panel, FEED, L"Feed all 3 pets"); i++)
     pump();
   CHECK(label(panel, FEED, L"Feed all 3 pets") &&
         label(panel, TRAVEL, L"Send Home"));
   click(panel, FEED);
-  CHECK(label(panel, FEED, L"Feeding 1 of 3 - Sunny"));
+  CHECK(label(panel, FEED, L"Feeding 1 of 3 - Sunny - Chicken"));
   click(panel, FEED);
   CHECK(checkDinner() && quit() && saved());
   puts("PASS native screen picker, three full portions in a shared bowl, no "

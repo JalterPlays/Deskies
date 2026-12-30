@@ -39,6 +39,15 @@ typedef struct {
   double quiet, chooseAfter, gameAfter, askAfter;
 } Toys;
 
+// A full bowl follows the lead until Feed All hands it to another diner.
+// Serving is a one-based species ID. A break between turns has no owner.
+static inline Species mealPet(const Toys *t, Species lead) {
+  int serving = t->round.serving;
+  return t->round.total && serving > 0 && serving <= PET_COUNT
+             ? (Species)(serving - 1)
+             : lead;
+}
+
 #define THINK_SECONDS 1.35f
 enum { BORED_SECONDS = 90, GAME_BREAK = 60, ASK_BREAK = 300 };
 static inline int thinking(const Toys *t) {
@@ -50,12 +59,18 @@ static inline void entertained(Toys *t, const Pet *p) {
   t->gameAfter = p->time + GAME_BREAK;
 }
 
+enum { FULL_BOWL_HEIGHT = 30 };
 static float halfWidth(Layer k) { return k == BED ? 24 : k == BOWL ? 15 : 7; }
 static void fitItem(World *w, Layer k, Item *a) {
   int s = w->scale;
   float margin = halfWidth(k) * s;
   a->x = clamp(a->x, w->area.x + margin, w->area.r - margin);
-  a->y = clamp(a->y, w->area.y + (k == BED ? 24 : 16) * s, w->area.b);
+  a->y = clamp(a->y,
+               w->area.y + (k == BED    ? 24
+                            : k == BOWL ? FULL_BOWL_HEIGHT
+                                        : 16) *
+                               s,
+               w->area.b);
 }
 static int fitsLedge(World *w, int index, Layer k, float x) {
   float m = fmaxf(0, halfWidth(k) - 9) * w->scale;
@@ -145,7 +160,7 @@ static void stopPlay(Toys *t, Pet *p) {
   p->trickQueued = p->trickRequested = 0;
   p->loftTrip = 0;
   p->hello = 0;
-  if (p->activity == TRICK) {
+  if (p->activity == TRICK || ledgeMove(p->activity)) {
     if (!p->support)
       drop(p);
     else

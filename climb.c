@@ -9,8 +9,7 @@ static World wall = {.area = {0, 0, 180, 1600, 0},
                      .windows = {{75, 120, 156, 1500, 2}}};
 static uint32_t reel[TILE_H * 2][TILE_W * 4];
 static Pet cast[PET_COUNT];
-static void card(int i, int page) {
-  Species id = rosterOrder[page * ROSTER_ROWS + i];
+static void card(int i, Species id) {
   Pet p = cast[id];
   int accent = pets[id].accent;
   uiBox(0, 0, TILE_W, TILE_H, 0x2f2348);
@@ -60,24 +59,29 @@ static void card(int i, int page) {
            TILE_W * 4);
 }
 int main(void) {
-  for (int page = 0; page < ROSTER_PAGES; page++) {
+  Species climbers[PET_COUNT];
+  int count = 0;
+  for (int i = 0; i < PET_COUNT; i++)
+    if (canClimb(rosterOrder[i]))
+      climbers[count++] = rosterOrder[i];
+  for (int page = 0; page * ROSTER_ROWS < count; page++) {
     memset(reel, 0, sizeof reel);
     for (int i = 0; i < PET_COUNT; i++)
-      cast[i] = (Pet){.species = (Species)i,
-                      .activity = CLIMB,
-                      .route = {.window = wall.windows[0], .side = 1},
-                      .dir = 1,
-                      .time = 1,
-                      .x = 60,
-                      .y = 1484,
-                      .care = INITIAL_CARE,
-                      .stage = i == CLOVER ? AGE_BABY : AGE_ADULT};
+      if (canClimb((Species)i))
+        cast[i] = (Pet){.species = (Species)i,
+                        .activity = CLIMB,
+                        .route = {.window = wall.windows[0], .side = 1},
+                        .dir = 1,
+                        .time = 1,
+                        .x = 60,
+                        .y = 1484,
+                        .care = INITIAL_CARE,
+                        .stage = AGE_ADULT};
     for (int frame = 0; frame < CLIMB_FPS * 6; frame++) {
-      for (int i = 0; page * ROSTER_ROWS + i < PET_COUNT && i < ROSTER_ROWS;
-           i++) {
-        Species id = rosterOrder[page * ROSTER_ROWS + i];
+      for (int i = 0; page * ROSTER_ROWS + i < count && i < ROSTER_ROWS; i++) {
+        Species id = climbers[page * ROSTER_ROWS + i];
         assert(cast[id].activity == CLIMB);
-        card(i, page);
+        card(i, id);
         for (int k = 0; k < 5; k++)
           step(&wall, &cast[id], 1.f / (5 * CLIMB_FPS));
       }

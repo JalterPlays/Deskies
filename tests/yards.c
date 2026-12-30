@@ -48,7 +48,7 @@ static void endsAndPaths(void) {
           checkOutside();
           if (!path || !edge) {
             RoomCard last = card;
-            makeCard(&card, d, &s->toys);
+            makeCard(&card, d, &s->toys, p.species);
             assert(sameDecor(&card.look, d));
             assert(memcmp(card.image, last.image, sizeof card.image));
           }
@@ -264,7 +264,7 @@ static void visits(void) {
       control(UI_PET);
       count++;
     }
-  printf("PASS %d favorite furniture interactions across all 65 pets and eight "
+  printf("PASS %d favorite furniture interactions across all 66 pets and eight "
          "yards\n",
          count);
 }

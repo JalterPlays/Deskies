@@ -48,7 +48,7 @@ typedef struct {
 } Layout;
 typedef struct {
   int active, error, readOnly, page, previousBook;
-  char query[25];
+  char query[32];
   uint8_t matched[FURNITURE_COUNT];
   int typing, bestMatch;
   Species species;
@@ -487,6 +487,8 @@ static inline Movable furnishingAt(const RoomEditor *e, int x, int y) {
   for (int k = BALL; k >= BED; k--) {
     const Item *a = &e->draft.room.toys.items[k];
     int height = k == BED ? 72 : k == BOWL ? 58 : 44;
+    if (k == BOWL && e->draft.room.toys.food)
+      height = FULL_BOWL_HEIGHT * 3;
     if (a->visible && fabsf(a->x - x) <= halfWidth((Layer)k) * 3 &&
         y >= a->y - height && y < a->y + 1)
       return (Movable)k;

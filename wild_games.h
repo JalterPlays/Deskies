@@ -13,6 +13,25 @@ static void stoneArt(int x, int y, int rx) {
   ink(x - 2, y - 1, 'i');
   ink(x - 1, y - 1, 'i');
 }
+static void tugRope(int left, int right, int y) {
+  for (int x = left; x <= right; x++) {
+    int k = (x - left) % 6;
+    ink(x, y - 2, '#');
+    ink(x, y - 1, "rrwhpp"[k]);
+    ink(x, y, "pTTwhh"[k]);
+    ink(x, y + 1, "hjgtwj"[k]);
+    ink(x, y + 2, '#');
+  }
+  for (int s = -1; s <= 1; s += 2) {
+    int x = s == 1 ? right : left;
+    for (int j = -1; j <= 1; j++) {
+      ink(x + s * 3, y + j * 2, j == 1 ? 't' : 'T');
+      ink(x + s * 4, y + j * 3, j == 1 ? 'e' : 't');
+    }
+    draw(x - 2, y - 3, ".###.", "#wyy#", "#yyo#", "#yoE#", "#Hyo#", "#ooE#",
+         ".###.");
+  }
+}
 #include "toychest.h"
 static void wildGameProp(Species id, int x, int y) {
   if (campSpecies(id)) {
@@ -20,6 +39,9 @@ static void wildGameProp(Species id, int x, int y) {
     return;
   }
   switch (id) {
+  case PETER:
+    tugRope(x - 5, x + 5, y);
+    break;
   case MISO:
     bellArt(x, y);
     fleck(x - 6, y - 6, 'y');

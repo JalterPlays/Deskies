@@ -38,6 +38,8 @@ static void search(void) {
     ui.hotRow = ui.focusRow = ui.pressedRow = key;
     renderPanel(&q, &(Toys){0}, &ui);
     assert(brush.id == MOCHI);
+    assert(textSpan(movementName(id), 1, 0) + textSpan("Trick", 1, 0) + 4 <=
+           182 - 110);
     find(pets[id].animal, &ui);
     assert(matchesPet(&ui, id) &&
            !rosterActionable(&ui, id, RC_INVITE + (int)id));
@@ -74,12 +76,41 @@ static void search(void) {
   assert(countMatches(&ui) == 1 && matchesPet(&ui, CIDER));
   find("GoLdEn ReTrIeVeR", &ui);
   assert(countMatches(&ui) == 1 && matchesPet(&ui, SUNNY));
+  static const char *const spaniel[] = {"Peter",
+                                        "Cavalier King Charles Spaniel",
+                                        "Cavalier King Charles Spaniels",
+                                        "cavaliers",
+                                        "king charles",
+                                        "CKCS",
+                                        "spaniel",
+                                        "Cavalier Spaniel"};
+  for (unsigned i = 0; i < sizeof spaniel / sizeof *spaniel; i++) {
+    find(spaniel[i], &ui);
+    assert(countMatches(&ui) == 1 && matchesPet(&ui, PETER));
+  }
+  assert(!strcmp(pets[PETER].name, "Peter") &&
+         !strcmp(pets[PETER].animal, spaniel[1]) && isDog(PETER) &&
+         petTier[PETER] == 2 && !strcmp(coatName[PETER][0], "Ruby") &&
+         !strcmp(coatName[PETER][1], "Blenheim") &&
+         !strcmp(coatName[PETER][2], "Tri-color"));
+  find("Climbers", &ui);
+  assert(countMatches(&ui) == 19 && matchesPet(&ui, MOCHI) &&
+         !matchesPet(&ui, PETER));
+  find("Flyers", &ui);
+  assert(countMatches(&ui) == 8 && matchesPet(&ui, PUDDLE) &&
+         !matchesPet(&ui, PICKLES));
+  find("jumpers", &ui);
+  assert(countMatches(&ui) == 39 && matchesPet(&ui, PETER) &&
+         matchesPet(&ui, CLOVER));
+  find("leapers", &ui);
+  assert(countMatches(&ui) == 15 && matchesPet(&ui, ROO) &&
+         !matchesPet(&ui, PETER));
   find("T-Rex", &ui);
   assert(countMatches(&ui) == 1 && matchesPet(&ui, REX));
   find("cat", &ui);
   assert(countMatches(&ui) == 5);
   find("dog", &ui);
-  assert(countMatches(&ui) == 8);
+  assert(countMatches(&ui) == 9 && matchesPet(&ui, PETER));
   find("monkey", &ui);
   assert(countMatches(&ui) == 4);
   find("snake", &ui);
@@ -91,7 +122,7 @@ static void search(void) {
   find("snakes", &ui);
   assert(countMatches(&ui) == 2);
   find("puppies", &ui);
-  assert(countMatches(&ui) == 8);
+  assert(countMatches(&ui) == 9 && matchesPet(&ui, PETER));
   find("GOLDEN RETRIEVERS", &ui);
   assert(countMatches(&ui) == 1 && matchesPet(&ui, SUNNY));
   find("foxes", &ui);
@@ -104,11 +135,11 @@ static void search(void) {
   assert(countMatches(&ui) == 6);
   find("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", &ui);
   assert(!countMatches(&ui) && !nextMatch(&ui, 0, 1) &&
-         strlen(ui.petQuery) == 24);
-  for (int i = 0; i < 24; i++)
+         strlen(ui.petQuery) == sizeof ui.petQuery - 1);
+  for (size_t i = 0; i < sizeof ui.petQuery - 1; i++)
     petSearch(&ui, 8);
   assert(!*ui.petQuery && countMatches(&ui) == PET_COUNT);
-  puts("PASS 65 names, species and groups, four filters, all search targets, "
+  puts("PASS 66 names, species and groups, four filters, all search targets, "
        "case, punctuation, aliases and keyboard navigation");
 }
 
@@ -124,7 +155,7 @@ static void labels(void) {
     Species id = (Species)i;
     fits(pets[id].name, 1, 43);
     fits(rosterBreed(id), 0, 57);
-    fits(pets[id].animal, 0,
+    fits(compactBreed(id), 0,
          166 - textSpan(pets[id].name, 1, 1) -
              textSpan(collection[petPage(id)], 1, 0));
     assert(petTier[id] > 0 && petTier[id] < 8);
@@ -229,7 +260,8 @@ static void guide(void) {
     assert(browseGuide(&ui, MOCHI, GC_NEXT));
   }
   assert(ui.guide == MOCHI && browseGuide(&ui, MOCHI, GC_PREV) &&
-         ui.guide == YUZU);
+         ui.guide == PETER);
+  assert(browseGuide(&ui, MOCHI, GC_PREV) && ui.guide == YUZU);
   assert(browseGuide(&ui, MOCHI, GC_PREV) && ui.guide == ASTRA);
   assert(browseGuide(&ui, MOCHI, GC_BACK) && ui.page == PETS_PAGE &&
          ui.rosterPage == 7);
@@ -245,7 +277,7 @@ static void guide(void) {
   assert(browseGuide(&ui, MOCHI, GC_BACK));
   find("noresults", &ui);
   assert(!openGuide(&ui, MOCHI, ROW_NONE));
-  puts("PASS 65 guide cards, 195 coat previews, room suggestions, filters, hit "
+  puts("PASS 66 guide cards, 198 coat previews, room suggestions, filters, hit "
        "areas, no changes to adoptions or progress");
 }
 static void portraits(void) {
@@ -255,7 +287,7 @@ static void portraits(void) {
     assert(f.above >= 0 && f.below > 12 && f.radius >= 12 && f.radius < 21 &&
            f.above + f.below < 32);
     assert(textSpan(pets[id].name, 2, 1) < 94 &&
-           textSpan(pets[id].animal, 1, 0) < 93);
+           textSpan(compactBreed(id), 1, 0) < 93);
     for (int age = 0; age < AGE_COUNT; age++)
       for (int shape = -2; shape <= 2; shape++)
         for (int coat = 0; coat < COAT_COUNT; coat++)
@@ -358,7 +390,7 @@ static void completeCollection(void) {
     enterSpace(&h, &p);
   }
   assert(h.family.adopted == EVERY_PET && h.progress.levels + 1 == MAX_LEVEL);
-  printf("PASS all 65 unlocked using %d goal rewards and %d coins, both sides "
+  printf("PASS all 66 unlocked using %d goal rewards and %d coins, both sides "
          "of the level cap, 64 saves and reloads\n",
          goals, spent);
 }

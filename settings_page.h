@@ -216,7 +216,7 @@ static void stylePage(const Pet *p, const PanelState *ui) {
   uiText(97, 42, pets[p->species].name, 2, 1, 0xffedc6);
   snprintf(line, sizeof line, "Tier %u", petTier[p->species]);
   uiText(98, 64, line, 1, 1, 0xaff5d4);
-  uiText(98, 78, pets[p->species].animal, 1, 0, HILITE);
+  uiText(98, 78, compactBreed(p->species), 1, 0, HILITE);
   uiText(98, 95, stageName[p->stage], 1, 0, 0xffdf85);
   for (int i = 0; i < COAT_COUNT; i++) {
     int k = PC_COAT + i, chosen = p->coat == (unsigned)i;

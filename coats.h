@@ -27,6 +27,7 @@ static const Coat coats[PET_COUNT] = {
     [PEBBLE] = {'1', '2', '3', '6', 'T', 'e'},
     [CHAI] = {'1', '2', '3', '6', 'm', 'g'},
     [YUZU] = {'1', '2', '3', '6', 'm', 'g'},
+    [PETER] = {'1', '2', '3', '6', 'T', 'e'},
     [MANGO] = {'1', '2', '3', '6', 'h', 'j'},
     [KIKO] = {'1', '2', '3', '6', 'm', 'g'},
     [COCO] = {'1', '2', '3', '6', 'y', 'N'},
@@ -328,7 +329,10 @@ static void petTorso(int x, int y, int rx, int ry) {
         brush.pose != CRAWL_CORNER)
       dragonWing(x - 4, y - 3,
                  brush.pose == TRICK || brush.pose == POUNCE ||
-                     brush.pose == SPRING || brush.pose == FURNITURE_JUMP);
+                     brush.pose == SPRING || brush.pose == FURNITURE_JUMP ||
+                     brush.pose == TOWER_SPRING || brush.pose == TANK_JUMP ||
+                     brush.pose == VISIT_RETURN || brush.pose == VISIT_LAND ||
+                     brush.pose == LEDGE_FLIGHT || brush.pose == SCREEN_JUMP);
   } else if (id == MAPLE) {
     oval(x - 3, y - 4, 4, 2, 'o');
     oval(x + 5 + (brush.size < 0 ? brush.size : 0), y + 1, 5 + brush.size,

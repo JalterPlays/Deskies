@@ -37,11 +37,11 @@ static HWND room, panel, cat, bowl, bed, ball;
   } while (0)
 
 static int label(HWND parent, int id, const WCHAR *expected) {
-  WCHAR value[32] = {0};
+  WCHAR value[96] = {0};
   HWND h = GetDlgItem(parent, id);
   if (!h)
     return 0;
-  SendMessage(h, WM_GETTEXT, 32, (LPARAM)value);
+  SendMessage(h, WM_GETTEXT, 96, (LPARAM)value);
   return !wcscmp(value, expected);
 }
 static void click(HWND window, int id) {

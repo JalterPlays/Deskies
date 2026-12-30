@@ -248,8 +248,11 @@ int main(void) {
   w.count = 1;
   p.paused = 0;
   p.wait = 0;
-  tick(&w, &p, 240);
-  assert(p.support == 7);
+  tick(&w, &p, 1);
+  assert(p.activity == LEDGE_READY && p.landing.window == 7);
+  for (int i = 0; i < 340 && p.support != 7; i++)
+    tick(&w, &p, 1);
+  assert(p.support == 7 && !p.landing.window);
   w.windows[0].x += 350;
   tick(&w, &p, 1);
   assert(!p.support);

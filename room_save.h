@@ -105,7 +105,8 @@ static inline int readDecor(const uint8_t *b, int version, const uint8_t *entry,
     look->wide = entry[16];
     look->view = entry[17];
     memcpy(look->detail, entry + 24, DETAIL_ROWS);
-    if (version == 11 && entry[30] >= V11_PETS)
+    if ((version == 11 && entry[30] >= V11_PETS) ||
+        (version == 12 && entry[30] >= V12_PETS))
       return 0;
     look->portrait = entry[30];
     look->portraitCoat = entry[31];
@@ -148,7 +149,9 @@ static inline int decodeRooms(const uint8_t *d, Home *h) {
   FloorPlan *r = &h->rooms;
   memcpy(r->pinned, d + PINS_AT, V11_PETS);
   memset(r->pinned + V11_PETS, 0, PET_COUNT - V11_PETS);
-  if (d[7] >= 12)
+  if (d[7] == 12)
+    memcpy(r->pinned + V11_PETS, d + V12_PINS_AT, V12_PETS - V11_PETS);
+  else if (d[7] >= 13)
     memcpy(r->pinned + V11_PETS, d + BONUS_PINS_AT, PET_COUNT - V11_PETS);
   r->count = d[ROOMS_AT];
   r->current = d[ROOMS_AT + 1];

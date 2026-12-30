@@ -228,7 +228,7 @@ static void animation(void) {
       }
     }
   }
-  puts("PASS distinct snacks and games, readable labels and 78,000 rendered "
+  puts("PASS distinct snacks and games, readable labels and 79,200 rendered "
        "frames at six ages in both directions");
 }
 int main(void) {

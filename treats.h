@@ -22,6 +22,15 @@ static void wildSnack(Species id, int x, int y) {
     return;
   }
   switch (id) {
+  case PETER:
+    for (int k = 0; k < 3; k++)
+      draw(x - 3 +
+               (k == 1   ? -4
+                : k == 2 ? 4
+                         : 0),
+           y + (k ? -1 : -6), "..####.", ".#ffnn#", "#fnnnk#", "#nkkka#",
+           "#knkkk#", "#aakk#.", ".####..");
+    break;
   case MISO:
     draw(x - 7, y - 5, "....#######....", "..##bbppppp##..", ".#ppwwhppwpph#.",
          "#phhwwhhhpwphh#", "#hwwhhwwhwwhhh#", "#phhhpphhpphhj#",

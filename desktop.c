@@ -131,7 +131,8 @@ static void paintLayer(int k) {
     layerOrigin(&home.desk.toys, &p, k, s, &x, &y);
     if (coveredLayer(v, x, y, n))
       return;
-    drawLayer(&home.desk.toys, p, k);
+    const Toys *t = &home.desk.toys;
+    drawLayer(t, *layerOwner(&home, &p, t, k), k);
   }
   // While a pet reaches for the display rim, the transparent 48px
   // canvas can extend into an adjacent monitor. Clip any stray pixels
@@ -849,10 +850,11 @@ static Route routeForCommand(int action) {
   World *w = &space->world;
   Box anchor = w->area;
   w->area = workArea(w, p.screen);
-  Route r = action == CMD_CLIMB ? nearestSide(w, &p)
-            : action == CMD_CLIMB_SCREEN
-                ? monitorRoute(w, &p)
-                : frameRoute(w, &p, w->frames[action == CMD_CLIMB_PANEL]);
+  Route r =
+      action == CMD_CLIMB ? windowRoute(w, &p)
+      : action == CMD_CLIMB_SCREEN
+          ? (canClimb(p.species) ? monitorRoute(w, &p) : acrossScreen(w, &p))
+          : outsideRoute(w, &p, w->frames[action == CMD_CLIMB_PANEL]);
   w->area = anchor;
   return r;
 }
@@ -992,15 +994,26 @@ static HMENU actionMenu(Layer k) {
             : grounded;
     AppendMenu(m, canNap, CMD_NAP, sleeping(&p) ? L"Wake up" : L"Take a nap");
     AppendMenu(m, onFurniture ? MF_GRAYED : grounded, CMD_STRETCH, L"Stretch");
-    if (!home.indoors)
-      AppendMenu(m, routeForCommand(CMD_CLIMB).side ? MF_ENABLED : MF_GRAYED,
-                 CMD_CLIMB, L"Climb window");
-    else if (home.decor.wide)
-      AppendMenu(
-          m, climbingLoft(&p) || p.loftTrip ? MF_GRAYED : MF_ENABLED, CMD_LOFT,
-          p.support == LOFT_ID ? L"Jump down from loft" : L"Climb to loft");
+    int climb = canClimb(p.species), fly = canFly(p.species);
+    if (!home.indoors) {
+      Route route = routeForCommand(CMD_CLIMB);
+      int grip = climb && p.support == FLOOR_ID && route.kind != LEDGE_ROUTE;
+      AppendMenu(m, route.side ? MF_ENABLED : MF_GRAYED, CMD_CLIMB,
+                 grip  ? L"Climb window"
+                 : fly ? L"Fly to window"
+                       : L"Jump to window");
+    } else if (home.decor.wide)
+      AppendMenu(m, goingToLoft(&p) || p.loftTrip ? MF_GRAYED : MF_ENABLED,
+                 CMD_LOFT,
+                 p.support == LOFT_ID ? L"Jump down from loft"
+                 : climb              ? L"Climb to loft"
+                 : fly                ? L"Fly to loft"
+                                      : L"Jump to loft");
     if (home.indoors && firstOfKind(&home.decor, CAT_TOWER) >= 0) {
-      AppendMenu(m, 0, CMD_TOWER, L"Climb cat tower");
+      AppendMenu(m, 0, CMD_TOWER,
+                 climb ? L"Climb cat tower"
+                 : fly ? L"Fly to cat tower"
+                       : L"Jump to cat tower");
       AppendMenu(m, 0, CMD_DANGLE, L"Bat hanging ball");
     }
     if (home.indoors && firstOfKind(&home.decor, SOFA) >= 0)
@@ -1050,14 +1063,28 @@ static HMENU actionMenu(Layer k) {
   }
   if (k == CAT && !home.indoors) {
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
-    const WCHAR *names[] = {L"Crawl around Home", L"Crawl around panel",
-                            L"Climb screen edge"};
-    for (int cmd = CMD_CLIMB_HOME; cmd <= CMD_CLIMB_SCREEN; cmd++)
-      AppendMenu(m, routeForCommand(cmd).side ? MF_ENABLED : MF_GRAYED, cmd,
-                 names[cmd - CMD_CLIMB_HOME]);
+    int wall = canClimb(p.species), fly = canFly(p.species);
+    for (int cmd = CMD_CLIMB_HOME; cmd <= CMD_CLIMB_SCREEN; cmd++) {
+      Route route = routeForCommand(cmd);
+      int grip = wall && p.support == FLOOR_ID && route.kind != LEDGE_ROUTE;
+      const WCHAR *text;
+      if (cmd == CMD_CLIMB_HOME)
+        text = grip  ? L"Crawl around Home"
+               : fly ? L"Fly to Home"
+                     : L"Jump onto Home";
+      else if (cmd == CMD_CLIMB_PANEL)
+        text = grip  ? L"Crawl around panel"
+               : fly ? L"Fly to panel"
+                     : L"Jump onto panel";
+      else
+        text = wall  ? L"Climb screen edge"
+               : fly ? L"Fly across screen"
+                     : L"Jump across screen";
+      AppendMenu(m, route.side ? MF_ENABLED : MF_GRAYED, cmd, text);
+    }
     if (space->world.screenCount > 1)
       AppendMenu(m, crossing(&p) ? MF_GRAYED : MF_ENABLED, CMD_CROSS,
-                 L"Jump to next screen");
+                 fly ? L"Fly to next screen" : L"Jump to next screen");
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
   }
   AppendMenu(m, 0, CMD_FRIENDSHIP, L"Friendship...");

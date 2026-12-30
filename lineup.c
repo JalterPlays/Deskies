@@ -102,7 +102,8 @@ static int runPage(int argc, char **argv, int page) {
         bar(x[i] / 2 - r, cy + j, 2 * r + 1, 1, 0x539259);
       }
       nameTag(i, centerX(i), cy,
-              t >= 2.45f && t < 6.64f ? pets[i].trick : pets[i].animal);
+              t >= 2.45f && t < 6.64f ? pets[i].trick
+                                      : compactBreed((Species)i));
     }
     for (int j = 0; j < H * 2; j++)
       for (int i = 0; i < W * 2; i++)

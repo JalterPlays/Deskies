@@ -61,7 +61,7 @@ static inline int atHangingBall(const Home *h, const Pet *p, int index, int x,
 static inline const char *visitHint(int target) {
   switch (target) {
   case CAT_TOWER:
-    return "Climb tower";
+    return "Tower perch";
   case AQUARIUM:
     return "Watch fish";
   case SOFA:
@@ -71,7 +71,7 @@ static inline const char *visitHint(int target) {
   case HANGING_BALL:
     return "Bat the ball";
   case LOFT_HINT:
-    return "Climb the loft  U";
+    return "Visit loft  U";
   case FLOOR_HINT:
     return "Jump down  U";
   default:
@@ -104,35 +104,53 @@ static inline int atLoft(const Home *h, int x, int y) {
   return x >= LOFT_LEFT - 6 && x < LOFT_LEFT + 48 && y >= LOFT_Y + 20 &&
          y < LADDER_END && pieceAt(&h->decor, x, y) < 0;
 }
-static inline int climbingLoft(const Pet *p) {
-  return (onWall(p) || p->activity == APPROACH) &&
-         p->route.kind == WINDOW_ROUTE && p->route.window.id == LOFT_ID;
+static inline int goingToLoft(const Pet *p) {
+  return (onWall(p) || p->activity == APPROACH || ledgeMove(p->activity)) &&
+         p->route.window.id == LOFT_ID;
+}
+static inline const char *loftStatus(Species id) {
+  return canClimb(id) ? "Climbing to loft"
+         : canFly(id) ? "Flying to loft"
+                      : "Jumping to loft";
+}
+static inline const char *homeHint(Species id, int target) {
+  if (target == CAT_TOWER)
+    return canClimb(id) ? "Climb tower"
+           : canFly(id) ? "Fly to tower"
+                        : "Jump to tower";
+  if (target == LOFT_HINT)
+    return canClimb(id) ? "Climb to loft  U"
+           : canFly(id) ? "Fly to loft  U"
+                        : "Jump to loft  U";
+  return visitHint(target);
 }
 static inline void finishDescent(Home *h, Pet *p) {
   int up = p->loftTrip > 0;
   p->loftTrip = 0;
   p->destination = 0;
-  if (up && h->indoors && h->decor.wide)
-    followRoute(p, (Route){.window = h->room.world.windows[1], .side = 1});
-  else {
+  if (up && h->indoors && h->decor.wide) {
+    Box shelf = h->room.world.windows[1];
+    Route route = canClimb(p->species) ? (Route){.window = shelf, .side = 1}
+                                       : ledgeTarget(p, shelf, LOFT_LEFT + 51);
+    followRoute(p, route);
+  } else {
     relax(p);
     p->settle = .65f;
   }
 }
-// Click the ladder or press U. The floor approach uses each Deskie's
-// normal gait, including its weight and species speed. The descent is a
-// directed jump so it cannot get caught on the very shelf it just left.
+// Click the shelf or press U. Climbers take the ladder. Others can
+// leave right from the sill. A directed descent avoids catching the lip.
 static inline int useLoft(Home *h, Pet *p) {
   Toys *t = &h->room.toys;
   if (!h->indoors || !h->decor.wide || h->trip.active || p->held ||
-      t->dragging || p->loftTrip || climbingLoft(p))
+      t->dragging || p->loftTrip || goingToLoft(p))
     return 0;
   int down = p->support == LOFT_ID;
   stopPlay(t, p);
   samplePointer(p, 0, 0, 0);
   p->love = p->hello = 0;
   p->loftTrip = down ? -1 : 1;
-  if (p->support == FLOOR_ID)
+  if (p->support == FLOOR_ID || (!down && p->support && !canClimb(p->species)))
     finishDescent(h, p);
   else {
     leap(&h->room.world, p, down ? -62 : 0, down ? 136 : 75);
@@ -383,6 +401,15 @@ static inline int visitArc(Pet *p, float x, float y, float rise,
   const Visit *v = &p->visit;
   float u = clamp(p->elapsed / duration, 0, 1);
   p->visit.progress = u;
+  if (canFly(p->species)) {
+    float smooth = softCurve(u);
+    float lift = fminf(ROOM_H * .12f, fminf(y, v->fromY) - 126);
+    p->x = v->fromX + (x - v->fromX) * smooth;
+    p->y = v->fromY + (y - v->fromY) * smooth - wingRise(p, u, lift * v->lift);
+    p->dir = x < v->fromX ? -1 : 1;
+    p->support = 0;
+    return u >= 1;
+  }
   JumpFrame f = arc(v->fromX, v->fromY, x, y,
                     fmaxf(126, fminf(y, v->fromY) - rise * v->lift), u, 3);
   p->x = f.x;
@@ -687,6 +714,16 @@ static inline void visitStep(Home *h, Pet *p, float dt, int guest) {
     }
     break;
   case TOWER_SPRING: {
+    if (!canClimb(p->species)) {
+      float duration = canFly(p->species) ? 1.38f : .87f;
+      if (visitArc(p, v->seatX, TOWER_TOP_Y, arcClearance(p->species),
+                   duration / paceScale(&p->care))) {
+        arrive(p, v->seatX, TOWER_TOP_Y, FURNITURE_ID, TOWER_PERCH);
+        p->dir = -side;
+        exert(&p->care, .5, 3, 1);
+      }
+      break;
+    }
     // Align Mochi's front paws, 13 sprite pixels from his centre, with
     // the tall sisal post, 11 artwork pixels right of the tower centre.
     float grip = v->center + 22 - side * 39;

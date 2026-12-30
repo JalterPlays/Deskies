@@ -137,7 +137,8 @@ int main(void) {
        clear = GetDlgItem(panel, 205), portrait = GetDlgItem(panel, 206),
        minimize = GetDlgItem(panel, 207), close = GetDlgItem(panel, 208);
   CHECK(feed && ball && bed && laser && clear && portrait && minimize && close);
-  CHECK(named(feed, L"Fill food bowl") && named(portrait, L"Pet Mochi"));
+  CHECK(named(feed, L"Fill food bowl - Tuna roll") &&
+        named(portrait, L"Pet Mochi"));
   CHECK(level(panel, L"Fullness ") == 37 && level(panel, L"Happiness ") == 58 &&
         level(panel, L"Energy ") == 76 && !IsWindowEnabled(clear));
   CHECK(GetWindowRect(cat, &r) && r.right - r.left == 144 &&

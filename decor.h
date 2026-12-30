@@ -178,6 +178,7 @@ static inline int favoriteOf(Species id) {
       [YUKI] = BREWING_POT,
       [ASTRA] = CLOUD_PAD,
       [YUZU] = LILY_POND,
+      [PETER] = KENNEL,
   };
   return favorite[id];
 }

@@ -26,7 +26,7 @@ static const PortraitFrame faceBounds[PET_COUNT] = {
     [CHURRO] = {15, 2, 20}, [NIBLET] = {15, 2, 20},  [SHELLY] = {16, 2, 20},
     [TANGO] = {14, 3, 20},  [HOOT] = {16, 3, 20},    [PEARL] = {16, 2, 20},
     [REX] = {16, 2, 20},    [ONYX] = {17, 2, 23},    [YUKI] = {16, 7, 20},
-    [ASTRA] = {15, 3, 20},  [YUZU] = {15, 2, 20},
+    [ASTRA] = {15, 3, 20},  [YUZU] = {15, 2, 20},    [PETER] = {19, 3, 24},
 };
 
 enum { PORTRAIT_X = 24, PORTRAIT_Y = 12 };

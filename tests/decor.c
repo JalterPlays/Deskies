@@ -223,7 +223,7 @@ static void furnitureCatalog(void) {
   Pet q = {0};
   assert(decodeSession(record.bytes, SESSION_SIZE, &back, &q) == RECORD_OK);
   assert(sameDecor(&back.decor, &h.decor));
-  puts("PASS all 65 searchable furniture previews and actions, all 65 pet "
+  puts("PASS all 65 searchable furniture previews and actions, all 66 pet "
        "names and favorites, filters, full rooms, saved placements and undo");
 }
 static void moves(void) {

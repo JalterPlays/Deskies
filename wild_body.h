@@ -82,6 +82,15 @@ static void wildTail(int x0, int y0, int x1, int y1, int x2, int y2) {
     return;
   }
   switch (id) {
+  case PETER:
+    if (!curled) {
+      x1 = x0 - 13;
+      y1 = y0 + 3;
+      x2 = 5 + swish / 2;
+      y2 = y0 - 10 - swish;
+    }
+    fanTail(x0, y0, x1, y1, x2, y2, 4, 2, '1', brush.coat ? '5' : '3');
+    return;
   case COCO:
   case ATLAS:
   case YUZU:
@@ -249,7 +258,14 @@ static void wildBody(int x, int y, int rx, int ry) {
     extraFur(x, y, rx, ry);
     return;
   }
-  if (id == DAISY || (id == TAFFY && brush.coat == 1)) {
+  if (id == PETER) {
+    if (brush.coat) {
+      oval(x, y, rx - 2, ry - 2, '5');
+      oval(x - rx / 2, y - 1, rx / 3, ry / 2, '1');
+      oval(x + 1, y - ry / 2, rx / 3, ry / 3, '1');
+    }
+    draw(x - rx / 2 - 1, y - 2, ".33.", "3..3");
+  } else if (id == DAISY || (id == TAFFY && brush.coat == 1)) {
     oval(x - rx / 2, y - ry / 3, rx / 3, ry / 2, '4');
     oval(x - rx / 4, y - ry / 2, rx / 4, ry / 3, '4');
     oval(x + 1, y + ry / 2, rx / 5, ry / 4, '4');

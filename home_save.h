@@ -20,17 +20,20 @@
 // Version 11 extends each of the two profiles independently. The low
 // mask byte and all eight legacy records stay at their original offsets.
 _Static_assert(SUNNY == 7 && MISO == 8 && (int)YUZU == V11_PETS &&
-                   PET_COUNT == 65,
+                   (int)PETER == V12_PETS && PET_COUNT == 66 &&
+                   PET_COUNT <= V11_PETS + 8,
                "Review saved roster sizes before adding a pet");
 static inline int savedPets(int version) {
   return version < 10    ? ORIGINAL_PETS
          : version == 10 ? V10_PETS
          : version == 11 ? V11_PETS
+         : version == 12 ? V12_PETS
                          : PET_COUNT;
 }
 static inline int profileBytes(int version) {
   return version == 10   ? V10_PROFILE_SIZE
          : version == 11 ? V11_PROFILE_SIZE
+         : version == 12 ? V12_PROFILE_SIZE
                          : PROFILE_SIZE;
 }
 static inline int extendedPet(int i) {
@@ -258,7 +261,7 @@ static inline int decodeFamily(const uint8_t *d, Family *f, Species *active) {
   if ((d[7] < 10 &&
        (lead >= ORIGINAL_PETS || adopted >= (1u << ORIGINAL_PETS))) ||
       lead >= (unsigned)savedPets(d[7]) || (d[7] == 6 && !(adopted & 1)) ||
-      !(adopted & petBit((Species)lead)) || (adopted & ~EVERY_PET) ||
+      !(adopted & petBit((Species)lead)) || (adopted >> savedPets(d[7])) ||
       (invited & ~adopted) || (invited & petBit((Species)lead)) ||
       (d[7] >= 6 && d[127]))
     return 0;
@@ -410,6 +413,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
                     : d[7] == 9               ? HOME_V9_SIZE
                     : d[7] == 10              ? HOME_V10_SIZE
                     : d[7] == 11              ? HOME_V11_SIZE
+                    : d[7] == 12              ? HOME_V12_SIZE
                     : d[7] == SESSION_VERSION ? SESSION_SIZE
                                               : 0;
   if (n != expected || take32(d + 88) > 1 ||
@@ -446,9 +450,12 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
         take32(d + 2 * size) | (uint64_t)take32(d + 2 * size + 4) << 32;
     memcpy(next.prefs.ignored, d + 2 * size + 8, sizeof next.prefs.ignored);
     if (d[7] >= 12) {
-      next.prefs.manualPairs = d[SOCIAL_PREF_AT];
-      next.prefs.performance = d[PERFORMANCE_AT];
-      next.prefs.maxOut = d[LIMIT_AT];
+      const uint8_t *settings = d + 2 * size + 8 + sizeof next.prefs.ignored;
+      next.prefs.manualPairs = settings[0];
+      next.prefs.performance = settings[1];
+      next.prefs.maxOut = settings[2];
+      if (next.prefs.maxOut > savedPets(d[7]))
+        return RECORD_INVALID;
     }
     if (!validPrefs(&next.prefs))
       return RECORD_INVALID;

@@ -613,6 +613,8 @@ static void arrangementGuide(const RoomEditor *e) {
     y = roundf(a->y / 2);
     w = halfWidth((Layer)k) * 1.5f + 3;
     height = k == MOVE_BED ? 43 : k == MOVE_BOWL ? 34 : 26;
+    if (k == MOVE_BOWL && e->draft.room.toys.food)
+      height = FULL_BOWL_HEIGHT * 3 / 2 + 3;
   }
   for (int i = -1; i <= 1; i += 2)
     for (int j = 0; j < 2; j++) {
@@ -712,11 +714,21 @@ static void stampPairProp(const Home *h, PairProp prop) {
     }
   }
 }
+// A hungry visitor can borrow a stocked bowl without starting Feed All.
+// Use the same owner for drawing and alpha hit tests, on either surface.
+static inline const Pet *layerOwner(const Home *h, const Pet *lead,
+                                    const Toys *t, Layer k) {
+  const Family *f = &h->family;
+  if (k == BOWL && f->borrower && borrowedItem(f) == BOWL && !t->round.total &&
+      t->focus != BOWL && t == (h->indoors ? &h->room.toys : &h->desk.toys))
+    return &f->members[f->borrower - 1];
+  return lead;
+}
 static void stampLayer(const Home *h, const Pet *p, const Toys *t, Layer k) {
   int s = h->room.world.scale;
   int x, y;
   layerOrigin(t, p, k, s, &x, &y);
-  drawStyledLayer(t, *p, k, h->decor.cushion);
+  drawStyledLayer(t, *layerOwner(h, p, t, k), k, h->decor.cushion);
   int hasRim = k == CAT && prepareRim(p);
   for (int j = 0; j < 48 * s; j++) {
     if ((unsigned)(y + j) >= ROOM_H)
@@ -740,7 +752,7 @@ static int touchesLayer(const Home *h, const Pet *p, const Toys *t, Layer k,
   if ((unsigned)(x - ox) >= (unsigned)(s * 48) ||
       (unsigned)(y - oy) >= (unsigned)(s * 48))
     return 0;
-  drawStyledLayer(t, *p, k, h->decor.cushion);
+  drawStyledLayer(t, *layerOwner(h, p, t, k), k, h->decor.cushion);
   if (k == CAT && prepareRim(p) && behindRim(p, x, y))
     return 0;
   return !!(pixels[(y - oy) / s][(x - ox) / s] >> 24);
@@ -829,7 +841,7 @@ static inline void renderHome(const Home *live, const Pet *p, const HomeUI *ui,
     roomText(center - w / 2, 17, tip, 0, INK);
   } else if (!e && !h->trip.active && h->indoors && !visiting(p) &&
              visitHint(ui->hint)) {
-    const char *tip = visitHint(ui->hint);
+    const char *tip = homeHint(p->species, ui->hint);
     int w = textSpan(tip, 1, 0);
     panel(center - w / 2 - 13, 10, w + 26, 21, 4, INK);
     panel(center + 2 - w / 2 - 13, 12, w + 22, 17, 3, 0xffedbf);

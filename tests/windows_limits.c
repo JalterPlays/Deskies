@@ -99,7 +99,7 @@ int main(void) {
   click(panel, petRowId(SUNNY, 1));
   CHECK(title(L"Deskies out | 10 max") && shown(APPLY));
   click(panel, ALL);
-  CHECK(title(L"65 max") && !IsWindowEnabled(GetDlgItem(panel, PLUS_ONE)));
+  CHECK(title(L"66 max") && !IsWindowEnabled(GetDlgItem(panel, PLUS_ONE)));
   click(panel, CANCEL_LIMIT);
   CHECK(title(L"Deskies - Pets") && !shown(APPLY));
   click(panel, APPLY);

@@ -57,6 +57,20 @@ static void frill(int x, int y, int side, int flick) {
   }
 }
 #include "features.h"
+// A Cavalier's ears hang in front of the cheeks. The roots stay put while
+// the feathered ends follow the head. Use the same locks in profile.
+static void spanielEar(int x, int y, int side, int sway) {
+  static const char *const locks[] = {
+      "..####.....", ".#3331#....", "#331111#...", "#3111111#..",
+      "#1112331#..", ".#1121111#.", ".#1111111#.", ".#1111211#.",
+      "..#1133211#", "..#1311211#", "..#1111112#", ".#11111122#",
+      ".#12211312#", ".#2113312#.", "#21111112#.", "#113111212#",
+      "#131121112#", ".#1122112#.", ".#122#12#..", "..##..##..."};
+  for (int j = 0; j < 20; j++)
+    for (int i = 0; i < 11; i++)
+      if (locks[j][i] != '.')
+        ink(x + side * (8 + i + (j > 10 ? sway : 0)), y + 3 + j, locks[j][i]);
+}
 static void wildEars(int x, int y, Face mood) {
   Species id = brush.id;
   int flick = mood == DREAM ? -1 : sinf(brush.phase * 4.7f) > .55f;
@@ -176,6 +190,18 @@ static char wildMark(Species id, int i, int j, int edge, char base) {
     return extraMark(id, i, j, edge, base);
   int d = abs(i);
   switch (id) {
+  case PETER:
+    if (brush.coat == 2 && j >= 13 && d >= 6)
+      return '4';
+    if (j >= 16 || (j >= 13 && d < 5) || (j == 12 && d < 3))
+      return '5';
+    if (brush.coat && d <= (j < 7 ? 3 : j < 10 ? 2 : 1)) {
+      // The chestnut thumbprint sits in the white Blenheim blaze.
+      if (brush.coat == 1 && (d <= 1 && j >= 4 && j <= 5))
+        return '1';
+      return '5';
+    }
+    break;
   case MISO:
     if ((d <= 1 && j < 9) || (d >= 4 && d <= 5 && j < 7) ||
         ((j == 11 || j == 13) && edge <= 3))
@@ -385,8 +411,8 @@ static void wildMouth(int x, int y, Face mood) {
   }
   if (mood == YAWN)
     draw(x - 3, y + 1, "..###..", ".#aaa#.", ".#haa#.", ".#hpp#.", "..###..");
-  else if ((mood == SMILE || (id == SKYE && mood == BRIGHT)) && !isBird(id) &&
-           id != GALE && id != TAFFY && id != DAISY)
+  else if ((mood == SMILE || ((id == SKYE || id == PETER) && mood == BRIGHT)) &&
+           !isBird(id) && id != GALE && id != TAFFY && id != DAISY)
     draw(x - 2, y + 2, "#####", "#hpp#", ".#p#.", "..#..");
 }
 static void wildHead(int x, int y, Face mood, int gx, int gy) {
@@ -467,6 +493,13 @@ static void wildHead(int x, int y, Face mood, int gx, int gy) {
   for (int s = -1; s <= 1; s += 2) {
     int eye =
         x + s * (6 + (id == TAFFY || id == DAISY || id == SPROUT)) + gx + shift;
+    if (id == PETER) {
+      int sway =
+          mood == DREAM ? -1 : roundf(sinf(brush.phase * 6.6f + s * .45f));
+      spanielEar(x, y, s, sway);
+      if (brush.coat == 2)
+        draw(x + s * 6 - 2, y + 6, ".444.", "44444");
+    }
     if (id == KIKO || id == HOOT) {
       oval(x + s * 6, y + 11, 5, 5, '4');
       if (mood != DREAM && mood != SMILE && mood != YAWN)
@@ -503,6 +536,9 @@ static void wildHead(int x, int y, Face mood, int gx, int gy) {
       draw(a, eyeY + 1, "#...#", ".###.");
     else if (mood == SMILE || mood == YAWN)
       draw(a, eyeY, ".###.", "#...#");
+    else if (id == PETER)
+      draw(a - (s < 0), eyeY - 1, ".####.", "#ww###", "#ww###", "#####W",
+           "#a##a#", ".####.");
     else if (id == CHAI && mood == BRIGHT)
       draw(a, eyeY + 1, "#####", ".###.");
     else if (mood == HUNT)

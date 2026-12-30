@@ -23,7 +23,7 @@ static inline int trickLanding(World *w, Pet *p) {
         !exposed(w, i, x) || x < w->area.x + 24 * w->scale ||
         x > w->area.r - 24 * w->scale)
       return 0;
-    if (!canFly(p->species)) {
+    if (!fliesDuringTrick(p->species)) {
       p->trick.x += dx;
       p->trick.y += dy;
     }
@@ -103,6 +103,7 @@ static inline void startTrick(World *w, Pet *p) {
       [YUKI] = 2.84f,
       [ASTRA] = 3.12f,
       [YUZU] = 3.56f,
+      [PETER] = 2.65f,
   };
   static const float travel[PET_COUNT] = {
       48,
@@ -170,6 +171,7 @@ static inline void startTrick(World *w, Pet *p) {
       [YUKI] = 0,
       [ASTRA] = 190,
       [YUZU] = 92,
+      [PETER] = 0,
   };
   int s = w->scale;
   float left = w->area.x + 24 * s, right = w->area.r - 24 * s;
@@ -188,7 +190,7 @@ static inline void startTrick(World *w, Pet *p) {
   p->trick.lift = liftScale(&p->care);
   float pace = paceScale(&p->care);
   p->trick.duration = length[p->species];
-  if (canFly(p->species))
+  if (fliesDuringTrick(p->species))
     p->trick.duration /= pace;
   p->trick.support = p->support;
   p->trick.base = p->base;
@@ -197,7 +199,7 @@ static inline void startTrick(World *w, Pet *p) {
   if ((p->dir > 0 ? hi - p->x : p->x - lo) < distance * .65f)
     p->dir = hi - p->x > p->x - lo ? 1 : -1;
   p->trick.tx = clamp(p->x + p->dir * distance, lo, hi);
-  if (canFly(p->species)) {
+  if (fliesDuringTrick(p->species)) {
     // Seek a different exposed window, then the other end of the desktop.
     p->trick.support = FLOOR_ID;
     p->trick.ty = w->area.b;
@@ -420,7 +422,7 @@ static inline void trickStep(World *w, Pet *p, float dt) {
   constrain(w, p);
   // Keep the planned landing separate from the surface beneath the paws.
   // Cancelling a leap midway must release it to gravity at the current height.
-  if (rise > .01f || canFly(p->species))
+  if (rise > .01f || fliesDuringTrick(p->species))
     p->support = 0;
   else {
     p->support = p->trick.support;

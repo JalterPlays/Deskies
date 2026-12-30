@@ -92,7 +92,10 @@ typedef enum {
   CRAWL_UNDER,
   SCREEN_RUN,
   SCREEN_JUMP,
-  TOGETHER
+  TOGETHER,
+  LEDGE_READY,
+  LEDGE_JUMP,
+  LEDGE_FLIGHT
 } Activity;
 
 // A room visit is transient. The current stage is the pet's activity.
@@ -108,13 +111,14 @@ typedef struct {
   int valid, disabled;
 } Pointer;
 
-typedef enum { WINDOW_ROUTE, FRAME_ROUTE, SCREEN_ROUTE } RouteKind;
+typedef enum { WINDOW_ROUTE, FRAME_ROUTE, SCREEN_ROUTE, LEDGE_ROUTE } RouteKind;
 typedef struct {
   Box window;
   int side; // +1 faces right at the left edge, -1 faces left at the right edge
   float fromY, duration;
   RouteKind kind;
   int underneath;
+  float fromX, toX, lift;
 } Route;
 
 typedef struct {
@@ -172,7 +176,7 @@ static void constrain(World *w, Pet *p) {
   p->y = clamp(p->y, a.y + 42 * w->scale, a.b);
 }
 // A window may span screens. Only use ledges on this pet's screen.
-static int exposed(World *w, int i, float x) {
+static int exposed(const World *w, int i, float x) {
   Box a = w->windows[i];
   float m = 9 * w->scale;
   if (x < w->area.x + m || x > w->area.r - m || x < a.x + m || x > a.r - m ||
@@ -186,7 +190,12 @@ static int exposed(World *w, int i, float x) {
   return 1;
 }
 
+static inline int ledgeMove(Activity a) {
+  return a == LEDGE_READY || a == LEDGE_JUMP || a == LEDGE_FLIGHT;
+}
 static void change(Pet *p, Activity a) {
+  if (ledgeMove(p->activity) && !ledgeMove(a))
+    p->landing = (Perch){0};
   if (p->activity == BONDING && a != BONDING)
     p->bondPlay = (BondPlay){0};
   p->pair = (PairAction){0};
@@ -371,7 +380,7 @@ static int clearSide(World *w, int i, int side) {
 // Pick a continuous, uncovered side with room both for the cat and a landing.
 static Route nearestSide(World *w, Pet *p) {
   Route best = {0};
-  if (p->support != FLOOR_ID)
+  if (!canClimb(p->species) || p->support != FLOOR_ID)
     return best;
   float distance = INFINITY;
   for (int i = 0; i < w->count; i++)
@@ -388,12 +397,19 @@ static Route nearestSide(World *w, Pet *p) {
   return best;
 }
 static inline int followRoute(Pet *p, Route r) {
-  if (!r.side)
+  int ledge = r.kind == LEDGE_ROUTE;
+  if (!r.side || !p->support || p->held ||
+      (!ledge && (!canClimb(p->species) || p->support != FLOOR_ID)))
     return 0;
   p->route = r;
-  p->love = p->vx = 0;
-  change(p, APPROACH);
-  p->nextClimb = p->time + 14 + rand() % 15;
+  p->love = p->vx = p->vy = 0;
+  if (ledge) {
+    p->dir = r.side;
+    p->landing = (Perch){r.window.id, r.toX};
+  }
+  change(p, ledge ? LEDGE_READY : APPROACH);
+  if (!ledge)
+    p->nextClimb = p->time + 14 + rand() % 15;
   return 1;
 }
 static int onWall(const Pet *p) {
@@ -441,7 +457,7 @@ static const ClimbGait climbGaits[PET_COUNT] = {
     [HOOT] = {54, 1.52f, 0.54f, 1, 3},   [PEARL] = {41, 1.55f, 0.82f, 1, 2},
     [REX] = {44, 1.5f, 0.65f, 2, 3},     [ONYX] = {51, 1.27f, 0.72f, 1, 2},
     [YUKI] = {66, 1.94f, 0.59f, 2, 3},   [ASTRA] = {65, 1.57f, 0.62f, 1, 3},
-    [YUZU] = {43, 1.29f, .54f, 2, 3},
+    [YUZU] = {43, 1.29f, .54f, 2, 3},    [PETER] = {54, 1.87f, .66f, 2, 4},
 };
 #define TOWER_TIME 1.5f
 static inline float pawPhase(const Pet *p) {
@@ -458,6 +474,10 @@ static inline float climbSpeed(const Pet *p) {
 #include "edges.h"
 #include "screens.h"
 static void climbStep(World *w, Pet *p, float dt) {
+  if (!canClimb(p->species)) {
+    releaseEdge(p);
+    return;
+  }
   if (p->route.kind != WINDOW_ROUTE) {
     edgeStep(w, p, dt);
     return;
@@ -545,56 +565,7 @@ static inline JumpPlan planJump(World *w, const Pet *p, float y,
   return (JumpPlan){up, (down + up) / g, 198 * w->scale * paceScale(&p->care)};
 }
 
-static void hop(World *w, Pet *p) {
-  int s = w->scale;
-  // Choose a nearby visible portion of another window.
-  float pace = paceScale(&p->care), lift = liftScale(&p->care);
-  float boost = 32 * s * lift;
-  float jump = JUMP_SPEED * s;
-  float reach = jump * jump * lift / (2 * gravity(w));
-  float best = 420 * s * pace, tx = 0, ty = 0;
-  uintptr_t window = 0;
-  for (int i = 0; i < w->count; i++) {
-    Box a = w->windows[i];
-    // Skip high voluntary leaps when heavy. The regular wall-climbing
-    // route still reaches tall windows, as do explicit trips to a toy.
-    if (a.id == p->support || (lift < 1 && p->y - a.y + boost > reach))
-      continue;
-    float l = fmaxf(a.x + 12 * s, w->area.x + 24 * s),
-          r = fminf(a.r - 12 * s, w->area.r - 24 * s);
-    if (pace < 1) {
-      JumpPlan plan = planJump(w, p, a.y, boost);
-      float range = plan.speed * plan.flight;
-      l = fmaxf(l, p->x - range);
-      r = fminf(r, p->x + range);
-    }
-    for (float x = l; x <= r; x += 10 * s) {
-      float score = fabsf(x - p->x) + fabsf(a.y - p->y) * .15f;
-      if (score < best && exposed(w, i, x) && freePerch(w, a.id, x)) {
-        window = a.id;
-        best = score;
-        tx = x;
-        ty = a.y;
-      }
-    }
-  }
-  int target = window && (p->support == FLOOR_ID || rand() % 2);
-  if (target || p->support != FLOOR_ID || rand() % 3 == 0) {
-    JumpPlan plan = planJump(w, p, target ? ty : p->y, boost);
-    p->vy = -plan.up;
-    if (target) {
-      p->vx = (tx - p->x) / fmaxf(.05f, plan.flight);
-      if (fabsf(p->vx) > 1)
-        p->dir = p->vx > 0 ? 1 : -1;
-    } else
-      p->vx = p->dir * 65 * s * pace;
-    detach(p);
-    if (target)
-      p->landing = (Perch){window, tx};
-    p->ignoreTime = target ? .3f : 1.0f;
-  } else
-    p->wait = 1;
-}
+#include "perches.h"
 #include "tricks.h"
 static void step(World *w, Pet *p, float dt) {
   int s = w->scale;
@@ -633,8 +604,9 @@ static void step(World *w, Pet *p, float dt) {
   }
   // Keep the climb and paw strokes together. Timers for sleep and
   // interaction deadlines continue to run in real time.
-  p->elapsed +=
-      (p->activity == APPROACH || onWall(p)) ? dt * paceScale(&p->care) : dt;
+  p->elapsed += (p->activity == APPROACH || onWall(p) || ledgeMove(p->activity))
+                    ? dt * paceScale(&p->care)
+                    : dt;
   p->pointer.recent -= dt;
   p->cooldown -= dt;
   p->settle -= dt;
@@ -642,6 +614,11 @@ static void step(World *w, Pet *p, float dt) {
     p->nextStretch = p->time + 16 + rand() % 10;
   if (!p->nextClimb)
     p->nextClimb = p->time + 3 + rand() % 5;
+  if (ledgeMove(p->activity)) {
+    ledgeStep(w, p);
+    constrain(w, p);
+    return;
+  }
   if (p->activity == APPROACH || onWall(p)) {
     climbStep(w, p, dt);
     constrain(w, p);
@@ -690,7 +667,8 @@ static void step(World *w, Pet *p, float dt) {
         nap(p, 8 + rand() % 10);
       else if (p->time >= p->nextStretch)
         stretch(p);
-      else if (p->support == FLOOR_ID && p->time >= p->nextClimb) {
+      else if (canClimb(p->species) && p->support == FLOOR_ID &&
+               p->time >= p->nextClimb) {
         if (!exploreEdges(w, p))
           p->nextClimb = p->time + 3;
       } else if (p->settle <= 0) {

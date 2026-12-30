@@ -69,8 +69,8 @@ static void frameCard(int i, int n, int chapter) {
   shot->camera += (desired - shot->camera) * .15f;
   shot->camera = clamp(shot->camera, p->x - 60, p->x + 60);
   assert(fabsf(shot->camera - p->x) <= 60.01f);
-  cardFrame(i,
-            chapter == 0 ? finishName[FURNITURE][shot->kind] : pets[i].animal);
+  cardFrame(i, chapter == 0 ? finishName[FURNITURE][shot->kind]
+                            : compactBreed((Species)i));
 }
 static void crop(int id) {
   RoomShot *shot = &shots[id];

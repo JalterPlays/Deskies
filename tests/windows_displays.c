@@ -7,11 +7,15 @@ static int onScreen(HWND h, int number) {
          (r.left + r.right) / 2 >= number * 1280 &&
          (r.left + r.right) / 2 < (number + 1) * 1280;
 }
-static int layout(int screen) {
+// WM_DISPLAYCHANGE is processed by the next scene tick. The settings
+// buttons are relabeled after the six windows are repositioned.
+static int layout(int screen, int checkSelection) {
   for (int n = 0; n < 450; n++) {
     if (onScreen(cat, screen) && onScreen(panel, screen) &&
         onScreen(room, screen) && onScreen(ball, screen) &&
-        onScreen(bowl, screen) && onScreen(bed, screen))
+        onScreen(bowl, screen) && onScreen(bed, screen) &&
+        (!checkSelection ||
+         label(panel, ENTRY + 3, L"Screen 2   1280x800 (selected)")))
       return 1;
     Sleep(10);
   }
@@ -73,17 +77,16 @@ static int verifyDisplays(void) {
   click(panel, SCREENS);
   CHECK(label(panel, ENTRY + 3, L"Screen 2   1280x800"));
   click(panel, ENTRY + 3);
-  CHECK(layout(1));
+  CHECK(layout(1, 1));
   CHECK(SetEvent(event));
   SendMessage(cat, WM_DISPLAYCHANGE, 32, MAKELPARAM(1280, 800));
-  CHECK(layout(0));
+  CHECK(layout(0, 0));
   CHECK(ResetEvent(event));
   SendMessage(cat, WM_DISPLAYCHANGE, 32, MAKELPARAM(2560, 800));
-  CHECK(layout(1) &&
-        label(panel, ENTRY + 3, L"Screen 2   1280x800 (selected)"));
+  CHECK(layout(1, 1));
   CHECK(quit() && launchApp(0, fixture));
   click(panel, OPEN_HOME);
-  CHECK(layout(1));
+  CHECK(layout(1, 0));
   puts("PASS selected screen, Home, panel and toys, disconnect fallback, "
        "automatic reconnection, pinned launch");
   CHECK(grounded());
@@ -265,9 +268,92 @@ cleanup:
   return rc;
 }
 
+// Drive the native menu and sample distinct heights of the real overlay.
+// Simply relocating a window to the other floor must not pass this test.
+static int verticalTrip(int destination) {
+  int last = -1, moving = 0, landed = 0;
+  popupEnd(4);
+  for (int n = 0; n < 500; n++) {
+    RECT r = {0};
+    if (!IsWindowVisible(cat) || !GetWindowRect(cat, &r) || r.left < 0 ||
+        r.right > 1280 || r.top < 0 || r.bottom > 1603) {
+      fprintf(stderr,
+              "Outside the stack on the way to %d at %ld,%ld to %ld,%ld\n",
+              destination, r.left, r.top, r.right, r.bottom);
+      return 0;
+    }
+    int y = r.bottom - 3;
+    if (y != last && y > 880 && y < 1520)
+      moving++;
+    last = y;
+    landed = y == destination ? landed + 1 : 0;
+    if (landed >= 5) {
+      if (moving < 5)
+        fprintf(stderr, "Only %d moving samples on the way to %d\n", moving,
+                destination);
+      return moving >= 5;
+    }
+    Sleep(10);
+  }
+  WCHAR title[180] = {0};
+  GetWindowText(panel, title, 180);
+  fprintf(stderr, "Missed floor %d at %d after %d moving samples, panel %ls\n",
+          destination, last, moving, title);
+  return 0;
+}
+static int stackedPlay(void) {
+  enum { PETS = 213, FIND = 566, PORTRAIT = 206 };
+  int rc = 1, id = 0;
+  Home h = {.desk.world = {.area = {0, 0, 1280, 800, 0}, .scale = 3}};
+  furnishRoom(&h);
+  h.prefs.display = ALL_SCREENS;
+  h.family.adopted = EVERY_PET;
+  for (int i = 0; i < PET_COUNT; i++)
+    h.family.members[i].care =
+        (Care){10, 84, 60, i % 2 ? WEIGHT_LIMIT : -WEIGHT_LIMIT};
+  SessionRecord data;
+  CHECK(isolatedHome(&files) &&
+        encodeSession(&data, &h, &h.family.members[MOCHI]) &&
+        writeProfile(&files, data.bytes, SESSION_SIZE) &&
+        launchApp(0, fixture));
+  for (; id < PET_COUNT; id++) {
+    if (id) {
+      click(panel, PETS);
+      click(panel, FIND);
+      CHECK(IsWindowVisible(GetDlgItem(panel, petRowId(id, 0))));
+      click(panel, petRowId(id, 0));
+    }
+    WCHAR name[24], portrait[32];
+    CHECK(MultiByteToWideChar(CP_UTF8, 0, pets[id].name, -1, name, 24));
+    swprintf(portrait, 32, L"Pet %ls", name);
+    CHECK(label(panel, PORTRAIT, portrait) && grounded());
+    CHECK(verticalTrip(1600) && verticalTrip(800));
+    printf("PASS %2d / %d  %-10s  down and back up\n", id + 1, PET_COUNT,
+           pets[id].name);
+  }
+  CHECK(quit());
+  printf("PASS %d crossings by native menu between stacked screens at the "
+         "two weight extremes\n",
+         2 * PET_COUNT);
+  rc = 0;
+cleanup:
+  if (rc && id < PET_COUNT)
+    fprintf(stderr, "Failed stacked trip for %s\n", pets[id].name);
+  if (child.hProcess) {
+    TerminateProcess(child.hProcess, 1);
+    WaitForSingleObject(child.hProcess, 3000);
+    CloseHandle(child.hProcess);
+  }
+  releaseHome(&files);
+  return rc;
+}
+
 int main(void) {
   SetProcessDPIAware();
   setvbuf(stdout, NULL, _IONBF, 0);
+  if (GetSystemMetrics(SM_CXSCREEN) == 1280 &&
+      GetSystemMetrics(SM_CYSCREEN) == 1600)
+    return stackedPlay();
   if (GetSystemMetrics(SM_CXSCREEN) != 2560 ||
       GetSystemMetrics(SM_CYSCREEN) != 800)
     return 1;

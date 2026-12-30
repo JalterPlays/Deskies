@@ -20,14 +20,21 @@ static void guidePage(const Pet *p, const PanelState *ui) {
   showcase(id, age, weight, p->time, 1, 27, 2, 1, ui->previewCoat);
   uiText(97, 35, pets[id].name, 2, 1, INK);
   uiText(97, 33, pets[id].name, 2, 1, 0xffedc6);
-  uiText(98, 53, pets[id].animal, 1, 0, HILITE);
+  if (id == PETER) {
+    uiText(98, 50, "Cavalier King", 1, 0, HILITE);
+    uiText(98, 60, "Charles Spaniel", 1, 0, HILITE);
+  } else
+    uiText(98, 53, pets[id].animal, 1, 0, HILITE);
+  int row = id == PETER ? 72 : 67;
   snprintf(line, sizeof line, "Tier %u", petTier[id]);
-  uiText(98, 67, line, 1, 1, 0xbff3d6);
+  uiText(98, row, line, 1, 1, 0xbff3d6);
   snprintf(line, sizeof line, "%02d/%d", petRow(id) + 1, PET_COUNT);
-  uiText(185 - textSpan(line, 1, 0), 67, line, 1, 0, 0xf6d6ff);
+  uiText(185 - textSpan(line, 1, 0), row, line, 1, 0, 0xf6d6ff);
   uiRound(96, 83, 90, 32, 3, 0x493669);
-  uiStar(105, 91, 3, 0xffdb65);
-  uiText(113, 87, "Trick", 1, 0, 0xffd680);
+  uiStar(103, 91, 3, 0xffdb65);
+  uiText(110, 87, "Trick", 1, 0, 0xffd680);
+  const char *movement = movementName(id);
+  uiText(182 - textSpan(movement, 1, 0), 87, movement, 1, 0, 0xa1eecb);
   uiText(102, 100, pets[id].trick, 1, 1, HILITE);
   centeredLine(128, talents[id], 1, 1, 0x65395f);
   for (int c = 0; c < COAT_COUNT; c++) {

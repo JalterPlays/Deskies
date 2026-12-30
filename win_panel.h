@@ -123,17 +123,20 @@ static void showPageControl(HWND button, int visible) {
 }
 static void mealDescription(WCHAR text[80], const PanelState *ui, const Pet *p,
                             const Toys *t) {
+  Species id = mealPet(t, p->species);
+  WCHAR food[24];
+  toWide(food, 24, bondName(id, SNACK));
   if (t->round.total) {
-    WCHAR name[16] = {0};
-    if (t->round.serving)
-      toWide(name, 16, pets[t->round.serving - 1].name);
-    swprintf(text, 80, L"Feeding %d of %d%ls%ls", dinerNumber(t),
-             t->round.total, *name ? L" - " : L"", name);
+    WCHAR name[16];
+    toWide(name, 16, pets[id].name);
+    swprintf(text, 80, L"Feeding %d of %d - %ls - %ls", dinerNumber(t),
+             t->round.total, name, food);
   } else if (partySize(ui) > 1)
     swprintf(text, 80, L"Feed all %d pets", partySize(ui));
   else
-    wcscpy(text,
-           extraBowl(&p->care) ? L"Give an extra bowl" : L"Fill food bowl");
+    swprintf(text, 80, L"%ls - %ls",
+             extraBowl(&p->care) ? L"Give an extra bowl" : L"Fill food bowl",
+             food);
 }
 static void syncProgressControls(PanelWindow *v) {
   PanelState *ui = &v->ui;
@@ -256,13 +259,9 @@ static void syncProgressControls(PanelWindow *v) {
         wcscpy(text, b->queued ? L"Landing" : L"Playing");
     } else if (k == PC_STOP)
       wcscpy(text, L"Cancel activity");
-    else if (k == PC_MEAL) {
-      if (partySize(ui) > 1 || v->toys->round.total)
-        mealDescription(text, ui, v->pet, v->toys);
-      else
-        wcscpy(text,
-               extraBowl(&v->pet->care) ? L"Give an extra bowl" : L"Feed");
-    } else if (k == PC_BALL)
+    else if (k == PC_MEAL)
+      mealDescription(text, ui, v->pet, v->toys);
+    else if (k == PC_BALL)
       wcscpy(text, L"Toss ball");
     else if (k == PC_TO_GOALS)
       wcscpy(text, ui->freePlay ? L"Customize" : L"View goals");
@@ -660,10 +659,12 @@ static void refreshPanel(double dt, int force) {
       toWide(snack, 24, bondName(card, SNACK));
       toWide(game, 24, bondName(card, SPECIAL));
       toWide(trick, 24, pets[card].trick);
+      WCHAR movement[16];
+      toWide(movement, 16, movementName(card));
       swprintf(title, 192,
                L"Deskies - Guide | %ls | %ls | %ls | Trick %ls | Snack %ls | "
-               L"Game %ls | Likes %ls",
-               name, animal, coat, trick, snack, game, piece);
+               L"Game %ls | Likes %ls | %ls",
+               name, animal, coat, trick, snack, game, piece, movement);
     } else if (v->ui.page == TOGETHER_PAGE) {
       PairPanel *duo = &v->ui.pair;
       WCHAR left[16], right[16], activity[40];

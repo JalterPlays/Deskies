@@ -77,7 +77,7 @@ static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
   render(portrait);
   uiSprite(1, 27, 0, 0, 48, 48, 2);
   if (p->activity == EAT)
-    uiIcon(73, 99, ICON_BOWL);
+    activityIcon(p->species, SNACK, 82, 108);
   uiText(96, 38, pets[p->species].name, 2, 1, INK);
   uiText(96, 36, pets[p->species].name, 2, 1, 0xffedc6);
   uiText(97, 55, stageName[p->stage], 1, 0, 0xb9f6e1);
@@ -101,8 +101,8 @@ static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
   uiRound(9, top, 178, 204 - top, 4, 0xffe6ba);
   const char *first, *second;
   if (eating) {
-    snprintf(line, sizeof line, "%d %s left", t->food,
-             t->food == 1 ? "bite" : "bites");
+    snprintf(line, sizeof line, "%s   %d %s left", bondName(p->species, SNACK),
+             t->food, t->food == 1 ? "bite" : "bites");
     first = line;
     second = "Food past 100% adds weight.";
   } else if (size < REGULAR) {

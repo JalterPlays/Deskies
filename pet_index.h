@@ -33,6 +33,20 @@ static inline ButtonRect panelRow(const PanelState *ui, int k) {
   }
   return pageRect(k);
 }
+// Keep short name searches useful. A movement query belongs to Pets only,
+// so "climb" in Decorate can still find the tower by its own action.
+static inline int movementMatch(Species id, const char *q) {
+  if (!q[0] || !q[1] || !q[2])
+    return 0;
+  if (canClimb(id))
+    return petContains("climbers", q) || petContains("climbing", q);
+  if (canFly(id))
+    return petContains("flyers", q) || petContains("fliers", q) ||
+           petContains("flying", q);
+  if (petContains("jumpers", q))
+    return 1;
+  return movementStyle[id] == MOVE_LEAP && petContains("leapers", q);
+}
 static inline int matchesPet(const PanelState *ui, Species id) {
   if (!isPet(id))
     return 0;
@@ -48,7 +62,8 @@ static inline int matchesPet(const PanelState *ui, Species id) {
   if (ui->filter == SHOW_INVITED && !(ui->company & petBit(id)))
     return 0;
   const char *q = ui->petQuery;
-  return !*q || animalName(id, q) || petContains(collection[petPage(id)], q);
+  return !*q || animalName(id, q) || petContains(collection[petPage(id)], q) ||
+         movementMatch(id, q);
 }
 static inline int countMatches(const PanelState *ui);
 static inline int rosterActionable(const PanelState *ui, Species current,

@@ -423,7 +423,7 @@ static void bedArt(int style) {
   draw(12, 36, ".c.........c........c", "cc.........c.......cc");
   bolster(style);
 }
-static void bowlArt(int food) {
+static void bowlArt(Species id, int food) {
   draw(10, 35, "..########################..", ".#rrrrrrrrrrrrrrrrrrrrrrrr#.",
        ".#mmmmmmmmmmmmmmmmmmmmmmmm#.", ".#gggggggggggggggggggggggg#.",
        ".#mmrrrmmmmmmmmmmmmmmmmmgm#.", ".#mmrrmmmmmmmmmmmmmmmmmmgg#.",
@@ -433,16 +433,16 @@ static void bowlArt(int food) {
   oval(23, 35, 13, 4, '#');
   oval(23, 35, 12, 3, 'r');
   oval(23, 35, 11, 2, 'e');
-  for (int i = 0; i < food; i++)
-    for (int j = 0; j < 5 - i; j++) {
-      int x = 15 + j * 4 + i * 2, y = 35 - 3 * i + (j % 2);
-      oval(x, y, 3, 3, 'k');
-      oval(x, y, 2, 2, 'n');
-      ink(x - 1, y - 1, 'f');
-    }
+  // One visible portion per bite, tucked behind the front lip.
+  if (food >= 2) {
+    favoriteSnack(id, 19, 31);
+    favoriteSnack(id, 29, 31);
+  }
+  if (food == 1 || food >= 3)
+    favoriteSnack(id, 23, food == 1 ? 31 : 25);
   draw(12, 37, ".rrr..................r.", "mmmmmrrrrrrrrrrrrrrrrrmm");
-  draw(18, 39, "...wwwww..w.", "..wwwwwwwwww", ".ww#wwwwwww.", "..wwwwwwwwww",
-       "...wwwww..w.");
+  draw(19, 39, "..ww.ww..", "w.ww.ww.w", "ww..w..ww", "...www...", "..wwwww..",
+       "..ww.ww..");
 }
 static void ballArt(Item a) {
   // The cream band spins in ball space. The specular highlight stays put.
@@ -498,6 +498,16 @@ static int visibleLayer(const Toys *t, Layer k) {
 static void thoughtCloud(const Toys *t, const Pet *p) {
   int x = p->dir < 0 ? 32 : 0;
   int y = (int)(sinf(t->age * 6) > 0);
+  if (t->focus == BOWL && !t->asking) {
+    int cx = p->dir < 0 ? 36 : 11;
+    draw(cx - 2, 19, ".##.", "#ww#", ".##.");
+    if (t->age >= .16f) {
+      oval(cx, 9 + y, 11, 9, '#');
+      oval(cx, 9 + y, 10, 8, 'w');
+      favoriteSnack(p->species, cx, 9 + y);
+    }
+    return;
+  }
   int tail = p->dir < 0 ? 4 : 11;
   draw(x + tail - 1, 16, ".#.", "#w#", ".#.");
   if (t->age < .08f)
@@ -516,13 +526,9 @@ static void thoughtCloud(const Toys *t, const Pet *p) {
   else if (t->focus == BED)
     draw(x + 3, y + 2, "...vvv....", "..vyyv..u.", ".vyyv..uyu", ".vyyv...u.",
          ".vyyyvv...", ".voyyyyvv.", "..voooyv..", "...vvvv...");
-  else if (t->asking)
+  else
     draw(x + 5, y + 2, ".####.", "##pp##", "..ph##", "..h##.", "..##..",
          "......", "..##..", "..##..");
-  else
-    draw(x + 2, y + 2, ".....kk.....", "...kknnkk...", "..knfnknnk..",
-         ".#nnknnknn#.", "#rrrrrrrrrr#", "#gmmmwwmmmg#", "#ggmmmmmmgg#",
-         ".##########.");
 }
 static void drawStyledLayer(const Toys *t, Pet p, Layer k, int style) {
   if (k == CAT) {
@@ -542,7 +548,7 @@ static void drawStyledLayer(const Toys *t, Pet p, Layer k, int style) {
     bedArt(style);
     break;
   case BOWL:
-    bowlArt(t->food);
+    bowlArt(mealPet(t, p.species), t->food);
     break;
   case BALL:
     ballArt(t->items[BALL]);

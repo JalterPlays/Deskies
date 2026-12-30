@@ -7,14 +7,17 @@
 enum { THUMB_W = 67, THUMB_H = 41 };
 typedef struct {
   int valid;
+  Species diner;
   Decor look;
   Toys toys;
   uint32_t image[THUMB_H][THUMB_W];
 } RoomCard;
 static RoomCard cards[2][THEME_COUNT], petCards[ROOM_CARDS];
-static void makeCard(RoomCard *card, const Decor *look, const Toys *toys) {
+static void makeCard(RoomCard *card, const Decor *look, const Toys *toys,
+                     Species lead) {
+  Species diner = mealPet(toys, lead);
   if (card->valid && sameDecor(&card->look, look) &&
-      card->toys.food == toys->food &&
+      card->toys.food == toys->food && (!toys->food || card->diner == diner) &&
       samePlacement(&card->toys.items[BALL], &toys->items[BALL]) &&
       samePlacement(&card->toys.items[BED], &toys->items[BED]) &&
       samePlacement(&card->toys.items[BOWL], &toys->items[BOWL]))
@@ -25,7 +28,8 @@ static void makeCard(RoomCard *card, const Decor *look, const Toys *toys) {
   sizeRoom(&sample);
   sample.room.toys = *toys;
   int width = roomWidth(&sample);
-  renderHome(&sample, &(Pet){.dir = 1, .time = 2.2}, &(HomeUI){0}, .69f);
+  renderHome(&sample, &(Pet){.species = diner, .dir = 1, .time = 2.2},
+             &(HomeUI){0}, .69f);
   for (int j = 0; j < THUMB_H; j++)
     for (int i = 0; i < THUMB_W; i++) {
       int x0 = i * width / THUMB_W, x1 = (i + 1) * width / THUMB_W;
@@ -42,6 +46,7 @@ static void makeCard(RoomCard *card, const Decor *look, const Toys *toys) {
       card->image[j][i] = (r / n << 16) | (g / n << 8) | (b / n);
     }
   card->valid = 1;
+  card->diner = diner;
   card->look = *look;
   card->toys = *toys;
 }
@@ -361,17 +366,18 @@ static inline void renderRoomMenu(const Home *h, const RoomMenu *m,
     for (int i = 0; i < ROOM_CARDS; i++) {
       if (mapGroup(m) * ROOM_CARDS + i >= PET_COUNT)
         break;
-      RoomSlot slot = makePetRoom(h, rosterOrder[mapGroup(m) * ROOM_CARDS + i]);
-      makeCard(&petCards[i], &slot.decor, &slot.toys);
+      Species id = rosterOrder[mapGroup(m) * ROOM_CARDS + i];
+      RoomSlot slot = makePetRoom(h, id);
+      makeCard(&petCards[i], &slot.decor, &slot.toys, id);
     }
   } else if (m->page == MAP_ADD) {
     for (int i = 0; i < THEME_COUNT; i++) {
       RoomSlot slot = makeRoom(h, i);
-      makeCard(&cards[1][i], &slot.decor, &slot.toys);
+      makeCard(&cards[1][i], &slot.decor, &slot.toys, m->pet);
     }
   } else
     for (unsigned i = 0; i < h->rooms.count; i++)
-      makeCard(&cards[0][i], roomDecor(h, i), roomToys(h, i));
+      makeCard(&cards[0][i], roomDecor(h, i), roomToys(h, i), m->pet);
   offsetX = offsetY = 0;
   rect(0, 0, canvasWidth(h), HOME_H, INK);
   HomeUI title = *ui;

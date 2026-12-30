@@ -1,22 +1,24 @@
 # The Deskies field guide
 
-[Back to Deskies](../README.md) · [Homes and activities](home-guide.md) · [All 195 coats](coats-195.png)
+[Back to Deskies](../README.md) · [Homes and activities](home-guide.md) · [All 198 coats](coats-198.png)
 
 [Classic](#classic) · [Farm](#farm) · [Wild](#wild) · [Legends](#legends) · [Pals](#pals) · [Safari](#safari) · [Grove](#grove) · [Beyond](#beyond) · [River](#river)
 
 In **Pets**, type a name, breed or group. Try `monkeys`, `snakes`, `farm animals` or `mythical creatures`. Right-click a match or press **F1** to watch a trick and preview all three coats. Use **Settings → Customize** to keep a coat.
 
-In **Progression**, one starter is free. The adoption column lists the level and coin price for every other pet. Bond 6 unlocks that pet’s snack and Bond 12 unlocks its three-tap game. **Free Play** opens the whole collection immediately. The tier is the number after **T**.
+Search for `climbers`, `jumpers` or `flyers` to find a pet by movement. Search for `leapers` to see the high jumpers. The green word next to **Trick** shows how each pet travels. [See the movement preview](../README.md#climbing-jumping-and-flying).
+
+In **Progression**, one starter is free. The adoption column lists the level and coin price for every other pet. **Feed** serves the [favorite food](deskies-menu.png) listed in the table from the start. Bond 6 unlocks the hand-fed snack activity and Bond 12 unlocks the three-tap game. **Free Play** opens the whole collection immediately. The tier is the number after **T**.
 
 Choose **Rooms → + Add → Pet rooms** to start from the design listed below. Every design includes the pictured pet’s favorite furniture. You can add the room before adopting the pet. Press **V** in Home to use your active pet’s favorite when it’s in the current room.
 
-![The complete roster in the same order as the in-game picker](roster-65.png)
+![The complete roster in the same order as the in-game picker](roster-66.png)
 
 ## Classic
 
 Start with Mochi, Biscuit or Clover. Pickles can skate on an ice rink and Ember can sleep in a nest of glowing embers.
 
-| Deskie | Progression | Trick | Snack · Game | Favorite | Room |
+| Deskie | Progression | Trick | Food · Game | Favorite | Room |
 | --- | --- | --- | --- | --- | --- |
 | **Mochi** · Tabby (T1) | Starter or Lv 2 · 20 coins | Pounce | Tuna roll · Yarn toss | Scratching post | Mochi's Cafe |
 | **Biscuit** · Corgi (T2) | Starter or Lv 2 · 20 coins | Dig | Dog biscuit · Disc catch | Kennel | Biscuit's Park |
@@ -31,7 +33,7 @@ Start with Mochi, Biscuit or Clover. Pickles can skate on an ice rink and Ember 
 
 Look for Nugget in a feather nest and Pip inside the barn. Miso the Maine Coon and Skye the husky share this page with the farm animals.
 
-| Deskie | Progression | Trick | Snack · Game | Favorite | Room |
+| Deskie | Progression | Trick | Food · Game | Favorite | Room |
 | --- | --- | --- | --- | --- | --- |
 | **Miso** · Maine Coon (T1) | Lv 2 · 20 coins | Knead | Salmon · Bell chase | Scratching post | Miso's Library |
 | **Skye** · Husky (T2) | Lv 3 · 25 coins | Howl | Jerky · Snow toss | Kennel | Skye's Lodge |
@@ -46,7 +48,7 @@ Look for Nugget in a feather nest and Pip inside the barn. Miso the Maine Coon a
 
 Try a swing with Kiko or Mango, watch Bandit try the crane, or give Atlas a set of drums.
 
-| Deskie | Progression | Trick | Snack · Game | Favorite | Room |
+| Deskie | Progression | Trick | Food · Game | Favorite | Room |
 | --- | --- | --- | --- | --- | --- |
 | **Cider** · Red panda (T5) | Lv 6 · 65 coins | Paws up | Pear · Leaf fall | Bamboo grove | Cider's Grove |
 | **Bandit** · Raccoon (T4) | Lv 5 · 55 coins | Wash | Grape · Gem hunt | Plush crane | Bandit's Loot |
@@ -61,7 +63,7 @@ Try a swing with Kiko or Mango, watch Bandit try the crane, or give Atlas a set 
 
 Play a flute for Noodle, send Fig on a space flight and follow Sol, Nova and Gale into the sky.
 
-| Deskie | Progression | Trick | Snack · Game | Favorite | Room |
+| Deskie | Progression | Trick | Food · Game | Favorite | Room |
 | --- | --- | --- | --- | --- | --- |
 | **Quill** · Hedgehog (T3) | Lv 4 · 40 coins | Curl | Mushroom · Acorn roll | Mushroom hut | Quill's Burrow |
 | **Noodle** · Snake (T4) | Lv 5 · 50 coins | Charm | Egg · Flute | Crystal cave | Noodle's Cave |
@@ -76,7 +78,7 @@ Play a flute for Noodle, send Fig on a space flight and follow Sol, Nova and Gal
 
 Try Pepper’s cardboard fort, send Waffle on a train ride or switch on Fifi’s dance floor.
 
-| Deskie | Progression | Trick | Snack · Game | Favorite | Room |
+| Deskie | Progression | Trick | Food · Game | Favorite | Room |
 | --- | --- | --- | --- | --- | --- |
 | **Pippa** · Siamese (T1) | Lv 2 · 15 coins | Stretch | Sardine · Feather | Bamboo fountain | Pippa's Garden |
 | **Pepper** · Scottish Fold (T1) | Lv 2 · 20 coins | Peek | Tuna bite · Ribbon | Cardboard box | Pepper's Fort |
@@ -91,7 +93,7 @@ Try Pepper’s cardboard fort, send Waffle on a train ride or switch on Fifi’s
 
 Watch Dash race, help Honey pick an apple and visit Nelly’s waterfall.
 
-| Deskie | Progression | Trick | Snack · Game | Favorite | Room |
+| Deskie | Progression | Trick | Food · Game | Favorite | Room |
 | --- | --- | --- | --- | --- | --- |
 | **Leo** · Lion (T5) | Lv 7 · 95 coins | Roar | Steak · Crown | Stone arch | Leo's Kingdom |
 | **Zuzu** · Tiger (T5) | Lv 7 · 90 coins | Ambush | Quail · Tracks | Bamboo grove | Zuzu's Jungle |
@@ -106,7 +108,7 @@ Watch Dash race, help Honey pick an apple and visit Nelly’s waterfall.
 
 See where Walnut stashes treasure, spin Roo’s prize wheel or settle down for a nap beside Doze.
 
-| Deskie | Progression | Trick | Snack · Game | Favorite | Room |
+| Deskie | Progression | Trick | Food · Game | Favorite | Room |
 | --- | --- | --- | --- | --- | --- |
 | **Kiwi** · Koala (T5) | Lv 6 · 70 coins | Hug | Gum leaf · Sapling | Treehouse | Kiwi's Treetop |
 | **Roo** · Kangaroo (T5) | Lv 7 · 80 coins | Box | Roots · Punch bag | Prize wheel | Roo's Carnival |
@@ -121,7 +123,7 @@ See where Walnut stashes treasure, spin Roo’s prize wheel or settle down for a
 
 Dig for bones with Rex and look for glowing wisps around Yuki. Astra is the last adoption to unlock.
 
-| Deskie | Progression | Trick | Snack · Game | Favorite | Room |
+| Deskie | Progression | Trick | Food · Game | Favorite | Room |
 | --- | --- | --- | --- | --- | --- |
 | **Shelly** · Turtle (T4) | Lv 4 · 50 coins | Tuck | Kelp · Sandcastle | Koi bridge | Shelly's Bay |
 | **Tango** · Macaw (T5) | Lv 7 · 95 coins | Dance | Guava · Maracas | Jukebox | Tango's Club |
@@ -134,10 +136,13 @@ Dig for bones with Rex and look for glowing wisps around Yuki. Astra is the last
 
 ## River
 
+Find Peter with `Cavalier`, `spaniel` or `CKCS`. His three coats are Ruby, Blenheim and Tri-color. Preview them in his guide and choose one in **Settings → Customize**. Press **Bow** to see his royal bow.
+
 Search for `capybara` to find Yuzu and [Chai](#wild). Yuzu wears a little flower and comes in Honey, Vanilla and Cinnamon. In **Together**, choose both capybaras and try **Catch** beside the lily pond, or let them settle down for a shared nap.
 
-| Deskie | Progression | Trick | Snack · Game | Favorite | Room |
+| Deskie | Progression | Trick | Food · Game | Favorite | Room |
 | --- | --- | --- | --- | --- | --- |
 | **Yuzu** · Capybara (T5) | Lv 3 · 25 coins | Duck taxi | Cucumber · Duck train | Lily pond | Yuzu's Brook |
+| **Peter** · Cavalier King Charles Spaniel (T2) | Lv 3 · 25 coins | Royal bow | Liver bites · Tug of war | Kennel | Peter's Parlor |
 
-[Back to the top](#the-deskies-field-guide) · [See all 65 furnished pet rooms](pet-rooms.png) · [Build and expand a Home](home-guide.md)
+[Back to the top](#the-deskies-field-guide) · [See all 66 furnished pet rooms](pet-rooms.png) · [Build and expand a Home](home-guide.md)

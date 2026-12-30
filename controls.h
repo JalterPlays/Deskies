@@ -424,7 +424,9 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
       return "Off to the fish";
     if (p->activity == VISIT_APPROACH || p->activity == VISIT_LAND)
       return "To the tower";
-    return "Climbing tower";
+    return canClimb(p->species) ? "Climbing tower"
+           : canFly(p->species) ? "Flying to tower"
+                                : "Jumping up";
   }
   if (p->love > 0) {
     if (t->reward == BOWL)
@@ -457,7 +459,23 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
   if (p->activity == STRETCH)
     return "Big stretch";
   if (crossing(p))
-    return "Screen hopping";
+    return canFly(p->species) ? "Flying across" : "Screen hopping";
+  if (ledgeMove(p->activity)) {
+    if (canFly(p->species))
+      return "Flying";
+    if (p->activity == LEDGE_READY)
+      return "Ready to jump";
+    switch (movementStyle[p->species]) {
+    case MOVE_LEAP:
+      return "Leaping";
+    case MOVE_FLUTTER:
+      return "Fluttering";
+    case MOVE_BOUNCE:
+      return "Bouncing";
+    default:
+      return "Jumping";
+    }
+  }
   if (p->activity >= CRAWL_TOP && p->activity <= CRAWL_UNDER)
     return "Crawling";
   if (onWall(p) || p->activity == APPROACH)
@@ -507,7 +525,7 @@ typedef struct {
   unsigned previewCoat;
   const char *guideRoom;
   unsigned rosterPage, filter;
-  char petQuery[25];
+  char petQuery[32];
   int behind, saveError, reward, levelUp;
   ChoiceList list;
   unsigned settingsRevision;

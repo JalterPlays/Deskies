@@ -285,7 +285,7 @@ int main(void) {
   for (int i = 0; i < FURNITURE_COUNT; i++)
     assert(allPieces[i]);
   assert(visits && meals && reopens && moves && changes && removals && edits);
-  printf("PASS 24 hours in 16 rooms in each mode, all 65 leads and visitors, "
+  printf("PASS 24 hours in 16 rooms in each mode, all 66 leads and visitors, "
          "%u moves, %u edits, %u replacements, %u meals, %u switches, %u saves "
          "and %u restarts\n",
          moves, edits, removals, meals, changes, saves, reopens);

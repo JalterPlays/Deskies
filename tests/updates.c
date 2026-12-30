@@ -150,7 +150,7 @@ static void layout(void) {
       }
     }
   }
-  puts("PASS visible update versions and actions for all 65 pets, every "
+  puts("PASS visible update versions and actions for all 66 pets, every "
        "status, busy controls and "
        "keyboard focus");
 }

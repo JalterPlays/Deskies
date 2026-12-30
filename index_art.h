@@ -77,12 +77,12 @@ static void indexPage(const Pet *p, const PanelState *ui) {
   for (int i = 0; i < PET_COUNT; i++)
     petStamp(ui, (Species)i, p->species, k);
   if (ui->pair.picking)
-    uiText(34, 210,
+    uiText(56, 210,
            ui->pair.picking == 1 ? "Pick the left Deskie"
                                  : "Pick the right Deskie",
            1, 1, OUTLINE);
   else if (!ui->petQuery[0] && !ui->filter)
-    uiText(34, 210, "Yuzu  -  Capybara", 1, 0, OUTLINE);
+    uiText(56, 210, "Yuzu & Peter", 1, 0, OUTLINE);
   uiRound(6, 230, 184, 19, 3, 0x59467e);
   if (k == ROW_NONE) {
     const char *none = ui->petQuery[0] ? "No matches. Try another name."
@@ -96,7 +96,7 @@ static void indexPage(const Pet *p, const PanelState *ui) {
     const Personality *a = &pets[id];
     int owned = !!(ui->adopted & petBit(id));
     uiText(11, 235, a->name, 1, 1, 0xffda85);
-    uiText(16 + textSpan(a->name, 1, 1), 235, a->animal, 1, 0, HILITE);
+    uiText(16 + textSpan(a->name, 1, 1), 235, compactBreed(id), 1, 0, HILITE);
     const char *group = collection[petPage(id)];
     uiText(185 - textSpan(group, 1, 0), 235, group, 1, 0, 0xb8f3d6);
     if (owned) {
@@ -126,7 +126,8 @@ static void indexPage(const Pet *p, const PanelState *ui) {
     int key = i ? RC_BACK : RC_INDEX;
     b = panelRow(ui, key);
     pageCard(b, key, i ? 0x9ce8c8 : 0xdbbdfa, ui);
-    uiText(b.x + 6, b.y + 7 + (ui->pressedRow == key), i ? "Done" : "List", 1,
-           1, INK);
+    const char *label = i ? "Done" : "List";
+    uiText(b.x + (b.w - textSpan(label, 1, 1)) / 2,
+           b.y + 7 + (ui->pressedRow == key), label, 1, 1, INK);
   }
 }
