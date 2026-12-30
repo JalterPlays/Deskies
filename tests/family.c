@@ -119,13 +119,13 @@ static void portraitTests(void) {
     assert(textSpan(pets[i].trick, 1, 0) + 6 <= buttons[UI_TRICK].w);
     PanelState ui = {.adopted = EVERY_PET,
                      .company = EVERY_PET ^ petBit(p.species),
-                     .picking = 1};
+                     .page = PETS_PAGE};
     for (int row = RC_CHOOSE; row < RC_COUNT; row++) {
       ui.pressedRow = ui.hotRow = ui.focusRow = row;
       renderPanel(&p, &s->toys, &ui);
       assert(brush.id == MOCHI);
     }
-    ui.picking = 0;
+    ui.page = CARE_PAGE;
     renderPanel(&p, &s->toys, &ui);
     RoomEditor edit = {0};
     assert(beginDecorating(&edit, &home));

@@ -1,10 +1,26 @@
-# Deskies 0.11
+# Deskies 0.12.0
 
 Seven pixel-art companions for quiet moments on a Windows desktop. Keep a pet in **Deskies Home** or choose **Let Out** to let it run across the desktop, climb other windows and meet its friends.
+
+[**Download Deskies.exe for Windows x64**](https://github.com/JalterPlays/Deskies/releases/latest/download/Deskies.exe) · [Release notes and checksums](https://github.com/JalterPlays/Deskies/releases/latest)
 
 ![Mochi, Biscuit, Clover, Maple, Bamboo, Pickles and Ember show their tricks, run, nap and stretch](docs/lineup.gif)
 
 [View the original character concepts](docs/lineup.png). The app draws the animated pets in code, with a shared 48×48 pixel grid and individual markings, accessories and movements.
+
+## Install and update
+
+Save the standalone `Deskies.exe` in a folder you can write to. The build is unsigned. Windows may show an unknown-publisher warning. If you have Deskies 0.11 or earlier, use **Save & quit** and replace your old copy once. Your existing pets, toys and Home use the same save folder.
+
+Deskies checks GitHub for the latest stable release in the background each time it starts. A second launch brings back your running session. If you’re offline or already current, play continues without an alert.
+
+1. A newer version turns **Updates** gold and sends a quiet Windows notification. If notifications are disabled, the button still shows **Update!**. Click it or the notification to see the new version. You can also check manually from **Updates** or by right-clicking a pet and choosing **Check for updates**.
+2. Compare **Installed** and **Latest**. **Release notes** opens the GitHub release in your browser. Choose **Download update** to fetch the Windows build and verify its SHA-256 checksum. **Later** or Esc takes you back to play.
+3. Choose **Save & restart** when you’re ready. Deskies saves your session, checks the file’s product name and version, keeps a backup beside the old executable and starts the new copy. If saving fails, the update stops. If Windows blocks replacement, the release page offers a manual download. You can remove the `.bak` file beside the executable after confirming the new version works.
+
+An uninstalled download stays in memory until you quit. Only **Save & restart** installs it. **Save & quit** closes Deskies normally.
+
+![The Deskies panel showing an available update and a verified download in a simulated upgrade](docs/updates.png)
 
 ## Adopt, switch and invite
 
@@ -191,7 +207,9 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | Target | Output or checks |
 | --- | --- |
 | `make windows` | Unsigned, standalone `build/Deskies.exe` |
-| `make test` | All seven pets, motion, care, toys, sharing, portraits, travel, 3,328 single-piece designs, 30,941 furniture lists, 252 visits across the seven pets, save migration, all 2,400 single-bit changes to a current save, plus the preview replays |
+| `make release` | Builds the Windows executable, writes `build/Deskies.exe.sha256` and checks the result with GNU sha256sum |
+| `make smoke-updates` | Tests launch checks, notifications, retries, failed verification, saving, rollback and a real restart in an isolated test folder under Wine |
+| `make test` | Version parsing, checksum files, update controls, all seven pets, motion, care, toys, sharing, portraits, travel, 3,328 single-piece designs, 30,941 furniture lists, 252 visits across the seven pets, save migration, all 2,400 single-bit changes to a current save, plus the preview replays |
 | `make soak` | Simulates a day with seven pets, moving windows, shared toys, repeated switches, travel, saves and reloads. Checks each pet’s progress after every save. |
 | `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation, save format, tests and animation renderers |
 | `make lineup` | `build/Lineup.mp4`, `build/Lineup.gif`, `build/Favorites.gif`, `build/Home-tour.mp4` and `build/Desktop-tour.mp4` |
@@ -203,6 +221,15 @@ Set `ZIG` to the Zig binary if it is outside PATH. Run the commands from the rep
 The **17-second lineup** showcases the actual sprite renderer. The **56-second Home tour** follows seven separate sessions through favorite furniture, the tower, hanging ball, aquarium, sofa and box. The **40-second desktop tour** feeds scripted cursor and window positions to seven game sessions. It checks each climb, moving ledge, landing, chase, meal, nap and greeting as the frames render. The multi-view layouts, wallpaper and checklist windows in these demonstrations belong to the previews. In the app, friends share the same desktop.
 
 The **35-second Mochi walkthrough** uses the app’s editor, artwork, simulation and save format. Its 875 frames show a scripted pointer adding three pieces to the nightstand, saving, napping and waking, two peeks from the box and three swipes at the hanging ball. The Windows tests separately launch fresh processes and read back real files.
+
+### Publishing the next Windows build
+
+1. Bump the three version numbers in `version.h`. The UI and Windows version resource both use this file.
+2. Run `make test`, `make release`, `make smoke-updates` and `make smoke`. Check the result on Windows before wide distribution.
+3. Push the tested source and create a draft GitHub Release from that commit. Use the exact numeric tag `vMAJOR.MINOR.PATCH`, for example `v0.12.0`. Upload both `build/Deskies.exe` and `build/Deskies.exe.sha256` without renaming them.
+4. Verify both assets and publish as the latest stable release. A branch push alone won’t trigger the updater. Use a new version for every change. Drafts and prereleases stay off the stable channel.
+
+The app reads the GitHub `releases/latest` redirect and accepts only numeric Deskies tags. It downloads the two assets from that specific release over HTTPS, with a 16 MiB executable limit. GitHub hosts both files. The checksum detects a wrong or damaged download. It does not authenticate the publisher independently of GitHub. The public release must be accessible without credentials.
 
 ## Project layout
 
@@ -218,6 +245,8 @@ The **35-second Mochi walkthrough** uses the app’s editor, artwork, simulation
 - `toys.h` handles decisions, object physics, pointer play, eating, bed use and interruptions. `props.h` draws the objects and thought bubbles.
 - `pixel.h` draws the 48×48 poses, expressions and effects. The desktop displays them at 3× scale.
 - `desktop.c` connects the simulation to the transparent Windows overlay, menu and input.
+- `updates.h` parses stable tags and checksums. `update_page.h` draws the Updates page. `win_update.h`, `win_release.h` and `win_install.h` handle the background job, notification, HTTPS requests and installation.
+- `tests/updates.c` covers parsing and the UI. `tests/windows_updates.c` drives an older test build from `tests/windows_update_app.c` with simulated release responses and a test notification host. The successful upgrade runs the actual packaged Windows binary.
 - `lineup.c`, `gallery.c` and `playground.c` render the cast, Home and desktop tours. They share the scenery and layout in `preview_cast.h` and `preview_cards.h`.
 - `preview.c` runs the animated walkthrough. `preview_desktop.h` draws the fictional desktop. `test.c`, `tests/objects.c` and `tests/panel.c` exercise the portable code.
 - `tests/family.c` checks independent stats, interrupted tricks, sprites, fetch, ball theft, moving windows, cross-species furniture visits, group interactions and switching pets.
@@ -234,6 +263,8 @@ The **35-second Mochi walkthrough** uses the app’s editor, artwork, simulation
 
 ## Scope
 
-This prototype uses the primary monitor's work area. Cursor location, window geometry and window handles stay in memory and are excluded from saves. Deskies does not move the pointer, read window contents, inject into games, use the network or register for startup. The desktop overlays let clicks through empty space. The visible pets, ball, bowl and bed accept clicks.
+This prototype uses the primary monitor's work area. Cursor location, window geometry and window handles stay in memory and are excluded from saves. Deskies does not move the pointer, read window contents, inject into games or register for startup. The desktop overlays let clicks through empty space. The visible pets, ball, bowl and bed accept clicks.
+
+The launch check runs when Deskies starts. It does not monitor FiveM or other game processes. GitHub receives a normal HTTPS request, including your IP address and a Deskies user agent. No Deskies account, token, save data, cursor positions, window titles or pet information are sent. Checking needs GitHub access. Playing and saving work offline.
 
 The integration test covers Wine on Linux. Native Windows 10/11, FiveM, exclusive fullscreen games and protected desktops remain unverified.

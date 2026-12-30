@@ -1,6 +1,7 @@
 #define UNICODE
 #include "win_home.h"
 #include "win_save.h"
+#include "win_update.h"
 #include <dwmapi.h>
 #include <windows.h>
 
@@ -60,7 +61,8 @@ enum Command {
   CMD_DANGLE,
   CMD_PETS,
   CMD_TRICK,
-  CMD_FAVORITE
+  CMD_FAVORITE,
+  CMD_UPDATES
 };
 
 static BOOL CALLBACK collect(HWND h, LPARAM unused) {
@@ -213,8 +215,8 @@ static void syncSpace(void) {
   controls.ui.travelling = home.trip.active;
   controls.ui.company = home.family.company;
   controls.ui.adopted = home.family.adopted;
-  if (home.trip.active)
-    controls.ui.picking = 0;
+  if (home.trip.active && controls.ui.page == PETS_PAGE)
+    controls.ui.page = CARE_PAGE;
   if (views[CAT].hwnd) {
     WCHAR name[16], title[48];
     toWide(name, 16, pets[p.species].name);
@@ -270,7 +272,7 @@ static void travel(void) {
 }
 static void fromRoster(int k) {
   if (k == RC_BACK) {
-    controls.ui.picking = 0;
+    controls.ui.page = CARE_PAGE;
     refreshPanel(0, 1);
     return;
   }
@@ -286,7 +288,7 @@ static void fromRoster(int k) {
   } else {
     if (!choosePet(&home, &p, (Species)(k - RC_CHOOSE)))
       return;
-    controls.ui.picking = 0;
+    controls.ui.page = CARE_PAGE;
     controls.ui.ready = 0;
     house.savedUntil = 0;
     house.ui.hint = 0;
@@ -297,6 +299,63 @@ static void fromRoster(int k) {
   if (!saves.readOnly)
     checkpoint();
   paintAll();
+  refreshPanel(0, 1);
+}
+static void showUpdates(void) {
+  if (quitting || drag.hwnd || menu)
+    return;
+  if (house.editor.active) {
+    openHome();
+    return;
+  }
+  UpdateInfo *info = &controls.ui.update;
+  dismissUpdate();
+  controls.ui.page = UPDATES_PAGE;
+  if (!newerThanThisBuild(info->release))
+    startUpdate(info, 0, 0);
+  openPanel();
+}
+static void fromUpdates(int k) {
+  UpdateInfo *info = &controls.ui.update;
+  if (quitting || menu || drag.hwnd || !updateEnabled(k, info->status))
+    return;
+  if (k == UC_BACK)
+    controls.ui.page = CARE_PAGE;
+  else if (k == UC_NOTES || info->status == UPDATE_RESTORE_FAILED)
+    openRelease(controls.hwnd, &info->release);
+  else if (updateVerified(info->status)) {
+    if (house.editor.active || home.trip.active) {
+      MessageBoxW(controls.hwnd,
+                  L"Finish the room edit or jump before restarting Deskies.",
+                  L"Deskies - Still playing", MB_OK);
+      return;
+    }
+    if (!checkpoint())
+      info->status = UPDATE_SAVE_FAILED;
+    else {
+      WCHAR backup[MAX_PATH] = {0};
+      info->status = installRelease(&info->release, updater.job.bytes,
+                                    updater.job.length, backup);
+      if (info->status == UPDATE_READY) {
+        quitting = 1;
+        DestroyWindow(views[CAT].hwnd);
+        return;
+      }
+      if (!updateVerified(info->status))
+        discardDownload();
+      if (info->status == UPDATE_RESTORE_FAILED) {
+        WCHAR message[MAX_PATH + 160];
+        swprintf(message, ARRAYSIZE(message),
+                 L"Deskies couldn't restore the previous file. Your backup is "
+                 L"at\n\n%ls\n\n"
+                 L"Keep this file until Deskies is reinstalled.",
+                 backup);
+        MessageBoxW(controls.hwnd, message, L"Deskies - Recovery needed",
+                    MB_OK | MB_ICONWARNING);
+      }
+    }
+  } else
+    startUpdate(info, newerThanThisBuild(info->release), 0);
   refreshPanel(0, 1);
 }
 static void fromPanel(Control k) {
@@ -314,6 +373,10 @@ static void fromPanel(Control k) {
     requestQuit();
     return;
   }
+  if (k == UI_UPDATES) {
+    showUpdates();
+    return;
+  }
   if (k == UI_HOME) {
     openHome();
     return;
@@ -325,7 +388,7 @@ static void fromPanel(Control k) {
   if (home.trip.active)
     return;
   if (k == UI_PETS) {
-    controls.ui.picking = 1;
+    controls.ui.page = PETS_PAGE;
     return;
   }
   if (!saves.readOnly)
@@ -362,8 +425,12 @@ static void command(int action, Layer k) {
     fromPanel(UI_TRICK);
     return;
   }
+  if (action == CMD_UPDATES) {
+    showUpdates();
+    return;
+  }
   if (action == CMD_PETS)
-    controls.ui.picking = 1;
+    controls.ui.page = PETS_PAGE;
   if (action == CMD_PANEL || action == CMD_PETS) {
     openPanel();
     return;
@@ -485,6 +552,10 @@ static void showMenu(HWND h, Layer k, POINT q) {
       AppendMenu(m, 0, CMD_FAVORITE, label);
     }
   }
+  AppendMenu(m, 0, CMD_UPDATES,
+             newerThanThisBuild(controls.ui.update.release)
+                 ? L"Update available..."
+                 : L"Check for updates...");
   AppendMenu(m, 0, CMD_QUIT, L"Quit Deskies");
   menu = 1;
   SetForegroundWindow(h);
@@ -600,6 +671,20 @@ static void tickScene(void) {
   last = now;
   if (menu || quitting)
     return;
+  if (pollUpdate(&controls.ui.update)) {
+    if (updater.automatic && controls.ui.update.status == UPDATE_AVAILABLE &&
+        !(controls.ui.page == UPDATES_PAGE && panelVisible())) {
+      // Keep save warnings intact. The badge remains after this line fades,
+      // even when Windows suppresses a notification during a game.
+      if (!controls.ui.notice || p.time >= controls.ui.noticeUntil ||
+          !strcmp(controls.ui.notice, "Welcome back!")) {
+        controls.ui.notice = "Update available!";
+        controls.ui.noticeUntil = p.time + 8;
+      }
+      notifyUpdate(views[CAT].hwnd, controls.icon, &controls.ui.update.release);
+    }
+    refreshPanel(0, 1);
+  }
   if (house.editor.active) {
     editorTick(dt);
     paintAll();
@@ -700,6 +785,12 @@ static LRESULT CALLBACK events(HWND h, UINT msg, WPARAM key, LPARAM data) {
   case WM_RBUTTONUP:
     mouseInput(h, k, msg);
     return 0;
+  case WM_DESKIES_UPDATE:
+    if (k == CAT && updater.tray.hWnd == h &&
+        (data == NIN_BALLOONUSERCLICK || data == WM_LBUTTONUP ||
+         data == WM_RBUTTONUP))
+      showUpdates();
+    return 0;
   case WM_TIMER:
     if (k == CAT)
       tickScene();
@@ -774,10 +865,19 @@ static int createLayer(HINSTANCE instance, int k) {
 }
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   SetProcessDPIAware();
-  HANDLE lock = CreateMutex(NULL, FALSE, L"Local\\DeskiesMochi01");
+  HANDLE lock = CreateMutex(NULL, TRUE, L"Local\\DeskiesMochi01");
   if (!lock)
     return 1;
-  if (GetLastError() == ERROR_ALREADY_EXISTS) {
+  int existingInstance = GetLastError() == ERROR_ALREADY_EXISTS;
+  if (existingInstance && !strcmp(args, "--after-update")) {
+    // The new binary can start before the old one has closed its windows.
+    // Wait for the old owner to finish before opening the shared save.
+    DWORD result = WaitForSingleObject(lock, 15000);
+    if (result != WAIT_OBJECT_0 && result != WAIT_ABANDONED) {
+      CloseHandle(lock);
+      return 1;
+    }
+  } else if (existingInstance) {
     // Launching again brings back the existing session without a second pet.
     HWND room = FindWindow(L"DeskiesHome", NULL);
     HWND existing =
@@ -824,6 +924,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
       return 1;
   syncSpace();
   controls.rosterAction = fromRoster;
+  controls.updateAction = fromUpdates;
   if (!SetTimer(views[CAT].hwnd, 1, 16, NULL))
     return 1;
   if (!createPanel(instance, &home.desk.world, &p, &space->toys, fromPanel) ||
@@ -833,6 +934,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
   if (saves.readOnly)
     EnableWindow(house.swatch[EC_SAVE], FALSE);
   paintAll();
+  startUpdate(&controls.ui.update, 0, 1);
   MSG msg;
   while (GetMessage(&msg, NULL, 0, 0) > 0) {
     if (panelKey(&msg) || homeKey(&msg))
@@ -840,6 +942,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
     TranslateMessage(&msg);
     DispatchMessage(&msg);
   }
+  closeUpdater();
   DestroyWindow(house.hwnd);
   destroyPanel();
   for (int i = 0; i < VIEW_COUNT; i++) {
@@ -850,6 +953,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
     DeleteObject(v->bitmap);
     DeleteDC(v->dc);
   }
+  ReleaseMutex(lock);
   CloseHandle(lock);
   return 0;
 }

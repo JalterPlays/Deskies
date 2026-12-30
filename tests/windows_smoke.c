@@ -189,17 +189,28 @@ int main(void) {
   CHECK(popup(cat, 3) && activityShown(panel, L"Big stretch"));
   CHECK(activityShown(panel, L"Staying put"));
   CHECK(popup(cat, 2));
-  int rose = 0, landedAgain = 0;
+  int rose = 0, landedAgain = 0, ledgeY = 0;
+  ULONGLONG stillSince = 0;
   start = GetTickCount64();
   while (GetTickCount64() - start < 3000) {
     pump();
     CHECK(GetWindowRect(cat, &r));
     if (r.bottom - 3 < 200)
       rose = 1;
-    if (rose && (r.bottom - 3 == 800 || r.bottom - 3 == 210)) {
-      landedAgain = 1;
-      break;
-    }
+    // A rounded screen coordinate can hit the ledge for a single frame
+    // before the physics step has landed. Stretch needs actual support.
+    int y = r.bottom - 3;
+    if (rose && (y == 800 || y == 210)) {
+      if (!stillSince || y != ledgeY) {
+        ledgeY = y;
+        stillSince = GetTickCount64();
+      }
+      if (GetTickCount64() - stillSince >= 120) {
+        landedAgain = 1;
+        break;
+      }
+    } else
+      stillSince = 0;
   }
   CHECK(rose && landedAgain);
   CHECK(popup(cat, 4) && activityShown(panel, L"Big stretch"));
@@ -228,6 +239,18 @@ int main(void) {
   SendMessage(close, BM_CLICK, 0, 0);
   CHECK(visible(panel, FALSE) && IsWindowVisible(cat));
   CHECK(GetFileAttributesW(home.primary) != INVALID_FILE_ATTRIBUTES);
+  CHECK(PostMessage(cat, WM_RBUTTONUP, 0, 0));
+  sendKey(cat, VK_END);
+  sendKey(cat, VK_UP);
+  sendKey(cat, VK_RETURN);
+  CHECK(visible(panel, TRUE) && visible(GetDlgItem(panel, 517), TRUE));
+  CHECK(activityShown(panel, L"Installed v") && !IsWindowVisible(feed));
+  sendKey(panel, VK_ESCAPE);
+  CHECK(visible(feed, TRUE) && visible(GetDlgItem(panel, 517), FALSE));
+  puts("PASS Updates opens from the pet menu with the panel hidden and Esc "
+       "returns to care");
+  SendMessage(close, BM_CLICK, 0, 0);
+  CHECK(visible(panel, FALSE));
   CHECK(choose(cat, 12, panel, TRUE));
   sendKey(panel, VK_TAB);
   CHECK(hasFocus(feed));

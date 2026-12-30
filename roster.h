@@ -1,7 +1,7 @@
 #pragma once
 // Use the same heads as the full-size sprites, including each animal's
 // ear flicks, markings and expression. No second portrait asset to maintain.
-static void rosterCard(ButtonRect r, int k, int color, const PanelState *ui) {
+static void pageCard(ButtonRect r, int k, int color, const PanelState *ui) {
   int down = ui->pressedRow == k;
   uiRound(r.x, r.y + down, r.w, r.h - down, 3, INK);
   uiRound(r.x + 1, r.y + 1 + down, r.w - 2, r.h - 2 - down, 2, 0xd29077);
@@ -23,7 +23,7 @@ static void roster(const Pet *p, const PanelState *ui) {
     int invited = (ui->company & petBit((Species)i)) != 0;
     count += invited;
     int y = r.y + (ui->pressedRow == k);
-    rosterCard(r, k, active ? 0xffdea0 : 0xffefd5, ui);
+    pageCard(r, k, active ? 0xffdea0 : 0xffefd5, ui);
     uiRound(r.x + 3, y + 2, 34, 22, 3, a->accent);
     memset(pixels, 0, sizeof pixels);
     paintAs((Species)i, p->time, ROAM);
@@ -41,7 +41,7 @@ static void roster(const Pet *p, const PanelState *ui) {
             : adopted ? 0xe8d9ff
                       : 0xffc9a7);
     uiText(r.x + 96 + (44 - textSpan(tag, 1, 0)) / 2, y + 9, tag, 1, 0, INK);
-    rosterCard(b, add, active ? 0xffdfa3 : invited ? 0xffaeaa : 0xa4efd1, ui);
+    pageCard(b, add, active ? 0xffdfa3 : invited ? 0xffaeaa : 0xa4efd1, ui);
     int x = b.x + 15, v = b.y + 12 + (ui->pressedRow == add);
     if (active) {
       uiStar(x, v, 7, INK);
@@ -62,7 +62,7 @@ static void roster(const Pet *p, const PanelState *ui) {
   for (int k = RC_SOLO; k <= RC_BACK; k++) {
     ButtonRect b = rosterRect(k);
     const char *label = k == RC_SOLO ? "Solo" : "Done";
-    rosterCard(b, k, k == RC_BACK ? 0xa4efd1 : count ? 0xffc3a1 : 0xeacfb3, ui);
+    pageCard(b, k, k == RC_BACK ? 0xa4efd1 : count ? 0xffc3a1 : 0xeacfb3, ui);
     uiText(b.x + (b.w - textSpan(label, 1, 1)) / 2,
            b.y + 7 + (ui->pressedRow == k), label, 1, 1,
            k == RC_SOLO && !count ? 0x886452 : INK);

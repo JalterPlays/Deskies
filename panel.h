@@ -125,6 +125,17 @@ static void titleBar(const PanelState *ui) {
   }
 }
 
+static void profileButton(const PanelState *ui, Control k, const char *label,
+                          int fill, int shade, int bold) {
+  ButtonRect b = buttons[k];
+  int d = ui->pressed == k;
+  uiRound(b.x, b.y + d, b.w, b.h - d, 3, INK);
+  uiRound(b.x + 1, b.y + 1 + d, b.w - 2, b.h - 2 - d, 2, shade);
+  uiRound(b.x + 1, b.y + 1 + d, b.w - 2, b.h - 4, 2,
+          ui->hot == k ? HILITE : fill);
+  uiText(b.x + (b.w - textSpan(label, 1, bold)) / 2, b.y + 4 + d, label, 1,
+         bold, INK);
+}
 static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
   const int sky[] = {0x453e77, 0x504681, 0x5b4c8e, 0x68549e,
                      0x795fa7, 0x926bb1, 0xb27bb5};
@@ -144,14 +155,13 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
     y = 76 + (int)(3 * sin(.101 * x));
     uiBox(x, y, 1, 83 - y, 0x544483);
   }
-  ButtonRect b = buttons[UI_PETS];
-  int d = ui->pressed == UI_PETS;
-  uiRound(b.x, b.y + d, b.w, b.h - d, 3, INK);
-  uiRound(b.x + 1, b.y + 1 + d, b.w - 2, b.h - 2 - d, 2, 0x659eb4);
-  uiRound(b.x + 1, b.y + 1 + d, b.w - 2, b.h - 4, 2,
-          ui->hot == UI_PETS ? HILITE : 0xa2ead5);
-  uiText(b.x + (b.w - textSpan("Pets", 1, 1)) / 2, b.y + 5 + d, "Pets", 1, 1,
-         INK);
+  if (ui->page == CARE_PAGE) {
+    profileButton(ui, UI_PETS, "Pets", 0xa2ead5, 0x659eb4, 1);
+    int available = newerThanThisBuild(ui->update.release);
+    profileButton(ui, UI_UPDATES, available ? "Update!" : "Updates",
+                  available ? 0xffdd80 : 0xe1d2ff,
+                  available ? 0xe88959 : 0xa485cb, 0);
+  }
   // The portrait responds to the same activity as the pet on the desktop.
   int asleep = sleeping(p);
   int play = t->focus == BALL || t->focus == LASER;
@@ -181,16 +191,24 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
   } else if (ui->hot == UI_PET || p->love > 0) {
     uiIcon(51, 28 + (int)(2 * sin(p->time * 6)), ICON_HEART);
   }
-  uiText(70, 39, pets[p->species].name, 2, 1, INK);
-  uiText(70, 37, pets[p->species].name, 2, 1, 0xffedc6);
+  if (ui->page == UPDATES_PAGE) {
+    uiText(71, 40, "Updates", 2, 1, INK);
+    uiText(71, 38, "Updates", 2, 1, 0xffedc6);
+    uiText(72, 61, "GitHub Releases", 1, 0, INK);
+    uiText(72, 60, "GitHub Releases", 1, 0, HILITE);
+    uiBox(2, 82, 192, 2, INK);
+    return;
+  }
+  uiText(69, 42, pets[p->species].name, 2, 1, INK);
+  uiText(69, 40, pets[p->species].name, 2, 1, 0xffedc6);
   const char *status = ui->travelling
                            ? (ui->indoors ? "Heading out!" : "Heading home")
                        : ui->notice && p->time < ui->noticeUntil &&
                                !visiting(p) && !t->focus && p->love <= 0
                            ? ui->notice
                            : activityText(p, t);
-  uiText(71, 59, status, 1, 0, 0x402c5e);
-  uiText(71, 58, status, 1, 0, HILITE);
+  uiText(70, 69, status, 1, 0, 0x402c5e);
+  uiText(70, 68, status, 1, 0, HILITE);
   uiBox(2, 82, 192, 2, INK);
 }
 
@@ -341,6 +359,7 @@ static void homeButton(Control k, const PanelState *ui, Species id) {
   }
 }
 #include "roster.h"
+#include "update_page.h"
 static inline void renderPanel(const Pet *p, const Toys *t,
                                const PanelState *ui) {
   memset(panelImage, 0, sizeof panelImage);
@@ -350,10 +369,15 @@ static inline void renderPanel(const Pet *p, const Toys *t,
   uiRound(4, 3, PANEL_W - 8, PANEL_H - 10, 3, PAPER);
   titleBar(ui);
   ButtonRect b = {0};
-  if (ui->picking) {
+  if (ui->page == PETS_PAGE) {
     roster(p, ui);
     if (ui->focusRow)
       b = rosterRect(ui->focusRow);
+  } else if (ui->page == UPDATES_PAGE) {
+    profile(p, t, ui);
+    updatePage(ui, p->time);
+    if (ui->focusRow >= UC_PRIMARY)
+      b = pageRect(ui->focusRow);
   } else {
     profile(p, t, ui);
     for (int i = 0; i < 3; i++)
@@ -367,7 +391,7 @@ static inline void renderPanel(const Pet *p, const Toys *t,
     homeButton(UI_TRICK, ui, p->species);
   }
   if (ui->focus > UI_NONE && ui->focus < UI_COUNT &&
-      (!ui->picking || titleControl(ui->focus)))
+      (ui->page == CARE_PAGE || titleControl(ui->focus)))
     b = buttons[ui->focus];
   if (b.w) {
     int color = ui->focus == UI_PET ? HILITE : 0x3c3586;

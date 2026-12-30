@@ -6,23 +6,36 @@ WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
 HEADERS = decor.h motion.h pixel.h toys.h props.h care.h species.h tricks.h coats.h poses.h
 HOME_HEADERS = favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
-PANEL_HEADERS = roster.h decor.h controls.h letters.h icons.h panel.h
+UPDATE_HEADERS = updates.h version.h
+PANEL_HEADERS = roster.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
+WIN_HEADERS = win_panel.h win_home.h win_save.h win_release.h win_install.h win_update.h
+WIN_LIBS = -luser32 -lgdi32 -ldwmapi -lwinhttp -lbcrypt -lversion -lshell32
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
-.PHONY: all test sanitize preview windows smoke lineup soak
+.PHONY: all test sanitize preview windows smoke lineup soak release smoke-updates
 all: test windows preview
 
 build:
 	mkdir -p build
 
 windows: build/Deskies.exe
-build/Deskies.exe: desktop.c win_panel.h win_home.h win_save.h $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
-	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< -luser32 -lgdi32 -ldwmapi -o $@
+build/deskies.res: deskies.rc version.h | build
+	$(ZIG) rc /fo $@ $<
 
-test: build/test build/objects build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground
+build/Deskies.exe: desktop.c build/deskies.res $(WIN_HEADERS) $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< build/deskies.res $(WIN_LIBS) -o $@
+
+release: build/Deskies.exe.sha256
+	cd build && sha256sum --check Deskies.exe.sha256
+
+build/Deskies.exe.sha256: build/Deskies.exe
+	cd build && sha256sum Deskies.exe > Deskies.exe.sha256
+
+test: build/test build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground
 	build/test
 	build/objects
 	build/test-panel
+	build/test-updates
 	build/test-save
 	build/test-needs
 	build/test-home
@@ -40,13 +53,16 @@ build/test: test.c $(HEADERS) | build
 build/objects: tests/objects.c $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
+build/test-updates: tests/updates.c $(HEADERS) $(PANEL_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
 build/test-panel: tests/panel.c $(HEADERS) $(PANEL_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-save: tests/save.c save.h $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
-build/test-needs: tests/needs.c controls.h decor.h save.h $(HEADERS) | build
+build/test-needs: tests/needs.c $(UPDATE_HEADERS) controls.h decor.h save.h $(HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-home: tests/home.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
@@ -74,6 +90,8 @@ sanitize: | build
 	build/sanitize-objects
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/panel.c -lm -o build/sanitize-panel
 	build/sanitize-panel
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/updates.c -lm -o build/sanitize-updates
+	build/sanitize-updates
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/save.c -lm -o build/sanitize-save
 	build/sanitize-save
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/needs.c -lm -o build/sanitize-needs
@@ -157,6 +175,15 @@ build/Home.gif: build/scene.mkv build/home-palette.png
 
 build/home-editor.png: build/scene.mkv
 	ffmpeg -loglevel error -ss 4.24 -i $< -vf 'crop=1072:620:96:60,format=rgb24' -frames:v 1 -y $@
+
+build/update-fixture.exe: tests/windows_update_app.c desktop.c $(WIN_HEADERS) $(HOME_HEADERS) $(HEADERS) $(PANEL_HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s -Wl,--subsystem,windows $< $(WIN_LIBS) -o $@
+
+build/updates.exe: tests/windows_updates.c tests/window_fixture.h tests/save_fixture.h $(UPDATE_HEADERS) win_install.h win_release.h $(HOME_HEADERS) $(HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s $< -luser32 -lbcrypt -lversion -o $@
+
+smoke-updates: release build/updates.exe build/update-fixture.exe
+	cd build && timeout 90 xvfb-run -a -s '-screen 0 1280x800x24' wine64 updates.exe
 
 build/smoke.exe: tests/windows_smoke.c tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@

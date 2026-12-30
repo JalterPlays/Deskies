@@ -1,6 +1,7 @@
 #pragma once
 #include "decor.h"
 #include "toys.h"
+#include "updates.h"
 
 // Stable child-control IDs for the Win32 panel. The preview drives the same
 // commands and layout. Coordinates are in whole pixels of the original art.
@@ -28,6 +29,7 @@ typedef enum {
   UI_HOME,
   UI_PETS,
   UI_TRICK,
+  UI_UPDATES,
   UI_COUNT
 } Control;
 typedef struct {
@@ -40,17 +42,23 @@ static const ButtonRect buttons[UI_COUNT] = {
     [UI_MINIMIZE] = {149, 5, 18, 17}, [UI_CLOSE] = {171, 5, 18, 17},
     [UI_SAVE_QUIT] = {80, 5, 66, 17}, [UI_SET_OUT] = {11, 166, 84, 16},
     [UI_HOME] = {11, 249, 49, 26},    [UI_TRAVEL] = {117, 249, 68, 26},
-    [UI_PETS] = {150, 32, 39, 20},    [UI_TRICK] = {63, 249, 51, 26}};
+    [UI_PETS] = {147, 30, 45, 18},    [UI_TRICK] = {63, 249, 51, 26},
+    [UI_UPDATES] = {147, 49, 45, 18}};
 
-// The second page shares the title bar. Its children have disjoint IDs
-// so clicks on a hidden page can never select a pet or send a command.
+// All three pages share a title bar. Disjoint IDs keep controls on a
+// hidden page from issuing commands, even during a page transition.
+typedef enum { CARE_PAGE, PETS_PAGE, UPDATES_PAGE } PanelPage;
 enum {
   ROW_NONE,
   RC_CHOOSE,
   RC_INVITE = RC_CHOOSE + PET_COUNT,
   RC_SOLO = RC_INVITE + PET_COUNT,
   RC_BACK,
-  RC_COUNT
+  RC_COUNT,
+  UC_PRIMARY = RC_COUNT,
+  UC_NOTES,
+  UC_BACK,
+  PAGE_ROW_COUNT
 };
 static inline ButtonRect rosterRect(int k) {
   if (k >= RC_CHOOSE && k < RC_SOLO) {
@@ -63,6 +71,19 @@ static inline ButtonRect rosterRect(int k) {
   if (k == RC_BACK)
     return (ButtonRect){142, 251, 45, 24};
   return (ButtonRect){0};
+}
+static inline ButtonRect pageRect(int k) {
+  if (k == UC_PRIMARY)
+    return (ButtonRect){11, 208, 174, 30};
+  if (k == UC_NOTES)
+    return (ButtonRect){11, 244, 105, 28};
+  if (k == UC_BACK)
+    return (ButtonRect){121, 244, 64, 28};
+  return rosterRect(k);
+}
+static inline int updateEnabled(int k, UpdateStatus status) {
+  return k == UC_NOTES || k == UC_BACK ||
+         (k == UC_PRIMARY && !updateBusy(status));
 }
 static inline int rosterEnabled(int k, Species lead, unsigned company) {
   return k > ROW_NONE && k < RC_COUNT && k != RC_INVITE + (int)lead &&
@@ -265,7 +286,9 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
 typedef struct {
   Control hot, pressed, focus;
   int ready, indoors, travelling;
-  int picking, hotRow, pressedRow, focusRow;
+  PanelPage page;
+  UpdateInfo update;
+  int hotRow, pressedRow, focusRow;
   unsigned adopted, company;
   double value[3];
   const char *notice;
@@ -275,7 +298,7 @@ static inline const char *travelLabel(int indoors, int travelling) {
   return travelling ? "Jumping..." : indoors ? "Let Out" : "Send Home";
 }
 static inline int allowedWhileJumping(Control k) {
-  return k == UI_MINIMIZE || k == UI_CLOSE || k == UI_SAVE_QUIT || k == UI_HOME;
+  return titleControl(k) || k == UI_HOME || k == UI_UPDATES;
 }
 static inline void updateMeters(PanelState *ui, const Pet *p, double dt) {
   double goal[] = {p->care.hunger, p->care.happiness, p->care.energy};

@@ -8,16 +8,19 @@
 // controls.
 enum { BUTTON_ID = 200, ROSTER_ID = 500 };
 typedef struct {
-  HWND hwnd, button[UI_COUNT], row[RC_COUNT];
+  HWND hwnd, button[UI_COUNT], row[PAGE_ROW_COUNT];
   HICON icon;
   const Pet *pet;
   const Toys *toys;
   void (*activate)(Control);
   void (*rosterAction)(int);
+  void (*updateAction)(int);
   PanelState ui;
   PanelImage previous;
   int scale, keyboard, sleeping, laser, clearing, settingOut, route;
-  int lastValue[3], lastSpecies, showingRoster;
+  int lastValue[3], lastSpecies;
+  PanelPage shownPage;
+  UpdateStatus lastStatus;
   unsigned adopted, company;
   const char *lastActivity;
   ULONGLONG lastPaint;
@@ -67,26 +70,36 @@ static int rowFromWindow(HWND h) {
   if (!h || !controls.hwnd || GetParent(h) != controls.hwnd)
     return ROW_NONE;
   int k = GetDlgCtrlID(h) - ROSTER_ID;
-  return k > ROW_NONE && k < RC_COUNT ? k : ROW_NONE;
+  return k > ROW_NONE && k < PAGE_ROW_COUNT ? k : ROW_NONE;
 }
 static void toWide(WCHAR *out, int size, const char *text) {
   MultiByteToWideChar(CP_UTF8, 0, text, -1, out, size);
 }
+// Move the native hit targets between pages without erasing each one.
+// The parent commits the whole updated pixel canvas in a single paint.
+static void showPageControl(HWND button, int visible) {
+  if (!!(GetWindowLong(button, GWL_STYLE) & WS_VISIBLE) == !!visible)
+    return;
+  SetWindowPos(button, NULL, 0, 0, 0, 0,
+               SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE |
+                   SWP_NOREDRAW | (visible ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+}
 static void syncRows(PanelWindow *v, int changed) {
-  int switching = v->showingRoster != v->ui.picking;
+  PanelPage old = v->shownPage, page = v->ui.page;
+  int switching = old != page;
   if (!switching && !changed && v->adopted == v->ui.adopted &&
       v->company == v->ui.company)
     return;
   v->adopted = v->ui.adopted;
   v->company = v->ui.company;
-  v->showingRoster = v->ui.picking;
+  v->shownPage = page;
   Species id = v->pet->species;
   if (switching) {
     v->ui.hot = v->ui.pressed = UI_NONE;
     v->ui.hotRow = v->ui.pressedRow = ROW_NONE;
     for (Control k = UI_FEED; k < UI_COUNT; k++)
       if (!titleControl(k))
-        ShowWindow(v->button[k], v->showingRoster ? SW_HIDE : SW_SHOWNA);
+        showPageControl(v->button[k], page == CARE_PAGE);
   }
   for (int k = RC_CHOOSE; k < RC_COUNT; k++) {
     WCHAR label[64];
@@ -107,10 +120,32 @@ static void syncRows(PanelWindow *v, int changed) {
     SetWindowText(v->row[k], label);
     EnableWindow(v->row[k], rosterEnabled(k, id, v->company));
     if (switching)
-      ShowWindow(v->row[k], v->showingRoster ? SW_SHOWNA : SW_HIDE);
+      showPageControl(v->row[k], page == PETS_PAGE);
   }
-  if (switching && v->keyboard)
-    SetFocus(v->showingRoster ? v->row[RC_CHOOSE + id] : v->button[UI_PETS]);
+  UpdateStatus state = v->ui.update.status;
+  int pending = newerThanThisBuild(v->ui.update.release);
+  SetWindowText(v->button[UI_UPDATES],
+                pending ? L"Update available" : L"Check for updates");
+  WCHAR primary[48];
+  toWide(primary, 48, updateAction(state));
+  SetWindowText(v->row[UC_PRIMARY], primary);
+  SetWindowText(v->row[UC_NOTES], L"Release notes on GitHub");
+  SetWindowText(v->row[UC_BACK], pending ? L"Later" : L"Back");
+  if (updateBusy(state) && GetFocus() == v->row[UC_PRIMARY])
+    SetFocus(v->row[UC_BACK]);
+  EnableWindow(v->row[UC_PRIMARY], !updateBusy(state));
+  if (switching) {
+    for (int k = UC_PRIMARY; k < PAGE_ROW_COUNT; k++)
+      showPageControl(v->row[k], page == UPDATES_PAGE);
+    if (v->keyboard) {
+      if (page == PETS_PAGE)
+        SetFocus(v->row[RC_CHOOSE + id]);
+      else if (page == UPDATES_PAGE)
+        SetFocus(v->row[updateBusy(state) ? UC_BACK : UC_PRIMARY]);
+      else
+        SetFocus(v->button[old == PETS_PAGE ? UI_PETS : UI_UPDATES]);
+    }
+  }
 }
 // Don't lure the pet across the buttons or light up a dot over them.
 static int pointerOnPanel(POINT pt) {
@@ -200,6 +235,10 @@ static void refreshPanel(double dt, int force) {
     swprintf(label, 64, L"Trick - %ls", trick);
     SetWindowText(v->button[UI_TRICK], label);
   }
+  if (v->lastStatus != v->ui.update.status || v->shownPage != v->ui.page) {
+    v->lastStatus = v->ui.update.status;
+    changed = 1;
+  }
   syncRows(v, changed);
   for (int i = 0; i < 3; i++) {
     int value = meterNumber(&v->ui, i);
@@ -220,6 +259,18 @@ static void refreshPanel(double dt, int force) {
     wcscat(title, L" | ");
     size_t used = wcslen(title);
     MultiByteToWideChar(CP_UTF8, 0, activity, -1, title + used, 128 - used);
+    WCHAR latest[24];
+    toWide(latest, 24, v->ui.update.release.tag);
+    if (v->ui.page == UPDATES_PAGE) {
+      WCHAR heading[48], installed[24];
+      toWide(heading, 48, updateHeading(v->ui.update.status));
+      toWide(installed, 24, DESKIES_TAG);
+      swprintf(title, 128, L"Deskies - %ls | Installed %ls | Latest %ls",
+               heading, installed, latest[0] ? latest : L"unknown");
+    } else if (newerThanThisBuild(v->ui.update.release)) {
+      used = wcslen(title);
+      swprintf(title + used, 128 - used, L" | Update %ls available", latest);
+    }
     SetWindowText(v->hwnd, title);
   }
   v->ui.focusRow = v->keyboard ? rowFromWindow(GetFocus()) : ROW_NONE;
@@ -228,7 +279,8 @@ static void refreshPanel(double dt, int force) {
   if (!force && !memcmp(panelImage, v->previous, sizeof panelImage))
     return;
   memcpy(v->previous, panelImage, sizeof panelImage);
-  RedrawWindow(v->hwnd, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
+  RedrawWindow(v->hwnd, NULL, NULL,
+               RDW_INVALIDATE | RDW_NOCHILDREN | (force ? RDW_UPDATENOW : 0));
 }
 // A negative destination offset aligns each native owner-drawn button with
 // the surrounding art. The button's own DC clips to its client rectangle.
@@ -289,8 +341,8 @@ static void fitPanel(void) {
       SetWindowPos(v->button[k], NULL, b.x * s, b.y * s, b.w * s, b.h * s,
                    SWP_NOZORDER | SWP_NOACTIVATE);
     }
-    for (int k = RC_CHOOSE; k < RC_COUNT; k++) {
-      ButtonRect b = rosterRect(k);
+    for (int k = RC_CHOOSE; k < PAGE_ROW_COUNT; k++) {
+      ButtonRect b = pageRect(k);
       SetWindowPos(v->row[k], NULL, b.x * s, b.y * s, b.w * s, b.h * s,
                    SWP_NOZORDER | SWP_NOACTIVATE);
     }
@@ -322,6 +374,8 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
   case WM_APP + 1:
     openPanel();
     return 0;
+  case WM_CTLCOLORBTN:
+    return (LRESULT)GetStockObject(NULL_BRUSH);
   case WM_ERASEBKGND:
     return 1;
   case WM_PAINT: {
@@ -357,7 +411,7 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
         v->ui.pressedRow = ROW_NONE;
       if (old != v->ui.pressedRow)
         renderPanel(v->pet, v->toys, &v->ui);
-      ButtonRect b = rosterRect(row);
+      ButtonRect b = pageRect(row);
       paintPanelRegion(dis->hDC, b.x, b.y);
       return TRUE;
     }
@@ -377,12 +431,20 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
   case WM_COMMAND: {
     Control k = controlFromWindow((HWND)data);
     int row = rowFromWindow((HWND)data);
-    if (row && v->ui.picking && v->rosterAction && HIWORD(key) == BN_CLICKED &&
+    if (row && v->ui.page == UPDATES_PAGE && v->updateAction &&
+        HIWORD(key) == BN_CLICKED && panelVisible() &&
+        updateEnabled(row, v->ui.update.status)) {
+      v->updateAction(row);
+      return 0;
+    }
+    if (row && v->ui.page == PETS_PAGE && v->rosterAction &&
+        HIWORD(key) == BN_CLICKED &&
         rosterEnabled(row, v->pet->species, v->ui.company)) {
       v->rosterAction(row);
       return 0;
     }
-    if (k && (!v->ui.picking || titleControl(k)) && HIWORD(key) == BN_CLICKED) {
+    if (k && (v->ui.page == CARE_PAGE || titleControl(k)) &&
+        HIWORD(key) == BN_CLICKED) {
       if (k == UI_CLOSE)
         SendMessage(h, WM_CLOSE, 0, 0);
       else if (k == UI_MINIMIZE)
@@ -397,7 +459,7 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
   }
   case WM_CLOSE:
     // Closing the controller leaves the pets in the current space.
-    v->ui.picking = 0;
+    v->ui.page = CARE_PAGE;
     v->activate(UI_CLOSE);
     ShowWindow(h, SW_HIDE);
     v->ui.pressed = v->ui.hot = UI_NONE;
@@ -416,14 +478,16 @@ static int panelKey(MSG *message) {
   if (message->message != WM_KEYDOWN)
     return 0;
   UINT vk = (UINT)message->wParam;
-  if (controls.ui.picking && controls.rosterAction && vk >= '1' &&
+  if (controls.ui.page == PETS_PAGE && controls.rosterAction && vk >= '1' &&
       vk < '1' + PET_COUNT) {
     if (!(message->lParam & (1u << 30)))
       controls.rosterAction(RC_CHOOSE + (int)vk - '1');
     return 1;
   }
   if (vk == VK_ESCAPE) {
-    if (controls.ui.picking && controls.rosterAction)
+    if (controls.ui.page == UPDATES_PAGE && controls.updateAction)
+      controls.updateAction(UC_BACK);
+    else if (controls.ui.page == PETS_PAGE && controls.rosterAction)
       controls.rosterAction(RC_BACK);
     else
       SendMessage(h, WM_CLOSE, 0, 0);
@@ -472,10 +536,10 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                  .hCursor = LoadCursor(NULL, IDC_ARROW)};
   if (!RegisterClass(&wc))
     return 0;
-  v->hwnd = CreateWindowEx(
-      WS_EX_APPWINDOW, wc.lpszClassName, L"Deskies - Mochi",
-      WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU | WS_CLIPCHILDREN, x, y,
-      PANEL_W * s, PANEL_H * s, NULL, NULL, instance, NULL);
+  v->hwnd =
+      CreateWindowEx(WS_EX_APPWINDOW, wc.lpszClassName, L"Deskies - Mochi",
+                     WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU, x, y, PANEL_W * s,
+                     PANEL_H * s, NULL, NULL, instance, NULL);
   if (!v->hwnd)
     return 0;
   shapePanel(v, s);
@@ -493,7 +557,8 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                                                 L"Send Home",
                                                 L"Open Deskies Home",
                                                 L"Choose pets",
-                                                L"Trick"};
+                                                L"Trick",
+                                                L"Check for updates"};
   for (Control k = UI_FEED; k < UI_COUNT; k++) {
     ButtonRect b = buttons[k];
     v->button[k] =
@@ -505,10 +570,10 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
       return 0;
   }
   // Place Invite next to its own animal in keyboard navigation order.
-  for (int pos = 0; pos < RC_COUNT - 1; pos++) {
+  for (int pos = 0; pos < PAGE_ROW_COUNT - 1; pos++) {
     int k = pos < 2 * PET_COUNT ? (pos % 2 ? RC_INVITE : RC_CHOOSE) + pos / 2
                                 : pos + 1;
-    ButtonRect b = rosterRect(k);
+    ButtonRect b = pageRect(k);
     v->row[k] =
         CreateWindowEx(0, L"BUTTON", L"", WS_CHILD | BS_OWNERDRAW | WS_TABSTOP,
                        b.x * s, b.y * s, b.w * s, b.h * s, v->hwnd,
