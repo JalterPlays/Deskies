@@ -52,11 +52,17 @@ static inline void startTrick(World *w, Pet *p) {
   p->vx = p->vy = 0;
   p->trick.x = p->x;
   p->trick.y = p->y;
+  // Fix a leap's dimensions at takeoff. Passing a weight threshold in
+  // midair must not change an arc or displace the landing point.
+  p->trick.lift = liftScale(&p->care);
+  float pace = paceScale(&p->care);
   p->trick.duration = length[p->species];
+  if (p->species == EMBER)
+    p->trick.duration /= pace;
   p->trick.support = p->support;
   p->trick.base = p->base;
   p->trick.ty = p->y;
-  float distance = s * travel[p->species];
+  float distance = s * travel[p->species] * pace;
   if ((p->dir > 0 ? hi - p->x : p->x - lo) < distance * .65f)
     p->dir = hi - p->x > p->x - lo ? 1 : -1;
   p->trick.tx = clamp(p->x + p->dir * distance, lo, hi);
@@ -130,6 +136,7 @@ static inline void trickStep(World *w, Pet *p, float dt) {
   default:
     break;
   }
+  rise *= p->trick.lift;
   p->x = p->trick.x + (p->trick.tx - p->trick.x) * u;
   p->y = p->trick.y + (p->trick.ty - p->trick.y) * u - s * rise;
   constrain(w, p);
@@ -151,6 +158,6 @@ static inline void trickStep(World *w, Pet *p, float dt) {
     relax(p);
     p->settle = 1.2f;
     p->love = .95f;
-    adjustCare(&p->care, .65, 3, -1.5);
+    exert(&p->care, .65, 3, 1.5);
   }
 }

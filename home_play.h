@@ -118,6 +118,7 @@ static inline float watchPosition(const Home *h, float center, float start) {
 }
 static inline void visitStage(Pet *p, Activity action) {
   p->visit.progress = 0;
+  p->visit.lift = liftScale(&p->care);
   p->visit.fromX = p->x;
   p->visit.fromY = p->y;
   p->vx = p->vy = 0;
@@ -268,7 +269,7 @@ static inline int visitArc(Pet *p, float x, float y, float rise,
   float u = clamp(p->elapsed / duration, 0, 1);
   p->visit.progress = u;
   JumpFrame f = arc(v->fromX, v->fromY, x, y,
-                    fmaxf(126, fminf(y, v->fromY) - rise), u, 3);
+                    fmaxf(126, fminf(y, v->fromY) - rise * v->lift), u, 3);
   p->x = f.x;
   p->y = f.y;
   p->dir = f.dir;
@@ -405,7 +406,8 @@ static inline void visitStep(Home *h, Pet *p, float dt) {
     endVisit(p);
     return;
   }
-  p->elapsed += dt;
+  int climbing = p->activity == TOWER_SCRAMBLE || p->activity == TOWER_PULL;
+  p->elapsed += climbing ? dt * paceScale(&p->care) : dt;
   p->time += dt;
   p->love -= dt;
   passTime(&p->care, dt, sleeping(p),
@@ -460,8 +462,8 @@ static inline void visitStep(Home *h, Pet *p, float dt) {
       // Left alone, a pet only nibbles as much bamboo as it wants.
       if (snack)
         eatFood(&p->care, v->automatic ? fmin(5, p->care.hunger) : 5);
-      adjustCare(&p->care, snack ? 0 : .5,
-                 v->kind == favoriteOf(p->species) ? 7 : 4, snack ? 0 : -1);
+      exert(&p->care, snack ? 0 : .5, v->kind == favoriteOf(p->species) ? 7 : 4,
+            snack ? 0 : 1);
       t->quiet = 0;
       jumpFromFurniture(p);
     }
@@ -490,7 +492,7 @@ static inline void visitStep(Home *h, Pet *p, float dt) {
   case BAT_DANGLE:
     batDangle(p);
     if (u >= DANGLE_TIME) {
-      adjustCare(&p->care, .5, 5, -2);
+      exert(&p->care, .5, 5, 2);
       t->quiet = 0;
       jumpFromFurniture(p);
     }
@@ -524,7 +526,7 @@ static inline void visitStep(Home *h, Pet *p, float dt) {
     if (f >= 1) {
       arrive(p, v->seatX, TOWER_TOP_Y, FURNITURE_ID, TOWER_PERCH);
       p->dir = -side;
-      adjustCare(&p->care, .5, 3, -1);
+      exert(&p->care, .5, 3, 1);
     }
     break;
   }

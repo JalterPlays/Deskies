@@ -101,8 +101,11 @@ def notes(tag, sha, latest, checksum, subject=""):
     return (
         f"{title}[**Download Deskies for Windows x64**]({download}/{EXE}) · "
         f"[SHA-256 checksum]({download}/{CHECKSUM})\n\n"
-        "Already using Deskies 0.12 or later? Open **Updates**, choose **Download update**, "
-        "then **Save & restart** when you're ready. Your pets and Home carry over.\n\n"
+        "**If Updates shows repeated Later or Back buttons**, press **Esc**, choose **Save & quit**, "
+        "then replace your old `Deskies.exe` with the download above and reopen it. "
+        "Your pets and Home are saved separately.\n\n"
+        "To update in Deskies, open **Updates**, choose **Download update**, "
+        "then **Save & restart** when you're ready.\n\n"
         "For a new install, save the standalone executable in a folder you can write to. "
         "This build is unsigned, so Windows may show an unknown-publisher warning.\n\n"
         f"{changes}\n\n```text\n{checksum.decode()}```\n"

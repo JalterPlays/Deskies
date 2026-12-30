@@ -68,7 +68,7 @@ typedef enum {
 typedef struct {
   int index, kind, side, automatic, dangle, taps;
   float center, walkX, seatX, fromX, fromY;
-  float gazeX, gazeY, paw, progress, angle, depth;
+  float gazeX, gazeY, paw, progress, angle, depth, lift;
 } Visit;
 
 typedef struct {
@@ -100,7 +100,7 @@ typedef struct {
   Species species;
   // The place a trick started and the target of a moving trick.
   struct {
-    float x, y, tx, ty, duration;
+    float x, y, tx, ty, duration, lift;
     uintptr_t support;
     Box base;
   } trick;
@@ -181,6 +181,20 @@ static void detach(Pet *p) {
   p->wait = 0;
   change(p, ROAM);
 }
+// Height is proportional to the square of the launch speed. Keep gravity,
+// drops and the movement of the surface itself independent of weight.
+enum { JUMP_SPEED = 305 };
+static inline void leap(World *w, Pet *p, float across, float up) {
+  detach(p);
+  p->vx = across * w->scale * paceScale(&p->care);
+  p->vy = -up * w->scale * sqrtf(liftScale(&p->care));
+}
+static inline void jumpCommand(World *w, Pet *p) {
+  if (!p->support)
+    return;
+  p->love = 0;
+  leap(w, p, p->dir * 45, JUMP_SPEED);
+}
 static void drop(Pet *p) {
   detach(p);
   p->ignoreTime = 0;
@@ -259,12 +273,14 @@ static void pursue(World *w, Pet *p, float dt) {
   if (gap <= 1 * s) {
     p->vx = 0;
     change(p, SWAT);
-    adjustCare(&p->care, 0, 1, -.5);
+    exert(&p->care, 0, 1, .5);
     return;
   }
-  float speed =
-      p->dir * fminf(123 * s * pets[p->species].pace, sqrtf(2 * 620 * s * gap));
-  p->vx += clamp(speed - p->vx, -dt * 760 * s, dt * 760 * s);
+  float pace = paceScale(&p->care);
+  float speed = p->dir * fminf(123 * s * pets[p->species].pace * pace,
+                               sqrtf(2 * 620 * s * pace * gap));
+  float accel = dt * 760 * s * pace;
+  p->vx += clamp(speed - p->vx, -accel, accel);
   float x = p->x + p->vx * dt;
   // Stop at a ledge instead of running after the pointer into space.
   if (p->support != FLOOR_ID) {
@@ -353,10 +369,11 @@ static void climbStep(World *w, Pet *p, float dt) {
   r->window = a;
   float e = edge(a, d), x = e - 15 * d * s;
   if (p->activity == APPROACH) {
-    float dx = x - p->x, stride = 83 * s * dt;
+    float speed = 83 * s * paceScale(&p->care);
+    float dx = x - p->x, stride = speed * dt;
     if (fabsf(dx) > stride) {
       p->dir = dx > 0 ? 1 : -1;
-      p->vx = p->dir * 83 * s;
+      p->vx = p->dir * speed;
       p->x += p->vx * dt;
       return;
     }
@@ -378,7 +395,8 @@ static void climbStep(World *w, Pet *p, float dt) {
       change(p, CLIMB);
   } else if (p->activity == CLIMB) {
     // Each pair of paw strokes produces a small surge up the window.
-    p->y += shift - dt * s * (47 - 15 * cosf(p->elapsed * 27));
+    p->y += shift -
+            dt * s * paceScale(&p->care) * (47 - 15 * cosf(p->elapsed * 27));
     if (p->y > fminf(a.b, w->area.b)) {
       drop(p);
       return;
@@ -401,17 +419,43 @@ static void climbStep(World *w, Pet *p, float dt) {
     }
   }
 }
+// A directed leap needs enough height for the upper endpoint plus a
+// small amount of clearance. Solve both halves with the same gravity.
+typedef struct {
+  float up, flight, speed;
+} JumpPlan;
+static inline JumpPlan planJump(World *w, const Pet *p, float y,
+                                float clearance) {
+  float g = gravity(w);
+  float apex = fmaxf(w->area.y + 42 * w->scale, fminf(p->y, y) - clearance);
+  float up = sqrtf(2 * g * fmaxf(0, p->y - apex));
+  float down = sqrtf(2 * g * fmaxf(0, y - apex));
+  return (JumpPlan){up, (down + up) / g, 198 * w->scale * paceScale(&p->care)};
+}
+
 static void hop(World *w, Pet *p) {
   int s = w->scale;
   // Choose a nearby visible portion of another window.
-  float best = 420 * s, tx = 0, ty = 0;
+  float pace = paceScale(&p->care), lift = liftScale(&p->care);
+  float boost = 32 * s * lift;
+  float jump = JUMP_SPEED * s;
+  float reach = jump * jump * lift / (2 * gravity(w));
+  float best = 420 * s * pace, tx = 0, ty = 0;
   uintptr_t window = 0;
   for (int i = 0; i < w->count; i++) {
     Box a = w->windows[i];
-    if (a.id == p->support)
+    // Skip high voluntary leaps when heavy. The regular wall-climbing
+    // route still reaches tall windows, as do explicit trips to a toy.
+    if (a.id == p->support || (lift < 1 && p->y - a.y + boost > reach))
       continue;
     float l = fmaxf(a.x + 12 * s, w->area.x + 24 * s),
           r = fminf(a.r - 12 * s, w->area.r - 24 * s);
+    if (pace < 1) {
+      JumpPlan plan = planJump(w, p, a.y, boost);
+      float range = plan.speed * plan.flight;
+      l = fmaxf(l, p->x - range);
+      r = fminf(r, p->x + range);
+    }
     for (float x = l; x <= r; x += 10 * s) {
       float score = fabsf(x - p->x) + fabsf(a.y - p->y) * .15f;
       if (score < best && exposed(w, i, x) && freePerch(w, a.id, x)) {
@@ -422,18 +466,16 @@ static void hop(World *w, Pet *p) {
       }
     }
   }
-  int target = best < 420 * s && (p->support == FLOOR_ID || rand() % 2);
+  int target = window && (p->support == FLOOR_ID || rand() % 2);
   if (target || p->support != FLOOR_ID || rand() % 3 == 0) {
-    float g = gravity(w), rise = target ? fmaxf(0, p->y - ty) : 0;
-    float apex = fmaxf(w->area.y + 42 * s, p->y - rise - 32 * s);
-    p->vy = -sqrtf(2 * g * (p->y - apex));
+    JumpPlan plan = planJump(w, p, target ? ty : p->y, boost);
+    p->vy = -plan.up;
     if (target) {
-      float t = fmaxf(.05f, (-p->vy + sqrtf(2 * g * fmaxf(0, ty - apex))) / g);
-      p->vx = (tx - p->x) / t;
+      p->vx = (tx - p->x) / fmaxf(.05f, plan.flight);
       if (fabsf(p->vx) > 1)
         p->dir = p->vx > 0 ? 1 : -1;
     } else
-      p->vx = p->dir * 65 * s;
+      p->vx = p->dir * 65 * s * pace;
     detach(p);
     if (target)
       p->landing = (Perch){window, tx};
@@ -476,7 +518,10 @@ static void step(World *w, Pet *p, float dt) {
     if (!found)
       detach(p);
   }
-  p->elapsed += dt;
+  // Keep the climb and paw strokes together. Timers for sleep and
+  // interaction deadlines continue to run in real time.
+  p->elapsed +=
+      (p->activity == APPROACH || onWall(p)) ? dt * paceScale(&p->care) : dt;
   p->pointer.recent -= dt;
   p->cooldown -= dt;
   p->settle -= dt;
@@ -540,7 +585,7 @@ static void step(World *w, Pet *p, float dt) {
         if (p->wait <= 0)
           hop(w, p);
         else if (p->wait > .95f) {
-          p->vx = p->dir * 58 * s * pets[p->species].pace;
+          p->vx = p->dir * 58 * s * pets[p->species].pace * paceScale(&p->care);
           p->x += p->vx * dt;
         }
       }

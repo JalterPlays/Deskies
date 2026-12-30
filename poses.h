@@ -5,7 +5,7 @@ static void waddle(Pet p) {
   int air = !p.support || p.held;
   int run = fabsf(p.vx) > 1,
       swat = p.activity == SWAT || p.activity == BAT_BALL;
-  int stride = run ? roundf(3 * sinf(p.time * 17)) : 0;
+  int stride = run ? roundf(3 * sinf(p.time * 17 * paceScale(&p.care))) : 0;
   int tilt = run ? stride / 2 : (int)roundf(sinf(p.time * 3.2f));
   int y = 33 - (air ? 3 : 0) - (run ? abs(stride) / 2 : 0);
   for (int i = -1; i <= 1; i += 2) {

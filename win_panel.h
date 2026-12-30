@@ -419,10 +419,18 @@ static void refreshPanel(double dt, int force) {
       swprintf(title, 192,
                L"Deskies - Friendship | %ls | Bond %u | %ls | %ls%ls%ls", name,
                g->bond, rank, stage, play[0] ? L" | " : L"", play);
-    } else if (v->ui.page == WEIGHT_PAGE)
+    } else if (v->ui.page == WEIGHT_PAGE) {
       swprintf(title, 192, L"Deskies - Weight | %ls | %ls | Fullness %d%%",
                name, size, v->lastValue[0]);
-    else if (v->ui.page == SETTINGS_PAGE)
+      if (shape > REGULAR) {
+        WeightEffects e = weightEffects[shape];
+        used = wcslen(title);
+        swprintf(
+            title + used, 192 - used,
+            L" | Speed %+d%% | Jump height %+d%% | Active energy use %+d%%",
+            e.speed - 100, e.jump - 100, e.effort - 100);
+      }
+    } else if (v->ui.page == SETTINGS_PAGE)
       swprintf(title, 192, L"Deskies - Settings | %ls the active window",
                v->ui.behind ? L"Behind" : L"In front of");
     else if (v->ui.page == UPDATES_PAGE) {

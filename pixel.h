@@ -406,12 +406,13 @@ static void standing(Pet p) {
   int hunt = p.activity == CHASE || p.activity == SWAT ||
              p.activity == BAT_BALL || p.activity == POUNCE ||
              (p.activity == TRACK && fabsf(p.vx) > 280);
-  int f = (int)fmod(p.time * pets[p.species].stride * (hunt ? 20 : 13), 8);
+  double gait = p.time * paceScale(&p.care);
+  int f = (int)fmod(gait * pets[p.species].stride * (hunt ? 20 : 13), 8);
   const int stride[] = {0, 3, 4, 3, 0, -3, -4, -3};
   int a = run ? stride[f] : air ? 3 : 0;
   int bob = run ? (f % 4 == 2) : sinf(p.time * 3.8f) > 0;
   if (p.species == CLOVER && run)
-    bob += (int)roundf(4 * fabsf(sinf(p.time * 7)));
+    bob += (int)roundf(4 * fabsf(sinf(gait * 7)));
   if (p.hello > 0)
     bob += roundf(2 * sinf(p.hello * 6));
   int young = p.stage == AGE_BABY ? 2 : p.stage == AGE_TEEN ? 1 : 0;

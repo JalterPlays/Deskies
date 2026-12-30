@@ -42,6 +42,22 @@ static void weightScale(const Care *c) {
   uiBox(x - 1, 140, 3, 11, HILITE);
 }
 
+// Show changes relative to this pet's usual abilities, separate from
+// the current fullness and energy levels.
+static void weightModifiers(BodyShape size) {
+  WeightEffects e = weightEffects[size];
+  const char *names[] = {"Pace", "Jump", "Drain"};
+  int change[] = {e.speed - 100, e.jump - 100, e.effort - 100};
+  int colors[] = {0xc1dfff, 0xdfcaff, 0xffd286};
+  for (int i = 0; i < 3; i++) {
+    char text[20];
+    snprintf(text, sizeof text, "%s %+d%%", names[i], change[i]);
+    int x = 9 + 60 * i;
+    uiRound(x, 166, 58, 12, 2, colors[i]);
+    uiText(x + (58 - textSpan(text, 1, 0)) / 2, 169, text, 1, 0, INK);
+  }
+}
+
 static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
   BodyShape size = bodyShape(&p->care);
   int eating = t->focus == BOWL && t->food;
@@ -77,8 +93,12 @@ static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
   uiBox(97, 107, (88 * full + 50) / 100, 5, 0xffc261);
 
   weightScale(&p->care);
-  uiRound(9, 170, 178, 34, 4, 0xe5baa1);
-  uiRound(9, 170, 178, 32, 4, 0xffe6ba);
+  int heavy = size > REGULAR;
+  if (heavy)
+    weightModifiers(size);
+  int top = heavy ? 180 : 170;
+  uiRound(9, top, 178, 206 - top, 4, 0xe5baa1);
+  uiRound(9, top, 178, 204 - top, 4, 0xffe6ba);
   const char *first, *second;
   if (eating) {
     snprintf(line, sizeof line, "%d %s left", t->food,
@@ -91,9 +111,9 @@ static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
   } else if (size < REGULAR) {
     first = "Regular meals help me";
     second = "fill out again.";
-  } else if (size > REGULAR) {
-    first = "Let's chase a ball!";
-    second = "Playing helps me slim down.";
+  } else if (heavy) {
+    first = "I use more energy to play.";
+    second = "Games help me slim down.";
   } else if (extraBowl(&p->care)) {
     first = "A bowl adds 45% fullness.";
     second = "Food past 100% adds weight.";
@@ -101,8 +121,8 @@ static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
     first = "A bowl adds 45% fullness.";
     second = "I slim down at 20% or less.";
   }
-  centeredLine(177, first, 1, 0, INK);
-  centeredLine(189, second, 1, 0, OUTLINE);
+  centeredLine(heavy ? 183 : 177, first, 1, 0, INK);
+  centeredLine(heavy ? 194 : 189, second, 1, 0, OUTLINE);
   progressAction(ui, PC_MEAL, mealLabel(p, t), 0xffdb85);
   progressAction(ui, PC_BALL, "Toss ball", 0xffb1ac);
   progressAction(ui, PC_RETURN, "Done", 0xa2eaca);

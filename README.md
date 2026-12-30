@@ -14,6 +14,8 @@ Seven pixel-art companions for quiet moments on a Windows desktop. Keep a pet in
 
 Save the standalone `Deskies.exe` in a folder you can write to. The build is unsigned. Windows may show an unknown-publisher warning. If you have Deskies 0.11 or earlier, use **Save & quit** and replace your old copy once. Your existing pets, toys and Home use the same save folder.
 
+**Seeing repeated Later or Back buttons?** In versions 0.12.2 through 0.12.4, controls from other pages can cover Updates. Press **Esc**, choose **Save & quit**, then replace the old `Deskies.exe` with the [latest Windows build](https://github.com/JalterPlays/Deskies/releases/latest/download/Deskies.exe) and open it. Your save lives in a separate folder.
+
 Deskies checks GitHub for the latest stable release in the background each time it starts. A second launch brings back your running session. If you’re offline or already current, play continues without an alert.
 
 1. A newer version turns **Updates** gold and sends a quiet Windows notification. If notifications are disabled, the button still shows **Update!**. Click it or the notification to see the new version. You can also check manually from **Updates** or by right-clicking a pet and choosing **Check for updates**.
@@ -102,6 +104,20 @@ Click the shape beside **Fullness** to open **Weight**. The marker shows where y
 - **Recovery.** Normal meals help a thin pet fill out. With enough food, weight drifts back toward Regular. Moving, batting the ball, fetching and catching the laser help work off extra weight. Play alone cannot make a pet skinny. Both ends of the scale are reversible and pets never die.
 
 Favorite snacks and bamboo you offer can also add weight. Only food your pet actually eats counts. Filling the bowl for later or stopping before the first bite leaves weight unchanged. A pet visiting the bamboo grove on its own stops at full. Weight and age are independent, so a Baby can be Round and an Elder can be Slim.
+
+#### Movement and energy
+
+Each Deskie has its own pace. The **Weight** page shows how much a heavier pet slows down, how high it can jump and how much energy it uses while moving or playing.
+
+| Shape | Speed | Free jump height | Active energy use |
+| --- | --- | --- | --- |
+| Skinny, Slim or Regular | Usual | Usual | Usual |
+| Chubby | 15% slower | 20% lower | 25% more |
+| Round | 30% slower | 40% lower | 50% more |
+
+[Compare Mochi’s jumps side by side](docs/jump-comparison.gif). The markers show the highest point of each jump.
+
+Heavier pets can still climb tall windows, reach food and beds, use furniture and get back Home. They can walk closer before jumping and take a lower arc when possible. Rest and nap recovery stay the same. The effects ease as your pet returns to Regular.
 
 ### Switch and invite
 
@@ -222,7 +238,7 @@ Drag the peach title bar to move the panel. The portrait and the line under the 
 | --- | --- |
 | **Fullness** | 100% is full and 0% is empty. Each bite adds 15 points, up to 45 for a full meal. |
 | **Happiness** | Petting, eating, playing, doing tricks and greeting friends raise spirits. Mood drifts down slowly while awake, a little faster when very hungry. |
-| **Energy** | 100% is fully rested and 0% is exhausted. Running and playing use energy. A nap restores three points per second. |
+| **Energy** | 100% is fully rested and 0% is exhausted. Heavier pets use more energy when moving and playing. A nap restores three points per second. |
 
 Choose **Feed** (or **Extra bowl**), **Toss ball**, **Bed** or **Laser**. **Bed** becomes **Wake up** during a nap, even on furniture. Move the pointer into the room or onto the desktop where the pet is playing to see the laser dot. **Stop** switches it off. **Put away** clears the bed, bowl, ball and laser in the current space. The room design stays in place.
 
@@ -295,7 +311,7 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | `make smoke-friendship` | Checks an older profile, unlocks, keyboard input, a birthday, the desktop game and separate rewards after a restart |
 | `make smoke-progress` | Tests starter choice, progression, saved purchases, failed writes and foreground window changes on a disposable desktop |
 | `make smoke-updates` | Tests the embedded icons, launch checks, notifications, retries, failed verification, saving, rollback and a real restart in an isolated test folder under Wine |
-| `make test` | Weight changes, 210 body and age combinations, friendship rewards and animations, growth, starter and adoption rules, version parsing, checksum files, update controls, all seven pets, motion, care, toys, sharing, portraits, travel, 3,328 single-piece designs, 30,941 furniture lists, 252 visits across the seven pets, save migration, all 3,936 single-bit changes to a current save, plus the preview replays |
+| `make test` | Weight changes, speed, jump height, energy use, 210 body and age combinations, friendship rewards and animations, growth, starter and adoption rules, version parsing, checksum files, update controls, all seven pets, motion, care, toys, sharing, portraits, travel, 3,328 single-piece designs, 30,941 furniture lists, 252 visits across the seven pets, save migration, all 3,936 single-bit changes to a current save, plus the preview replays |
 | `make soak` | Simulates a day with seven pets, moving windows, shared toys, repeated switches, travel, saves and reloads. Checks each pet’s progress after every save. |
 | `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation, save format, tests and animation renderers |
 | `make lineup` | `build/Lineup.mp4`, `build/Lineup.gif`, `build/Favorites.gif`, `build/Home-tour.mp4` and `build/Desktop-tour.mp4` |
@@ -341,7 +357,7 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `pixel.h` draws the 48×48 poses, expressions and effects. The desktop displays them at 3× scale.
 - `desktop.c` connects the simulation to the transparent Windows overlay, menu and input.
 - `updates.h` parses stable tags and checksums. `update_page.h` draws the Updates page. `win_update.h`, `win_release.h` and `win_install.h` handle the background job, notification, HTTPS requests and installation.
-- `tests/updates.c` covers parsing and the UI. `tests/windows_updates.c` drives an older test build from `tests/windows_update_app.c` with simulated release responses and a test notification host. The successful upgrade runs the actual packaged Windows binary.
+- `tests/updates.c` checks parsing and verifies that the version numbers, status and button labels remain visible after the Updates page is drawn. `tests/windows_updates.c` drives an older test build from `tests/windows_update_app.c` with simulated release responses and a test notification host. The successful upgrade runs the actual packaged Windows binary.
 - `lineup.c`, `gallery.c`, `playground.c` and `friendship.c` render the cast, Home, desktop and friendship tours. They share the scenery and layout in `preview_cast.h` and `preview_cards.h`.
 - `preview.c` runs the animated walkthrough. `preview_desktop.h` draws the fictional desktop. `test.c`, `tests/objects.c` and `tests/panel.c` exercise the portable code.
 - `tests/family.c` checks independent stats, interrupted tricks, sprites, fetch, ball theft, moving windows, cross-species furniture visits, group interactions and switching pets.
@@ -351,6 +367,7 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `tests/decor.c` checks all single-piece designs, 4,000 placements, moving a sleeping Mochi, undo and redo, older saves and invalid choices.
 - `tests/furniture.c` checks the furniture combinations, crowded layouts, duplicate selection, precise landings, fish tracking, sofa choice, box concealment, paw contact with the swinging ball, edits during visits, care priorities and travel.
 - `tests/day.c` checks 24 simulated hours of play and compares all 21 meters, seven weights, stages, bond points and gold hearts through repeated save cycles. It shares the helpers in `tests/family_fixture.h` with the family tests.
+- `tests/mobility.c` measures motion and energy use across all seven pets, five weights and four scales. It checks that heavier pets still reach food, beds and ledges.
 - `tests/weight.c` covers food, low fullness, play, recovery, animated poses and migration. `tests/windows_weight.c` checks the controls against the packaged app.
 - `tests/friendship.c` covers unlocks, timing, interrupted play, saved rewards and 8,400 frames. `tests/windows_friendship.c` checks the controls, rewards and migration against the Windows app.
 - `tests/progress.c` covers growth, purchases and migration. `tests/windows_progress.c` drives the picker, failed writes, shared goals, two regular windows and the live layer preference.

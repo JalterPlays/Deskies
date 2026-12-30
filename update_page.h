@@ -96,7 +96,8 @@ static void updatePage(const PanelState *ui, double time) {
   uiText((PANEL_W - textSpan(hint.second, 1, 0)) / 2, 187, hint.second, 1, 0,
          OUTLINE);
 
-  for (int k = UC_PRIMARY; k < PAGE_ROW_COUNT; k++) {
+  // Later rows belong to other pages and reuse this space.
+  for (int k = UC_PRIMARY; k <= UC_BACK; k++) {
     ButtonRect b = pageRect(k);
     int primary = k == UC_PRIMARY;
     int pending = newerThanThisBuild(u->release);

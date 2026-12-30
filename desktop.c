@@ -737,12 +737,8 @@ static void command(int action, Layer k) {
     if (!space->toys.focus && (p.activity == CHASE || p.activity == SWAT))
       relax(&p);
   }
-  if (action == CMD_JUMP && p.support) {
-    p.love = 0;
-    detach(&p);
-    p.vy = -305 * space->world.scale;
-    p.vx = p.dir * 45 * space->world.scale;
-  }
+  if (action == CMD_JUMP)
+    jumpCommand(&space->world, &p);
 }
 static void showMenu(HWND h, Layer k, POINT q) {
   if (!home.indoors)

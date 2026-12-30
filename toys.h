@@ -348,27 +348,15 @@ static inline void pointAt(World *w, Toys *t, Pet *p, int visible, float x,
     t->hasPounced = 0;
 }
 
-// Launch from one platform to another. The goal filters intervening ledges
-// during descent, so the cat can get back down from a wide window.
-static void jumpTo(World *w, Pet *p, float x, float y) {
-  int s = w->scale;
-  float g = gravity(w),
-        apex = fmaxf(w->area.y + 42 * s, fminf(p->y, y) - 20 * s);
-  p->vy = -sqrtf(2 * g * fmaxf(0, p->y - apex));
-  float flight = (sqrtf(2 * g * fmaxf(0, y - apex)) - p->vy) / g;
-  p->vx = clamp((x - p->x) / fmaxf(.1f, flight), -198 * s, 198 * s);
-  if (p->vx)
-    p->dir = p->vx > 0 ? 1 : -1;
-  detach(p);
-  change(p, TRACK);
-}
 static void followTarget(World *w, Pet *p, float x, float speed, float dt) {
   float dx = x - p->x;
   int s = w->scale;
   if (fabsf(dx) > s)
     p->dir = dx > 0 ? 1 : -1;
-  float a = s * 780, limit = fminf(speed * s * pets[p->species].pace,
-                                   sqrtf(2 * a * fabsf(dx)));
+  float pace = paceScale(&p->care);
+  float a = s * 780 * pace,
+        limit = fminf(speed * s * pets[p->species].pace * pace,
+                      sqrtf(2 * a * fabsf(dx)));
   float want = clamp(dx / dt, -limit, limit);
   p->vx += clamp(want - p->vx, -a * dt, a * dt);
   if (fabsf(p->vx * dt) >= fabsf(dx) && dx * p->vx >= 0) {
@@ -376,6 +364,23 @@ static void followTarget(World *w, Pet *p, float x, float speed, float dt) {
     p->vx = 0;
   } else
     p->x += p->vx * dt;
+}
+// Launch from one platform to another. The goal filters intervening ledges
+// during descent, so the cat can get back down from a wide window.
+static void jumpTo(World *w, Pet *p, float x, float y, float dt) {
+  JumpPlan plan = planJump(w, p, y, 20 * w->scale * liftScale(&p->care));
+  // A heavy pet can walk closer to a distant item before taking off.
+  if (p->support == FLOOR_ID && paceScale(&p->care) < 1 &&
+      fabsf(x - p->x) > plan.speed * plan.flight) {
+    followTarget(w, p, x, 86, dt);
+    return;
+  }
+  p->vy = -plan.up;
+  p->vx = clamp((x - p->x) / fmaxf(.1f, plan.flight), -plan.speed, plan.speed);
+  if (p->vx)
+    p->dir = p->vx > 0 ? 1 : -1;
+  detach(p);
+  change(p, TRACK);
 }
 static float approachX(World *w, Pet *p, Item *a, Layer k) {
   float s = w->scale;
@@ -486,14 +491,14 @@ static inline void returnBall(World *w, Toys *t, Pet *p, float dt) {
       a->vx = 0;
       a->vy = 0;
       t->carrying = 0;
+      exert(&p->care, 1, 6, 2.5);
       activePlay(&p->care, 6);
-      adjustCare(&p->care, 1, 6, -2.5);
       finish(t, p);
       return;
     }
   } else if (p->support) {
     p->destination = FLOOR_ID;
-    jumpTo(w, p, x, w->area.b);
+    jumpTo(w, p, x, w->area.b, dt);
   }
   if (p->activity != RETRIEVE)
     change(p, RETRIEVE);
@@ -511,7 +516,8 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
   t->idle += dt;
   t->rest -= dt;
   t->glow -= dt;
-  if ((k == LASER && t->idle > 10) || (k != LASER && t->age > 25)) {
+  if ((k == LASER && t->idle > 10) ||
+      (k != LASER && t->age > 25 / paceScale(&p->care))) {
     stopPlay(t, p);
     t->chooseAfter = p->time + 10;
     return;
@@ -571,7 +577,7 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
   }
   float x = approachX(w, p, a, k);
   if (p->support != p->destination) {
-    jumpTo(w, p, x, p->destination == FLOOR_ID ? w->area.b : a->base.y);
+    jumpTo(w, p, x, p->destination == FLOOR_ID ? w->area.b : a->base.y, dt);
     return;
   }
   if (k == LASER && t->hasPounced &&
@@ -614,8 +620,8 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
     a->vx = d * speed;
     a->vy = -(t->hits ? 94 : 144) * s;
     t->hits++;
+    exert(&p->care, 1, 6, 3);
     activePlay(&p->care, 3);
-    adjustCare(&p->care, 1, 6, -3);
     t->glow = .22f;
     return;
   }
@@ -624,20 +630,20 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
       return;
     t->lastX = a->x;
     t->lastY = a->y;
-    activePlay(&p->care, 2);
     t->hasPounced = 1;
     p->dir = dx > 0 ? 1 : -1;
     p->vx = 0;
-    float lift = clamp(p->y - a->y - 17 * s, 0, 67 * s);
+    float lift = clamp(p->y - a->y - 17 * s, 0, 67 * s * liftScale(&p->care));
     if (lift > 8 * s) {
       detach(p);
       p->vy = -sqrtf(2 * gravity(w) * lift);
       change(p, POUNCE);
-      adjustCare(&p->care, 1, 4, -4);
+      exert(&p->care, 1, 4, 4);
     } else {
       change(p, SWAT);
-      adjustCare(&p->care, .5, 3, -2);
+      exert(&p->care, .5, 3, 2);
     }
+    activePlay(&p->care, 2);
     t->glow = .30f;
     return;
   }

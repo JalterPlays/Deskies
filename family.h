@@ -321,7 +321,7 @@ static inline void greetings(Home *h, Pet *lead, float dt) {
       if (guestVisible(h, i) && readyForFriend(&f->members[i])) {
         f->meeting = i + 1;
         f->nextFriend = (i + 1) % PET_COUNT;
-        f->until = lead->time + 6;
+        f->until = lead->time + 6 / paceScale(&f->members[i].care);
         break;
       }
     }
@@ -344,9 +344,10 @@ static inline void greetings(Home *h, Pet *lead, float dt) {
   lead->dir = side;
   friend->dir = -side;
   float goal = lead->x + side * gap;
-  float stepSize = 81 * w->scale * dt;
+  float speed = 81 * w->scale * paceScale(&friend->care);
+  float stepSize = speed * dt;
   friend->x += clamp(goal - friend->x, -stepSize, stepSize);
-  friend->vx = -side * 81 * w->scale;
+  friend->vx = -side * speed;
   if (fabsf(goal - friend->x) < 1.2f) {
     friend->vx = lead->vx = 0;
     lead->hello = friend->hello = 1.4f;
@@ -432,10 +433,8 @@ static inline void shareSpace(Home *h, const Pet *lead, float dt) {
       // An occupied corner has only one way out. Hop back to the open
       // side instead of vibrating against the edge or crossing mid-pose.
       if (a && distance < 24 * w->scale && moved < .1f) {
-        detach(q);
         q->dir = -away;
-        q->vx = -away * 133 * w->scale;
-        q->vy = -188 * w->scale;
+        leap(w, q, q->dir * 133, 188);
         q->ignoreTime = 1;
         break;
       }

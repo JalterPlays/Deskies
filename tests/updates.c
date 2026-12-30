@@ -72,16 +72,57 @@ static void checksums(void) {
   puts("PASS strict SHA-256 entries, wrong names, invalid hex, extra data and "
        "truncation");
 }
+// The native buttons can still work when a later draw covers their labels.
+// Redrawing visible text in place must leave the final pixel canvas unchanged.
+static void visibleText(int x, int y, const char *text, int bold, int color) {
+  uint32_t before[9][PANEL_W];
+  assert(x >= 0 && x + textSpan(text, 1, bold) <= PANEL_W);
+  assert(y >= 0 && y + 9 <= PANEL_H);
+  memcpy(before, panelImage + y, sizeof before);
+  uiText(x, y, text, 1, bold, color);
+  assert(!memcmp(before, panelImage + y, sizeof before));
+}
+static void visibleUpdate(const PanelState *ui) {
+  UpdateStatus state = ui->update.status;
+  int pending = newerThanThisBuild(ui->update.release);
+  const char *heading = updateHeading(state);
+  const char *latest = state == UPDATE_CHECKING    ? "..."
+                       : ui->update.release.tag[0] ? ui->update.release.tag
+                                                   : "-";
+  visibleText((PANEL_W - textSpan(heading, 1, 1) - 24) / 2 + 24, 102, heading,
+              1, INK);
+  visibleText(15, 132, "Installed", 0, OUTLINE);
+  visibleText(15, 150, "Latest", 0, OUTLINE);
+  visibleText(181 - textSpan(DESKIES_TAG, 1, 0), 132, DESKIES_TAG, 0, INK);
+  visibleText(181 - textSpan(latest, 1, 0), 150, latest, 0,
+              pending ? 0x275f57 : INK);
+  for (int row = UC_PRIMARY; row <= UC_BACK; row++) {
+    ButtonRect r = pageRect(row);
+    int primary = row == UC_PRIMARY;
+    const char *label = primary           ? updateAction(state)
+                        : row == UC_NOTES ? "Release notes"
+                        : pending         ? "Later"
+                                          : "Back";
+    visibleText(r.x + (r.w - textSpan(label, 1, primary)) / 2,
+                r.y + (r.h - 10) / 2 + (ui->pressedRow == row), label, primary,
+                primary && updateBusy(state) ? 0x654456 : INK);
+  }
+}
 static void layout(void) {
   Pet p = {.species = MOCHI, .time = 2.6, .care = INITIAL_CARE};
   Toys t = {0};
   PanelState ui = {.page = UPDATES_PAGE};
   updateMeters(&ui, &p, 0);
-  assert(releaseFromTag("v65535.65535.65535", &ui.update.release));
+  Release installed, newer;
+  assert(releaseFromTag(DESKIES_TAG, &installed));
+  assert(releaseFromTag("v65535.65535.65535", &newer));
   for (int id = 0; id < PET_COUNT; ++id) {
     p.species = (Species)id;
     for (int state = UPDATE_IDLE; state <= UPDATE_RESTORE_FAILED; ++state) {
       ui.update.status = (UpdateStatus)state;
+      ui.update.release = state == UPDATE_CURRENT     ? installed
+                          : state >= UPDATE_AVAILABLE ? newer
+                                                      : (Release){0};
       ui.update.percent = state == UPDATE_DOWNLOADING ? 51 : -1;
       UpdateHint hint = updateHint(state);
       assert(textSpan(hint.first, 1, 0) < 174 &&
@@ -91,6 +132,9 @@ static void layout(void) {
       assert(updateEnabled(UC_PRIMARY, state) == !updateBusy(state));
       assert(!updateEnabled(RC_BACK, state) &&
              !updateEnabled(PAGE_ROW_COUNT, state));
+      ui.focusRow = ui.hotRow = ui.pressedRow = ROW_NONE;
+      renderPanel(&p, &t, &ui);
+      visibleUpdate(&ui);
       for (int row = UC_PRIMARY; row <= UC_BACK; ++row) {
         ButtonRect b = pageRect(row);
         assert(!rosterEnabled(row, p.species, EVERY_PET, EVERY_PET));
@@ -102,10 +146,12 @@ static void layout(void) {
         }
         ui.focusRow = ui.hotRow = ui.pressedRow = row;
         renderPanel(&p, &t, &ui);
+        visibleUpdate(&ui);
       }
     }
   }
-  puts("PASS update pages for all seven pets, every status, busy controls and "
+  puts("PASS visible update versions and actions for all seven pets, every "
+       "status, busy controls and "
        "keyboard focus");
 }
 int main(void) {

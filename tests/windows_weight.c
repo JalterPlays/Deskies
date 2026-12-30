@@ -63,6 +63,8 @@ int main(void) {
   click(panel, MEAL);
   click(panel, MEAL);
   CHECK(waitFor(MEAL, L"Mochi | Chubby | Fullness 100%"));
+  CHECK(
+      waitFor(MEAL, L"Speed -15% | Jump height -20% | Active energy use +25%"));
   CHECK(PostMessage(panel, WM_KEYDOWN, VK_ESCAPE, 1));
   CHECK(waitFor(WEIGHT, L"Weight Chubby"));
   click(panel, FEED);
@@ -80,11 +82,14 @@ int main(void) {
   CHECK(waitFor(WEIGHT, L"Weight Round"));
   click(panel, WEIGHT);
   CHECK(waitFor(TOSS, L"Mochi | Round"));
+  CHECK(
+      waitFor(TOSS, L"Speed -30% | Jump height -40% | Active energy use +50%"));
   click(panel, TOSS);
   click(panel, DONE);
   CHECK(waitFor(WEIGHT, L"Playing ball"));
   CHECK(quit());
-  puts("PASS separate weight after switching and relaunch, playing ball from "
+  puts("PASS speed, jump and effort after switching and relaunch, playing ball "
+       "from "
        "the weight page");
   releaseHome(&files);
   files = (TestHome){0};

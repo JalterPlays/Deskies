@@ -23,7 +23,7 @@ typedef struct {
 } RoomView;
 typedef struct {
   int active;
-  float time, hop, duration;
+  float time, hop, duration, lift;
   float fromX, fromY, sillX, landX;
 } Trip;
 // The current pet gets priority over the one physical set of toys.
@@ -162,6 +162,7 @@ static inline int startTrip(Home *h, Pet *p, RoomView view, Box panelBounds) {
                    .sillX = sill,
                    .landX = x,
                    .hop = hop,
+                   .lift = liftScale(&p->care),
                    .duration = clamp(.83f + distance / 1750, .97f, 1.75f)};
   p->love = 0;
   p->vx = p->vy = 0;
@@ -193,7 +194,7 @@ static inline JumpFrame tripFrame(const Home *h, RoomView v) {
   if (t < j->hop) {
     float x0 = v.x + j->fromX * v.zoom, y0 = v.y + j->fromY * v.zoom;
     return arc(x0, y0, sx, sy,
-               fmaxf(v.y + 126 * v.zoom, fminf(y0, sy) - 74 * v.zoom),
+               fmaxf(v.y + 126 * v.zoom, fminf(y0, sy) - 74 * v.zoom * j->lift),
                t / j->hop, inside);
   }
   t -= j->hop;
@@ -211,7 +212,8 @@ static inline JumpFrame tripFrame(const Home *h, RoomView v) {
     float size = inside + (scale - inside) * z * z * (3 - 2 * z);
     float top = h->desk.world.area.y + 42 * fmaxf(scale, inside);
     float apex =
-        fminf(fminf(b, y), fmaxf(top, fminf(b, y) - 46 * fmaxf(scale, inside)));
+        fminf(fminf(b, y),
+              fmaxf(top, fminf(b, y) - 46 * fmaxf(scale, inside) * j->lift));
     return arc(a, b, x, y, apex, u, size);
   }
   t = clamp((t - j->duration) / LAND_TIME, 0, 1);

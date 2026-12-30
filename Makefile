@@ -31,11 +31,12 @@ release: build/Deskies.exe.sha256
 build/Deskies.exe.sha256: build/Deskies.exe
 	cd build && sha256sum Deskies.exe > Deskies.exe.sha256
 
-test: build/test build/test-progress build/test-friendship build/test-weight build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground build/friendship
+test: build/test build/test-progress build/test-friendship build/test-weight build/test-mobility build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground build/friendship
 	build/test
 	build/test-progress
 	build/test-friendship
 	build/test-weight
+	build/test-mobility
 	build/objects
 	build/test-panel
 	build/test-updates
@@ -64,6 +65,9 @@ build/test-friendship: tests/friendship.c tests/family_fixture.h $(HEADERS) $(PA
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-weight: tests/weight.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-mobility: tests/mobility.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-updates: tests/updates.c $(HEADERS) $(PANEL_HEADERS) | build
@@ -111,6 +115,8 @@ sanitize: | build
 	build/sanitize-friendship
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/weight.c -lm -o build/sanitize-weight
 	build/sanitize-weight
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/mobility.c -lm -o build/sanitize-mobility
+	build/sanitize-mobility
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/save.c -lm -o build/sanitize-save
 	build/sanitize-save
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/needs.c -lm -o build/sanitize-needs
