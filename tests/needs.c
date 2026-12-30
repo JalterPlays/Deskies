@@ -69,6 +69,7 @@ static void dinner(void) {
     assert(!strcmp(activityText(&p, &t), "That was tasty!"));
     assert(fabs(p.care.hunger - (83 - 15 * food)) < .25);
     assert(fabs(p.care.happiness - (67 + 2 * food)) < .25);
+    assert(p.care.weight <= 0 && bodyShape(&p.care) == REGULAR);
   }
   reset(80, 75, 76);
   place(BOWL, 810);

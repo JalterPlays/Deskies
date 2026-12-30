@@ -9,7 +9,7 @@ static const RoomView normal = {30, 78, 1};
 static void fresh(void) {
   h = (Home){.indoors = 1,
              .desk = {.world = {.area = {0, 0, 1280, 800, 0}, .scale = 3}}};
-  p = (Pet){.dir = 1, .care = {43.25, 81.125, 53.5}};
+  p = (Pet){.dir = 1, .care = {43.25, 81.125, 53.5, 0}};
   furnishRoom(&h);
   enterSpace(&h, &p);
 }
@@ -211,7 +211,7 @@ static void records(void) {
   assert(decodeSession(saved.bytes, SESSION_SIZE, &h, &p) == RECORD_NEWER);
   assert(!memcmp(&before, &h, sizeof h) && !memcmp(&pet, &p, sizeof p));
   puts("PASS v1 migration, both layouts, shared care, midair saves, "
-       "truncation, all 3,488 flipped bits and atomic validation");
+       "truncation, all 3,936 flipped bits and atomic validation");
 }
 
 int main(void) {

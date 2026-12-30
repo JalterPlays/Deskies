@@ -143,7 +143,7 @@ static void migration(void) {
   assert(unlockPet(&h, &p, MOCHI));
   adopt(&h.family, EMBER, 0);
   assert(choosePet(&h, &p, EMBER) && toggleFriend(&h, &p, MOCHI));
-  p.care = (Care){17.5, 65, 83};
+  p.care = (Care){17.5, 65, 83, 0};
   SessionRecord record;
   assert(encodeSession(&record, &h, &p));
   uint8_t old[HOME_V6_SIZE];
@@ -266,7 +266,7 @@ static void pagesAndAges(void) {
         render(q);
         assert(brush.id == MOCHI);
       }
-      for (int page = START_PAGE; page <= BOND_PLAY_PAGE; page++) {
+      for (int page = START_PAGE; page <= WEIGHT_PAGE; page++) {
         for (int funded = 0; funded < 2; funded++) {
           PanelState ui = {.page = (PanelPage)page,
                            .offer = (Species)i,
@@ -299,9 +299,11 @@ static void pagesAndAges(void) {
             renderPanel(&q, &(Toys){0}, &ui);
           }
           assert(count == (page == START_PAGE ? STARTERS
-                           : page == SETTINGS_PAGE || page == GOALS_PAGE ? 3
-                           : page == BOND_PAGE                           ? 6
-                                                                         : 2));
+                           : page == SETTINGS_PAGE || page == GOALS_PAGE ||
+                                   page == WEIGHT_PAGE
+                               ? 3
+                           : page == BOND_PAGE ? 6
+                                               : 2));
         }
       }
     }

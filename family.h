@@ -279,7 +279,9 @@ static inline int respondToPet(Pet *p) {
 static inline void finishBond(Home *h, Pet *p) {
   BondAction k = p->bondPlay.kind;
   firstWithPet(&h->progress.pets[p->species], k);
-  adjustCare(&p->care, k == SNACK ? -12 : 0,
+  if (k == SNACK)
+    eatFood(&p->care, 12);
+  adjustCare(&p->care, 0,
              k == SPECIAL ? 8
              : k == SNACK ? 3
                           : 5,

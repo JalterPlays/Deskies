@@ -66,7 +66,7 @@ static void layout(void) {
          meterNumber(&ui, 2) == 76);
   assert(!strcmp(activityText(&p, &t), "A bit hungry"));
   for (int n = 0; n <= 100; n++) {
-    p.care = (Care){n, n, n};
+    p.care = (Care){n, n, n, 0};
     updateMeters(&ui, &p, 1);
     renderPanel(&p, &t, &ui);
     for (int i = 0; i < 3; i++) {

@@ -320,6 +320,7 @@ static void syncSpace(void) {
   controls.ui.travelling = home.trip.active;
   controls.ui.company = home.family.company;
   controls.ui.adopted = home.family.adopted;
+  controls.ui.members = home.family.members;
   controls.ui.progress = home.progress;
   controls.ui.behind = home.behind;
   if (controls.ui.feedbackPet != p.species) {
@@ -330,7 +331,8 @@ static void syncSpace(void) {
   }
   if (home.trip.active &&
       (controls.ui.page == PETS_PAGE || controls.ui.page == OFFER_PAGE ||
-       controls.ui.page == BOND_PAGE || controls.ui.page == BOND_PLAY_PAGE))
+       controls.ui.page == BOND_PAGE || controls.ui.page == BOND_PLAY_PAGE ||
+       controls.ui.page == WEIGHT_PAGE))
     controls.ui.page = CARE_PAGE;
   if (views[CAT].hwnd) {
     WCHAR name[16], title[48];
@@ -394,7 +396,11 @@ static void fromProgress(int k) {
       !canChangePet(&home, &p))
     return;
   ui->saveError = 0;
-  if (k == PC_FRIENDSHIP) {
+  if (k == PC_MEAL || k == PC_BALL) {
+    playCommand(&space->world, &space->toys, &p,
+                k == PC_MEAL ? UI_FEED : UI_BALL);
+    paintAll();
+  } else if (k == PC_FRIENDSHIP) {
     ui->page = bonding(&p) ? BOND_PLAY_PAGE : BOND_PAGE;
   } else if (k >= PC_BOND && k < PC_TAP) {
     if (!startBond(&home, &p, (BondAction)(k - PC_BOND)))
@@ -611,6 +617,10 @@ static void fromPanel(Control k) {
   }
   if (home.trip.active)
     return;
+  if (k == UI_WEIGHT) {
+    controls.ui.page = WEIGHT_PAGE;
+    return;
+  }
   if (k == UI_BOND) {
     controls.ui.page = bonding(&p) ? BOND_PLAY_PAGE : BOND_PAGE;
     return;
@@ -770,7 +780,8 @@ static void showMenu(HWND h, Layer k, POINT q) {
   if (k == CAT || k == BALL)
     AppendMenu(m, 0, CMD_BALL, L"Throw ball");
   if (k == CAT || k == BOWL)
-    AppendMenu(m, 0, CMD_FOOD, L"Fill food bowl");
+    AppendMenu(m, 0, CMD_FOOD,
+               extraBowl(&p.care) ? L"Give an extra bowl" : L"Fill food bowl");
   if (k == CAT || k == BED)
     AppendMenu(m, 0, CMD_BED, L"Send to bed");
   AppendMenu(m, space->toys.focus == LASER ? MF_CHECKED : 0, CMD_LASER,

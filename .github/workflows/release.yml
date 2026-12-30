@@ -32,7 +32,7 @@ jobs:
           python3 -m pip install --target "$RUNNER_TEMP/zig" --no-deps --only-binary=:all: --require-hashes -r scripts/zig.txt
           echo "ZIG=$RUNNER_TEMP/zig/ziglang/zig" >> "$GITHUB_ENV"
       - name: Test the simulation and build the Windows x64 update
-        run: make -j3 test soak release build/updates.exe build/update-fixture.exe build/progress.exe build/friendship.exe
+        run: make -j3 test soak release build/updates.exe build/update-fixture.exe build/progress.exe build/friendship.exe build/weight.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
@@ -44,6 +44,7 @@ jobs:
             build/update-fixture.exe
             build/progress.exe
             build/friendship.exe
+            build/weight.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -76,6 +77,11 @@ jobs:
         run: |
           .\friendship.exe
           if ($LASTEXITCODE -ne 0) { throw "Friendship checks failed" }
+      - name: Check feeding, weight changes and existing profiles
+        working-directory: build
+        run: |
+          .\weight.exe
+          if ($LASTEXITCODE -ne 0) { throw "Weight checks failed" }
 
   publish:
     needs: [build, windows]

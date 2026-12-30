@@ -36,7 +36,7 @@ static void startGame(int id, int sceneId) {
   World *w = &h->desk.world;
   Toys *toys = &h->desk.toys;
   *w = (World){.area = {0, 0, CARD_W, GROUND, 0}, .scale = 1};
-  *p = freshPet((Species)id, (Care){30, 72, 65}, 2 + id * .23);
+  *p = freshPet((Species)id, (Care){30, 72, 65, 0}, 2 + id * .23);
   p->x = 30;
   p->y = GROUND;
   p->base = w->area;

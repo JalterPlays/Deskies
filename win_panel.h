@@ -25,7 +25,7 @@ typedef struct {
   UpdateStatus lastStatus;
   unsigned adopted, company, levels, coins, stars, bond, keepsakes;
   int pendingTap, tapped;
-  int behind, lastStage;
+  int behind, lastStage, lastShape, extraBowl;
   const char *lastActivity;
   ULONGLONG lastPaint;
 } PanelWindow;
@@ -122,6 +122,10 @@ static void syncProgressControls(PanelWindow *v) {
         wcscpy(text, b->queued ? L"Landing" : L"Playing");
     } else if (k == PC_STOP)
       wcscpy(text, L"Cancel activity");
+    else if (k == PC_MEAL)
+      wcscpy(text, extraBowl(&v->pet->care) ? L"Give an extra bowl" : L"Feed");
+    else if (k == PC_BALL)
+      wcscpy(text, L"Toss ball");
     else if (k == PC_TO_GOALS)
       wcscpy(text, L"View goals");
     else if (k == PC_FRIENDSHIP)
@@ -154,6 +158,13 @@ static void syncProgressControls(PanelWindow *v) {
   swprintf(label, 80, L"Friendship with %ls - Bond %u, %ls", name, g->bond,
            rank);
   SetWindowText(v->button[UI_BOND], label);
+  WCHAR shape[16];
+  toWide(shape, 16, shapeName[bodyShape(&v->pet->care)]);
+  swprintf(label, 80, L"Weight - %ls", shape);
+  SetWindowText(v->button[UI_WEIGHT], label);
+  SetWindowText(v->button[UI_FEED], extraBowl(&v->pet->care)
+                                        ? L"Give an extra bowl"
+                                        : L"Fill food bowl");
   SetWindowText(v->button[UI_CLOSE],
                 ui->adopted ? L"Hide panel" : L"Quit Deskies");
 }
@@ -222,6 +233,8 @@ static void syncRows(PanelWindow *v, int changed) {
         SetFocus(v->row[progressButton(&v->ui, PC_BUY) ? PC_BUY : PC_GOALS]);
       else if (page == SETTINGS_PAGE)
         SetFocus(v->row[v->ui.behind ? PC_BEHIND : PC_FRONT]);
+      else if (page == WEIGHT_PAGE)
+        SetFocus(v->row[PC_RETURN]);
       else if (page == GOALS_PAGE)
         SetFocus(v->row[PC_DONE]);
       else if (page == BOND_PAGE)
@@ -230,8 +243,9 @@ static void syncRows(PanelWindow *v, int changed) {
       else if (page == BOND_PLAY_PAGE)
         SetFocus(IsWindowEnabled(v->row[PC_TAP]) ? v->row[PC_TAP] : v->hwnd);
       else
-        SetFocus(v->button[old == UPDATES_PAGE ? UI_UPDATES
-                           : old == GOALS_PAGE ? UI_GOALS
+        SetFocus(v->button[old == UPDATES_PAGE  ? UI_UPDATES
+                           : old == GOALS_PAGE  ? UI_GOALS
+                           : old == WEIGHT_PAGE ? UI_WEIGHT
                            : old == BOND_PAGE || old == BOND_PLAY_PAGE ? UI_BOND
                            : old == SETTINGS_PAGE ? UI_SETTINGS
                                                   : UI_PETS]);
@@ -332,6 +346,12 @@ static void refreshPanel(double dt, int force) {
     v->lastStatus = v->ui.update.status;
     changed = 1;
   }
+  int shape = bodyShape(&v->pet->care), extra = extraBowl(&v->pet->care);
+  if (shape != v->lastShape || extra != v->extraBowl) {
+    v->lastShape = shape;
+    v->extraBowl = extra;
+    changed = 1;
+  }
   const Progress *r = &v->ui.progress;
   if (r->coins != v->coins || r->levels != v->levels || r->stars != v->stars ||
       v->behind != v->ui.behind || v->lastStage != (int)v->pet->stage) {
@@ -364,26 +384,28 @@ static void refreshPanel(double dt, int force) {
       v->ui.travelling ? "Jumping..." : activityText(v->pet, v->toys);
   if (changed || activity != v->lastActivity) {
     v->lastActivity = activity;
-    WCHAR title[128], name[16];
+    WCHAR title[192], name[16], size[16];
+    toWide(size, 16, shapeName[shape]);
     toWide(name, 16, pets[id].name);
-    swprintf(title, 128,
-             L"Deskies - %ls | Fullness %d%%, Happiness %d%%, Energy %d%%",
-             name, v->lastValue[0], v->lastValue[1], v->lastValue[2]);
+    swprintf(title, 192,
+             L"Deskies - %ls | Fullness %d%%, Happiness %d%%, Energy %d%% | "
+             L"Weight %ls",
+             name, v->lastValue[0], v->lastValue[1], v->lastValue[2], size);
     wcscat(title, L" | ");
     size_t used = wcslen(title);
-    MultiByteToWideChar(CP_UTF8, 0, activity, -1, title + used, 128 - used);
+    MultiByteToWideChar(CP_UTF8, 0, activity, -1, title + used, 192 - used);
     WCHAR latest[24];
     toWide(latest, 24, v->ui.update.release.tag);
     if (v->ui.page == START_PAGE)
       wcscpy(title, L"Deskies - Choose your first pet");
     else if (v->ui.page == OFFER_PAGE) {
       toWide(name, 16, pets[v->ui.offer].name);
-      swprintf(title, 128, L"Deskies - Meet %ls | Level %u | %u coins", name,
+      swprintf(title, 192, L"Deskies - Meet %ls | Level %u | %u coins", name,
                r->levels + 1, r->coins);
     } else if (v->ui.page == GOALS_PAGE || v->ui.page == PETS_PAGE) {
       WCHAR stage[20];
       toWide(stage, 20, stageName[v->pet->stage]);
-      swprintf(title, 128,
+      swprintf(title, 192,
                L"Deskies - %ls | %ls | %ls | Level %u | %d %ls | %u coins",
                v->ui.page == GOALS_PAGE ? L"Goals" : L"Pets", name, stage,
                r->levels + 1, starCount(r->stars),
@@ -394,21 +416,24 @@ static void refreshPanel(double dt, int force) {
       toWide(stage, 20, stageName[v->pet->stage]);
       toWide(play, 24,
              bonding(v->pet) ? bondName(id, v->pet->bondPlay.kind) : "");
-      swprintf(title, 128,
+      swprintf(title, 192,
                L"Deskies - Friendship | %ls | Bond %u | %ls | %ls%ls%ls", name,
                g->bond, rank, stage, play[0] ? L" | " : L"", play);
-    } else if (v->ui.page == SETTINGS_PAGE)
-      swprintf(title, 128, L"Deskies - Settings | %ls the active window",
+    } else if (v->ui.page == WEIGHT_PAGE)
+      swprintf(title, 192, L"Deskies - Weight | %ls | %ls | Fullness %d%%",
+               name, size, v->lastValue[0]);
+    else if (v->ui.page == SETTINGS_PAGE)
+      swprintf(title, 192, L"Deskies - Settings | %ls the active window",
                v->ui.behind ? L"Behind" : L"In front of");
     else if (v->ui.page == UPDATES_PAGE) {
       WCHAR heading[48], installed[24];
       toWide(heading, 48, updateHeading(v->ui.update.status));
       toWide(installed, 24, DESKIES_TAG);
-      swprintf(title, 128, L"Deskies - %ls | Installed %ls | Latest %ls",
+      swprintf(title, 192, L"Deskies - %ls | Installed %ls | Latest %ls",
                heading, installed, latest[0] ? latest : L"unknown");
     } else if (newerThanThisBuild(v->ui.update.release)) {
       used = wcslen(title);
-      swprintf(title + used, 128 - used, L" | Update %ls available", latest);
+      swprintf(title + used, 192 - used, L" | Update %ls available", latest);
     }
     SetWindowText(v->hwnd, title);
   }
@@ -654,7 +679,8 @@ static int panelKey(MSG *message) {
       controls.progressAction(PC_DONE);
     else if (controls.ui.page == BOND_PLAY_PAGE)
       controls.progressAction(PC_STOP);
-    else if (controls.ui.page == SETTINGS_PAGE)
+    else if (controls.ui.page == SETTINGS_PAGE ||
+             controls.ui.page == WEIGHT_PAGE)
       controls.progressAction(PC_RETURN);
     else if (controls.ui.page != START_PAGE)
       SendMessage(h, WM_CLOSE, 0, 0);
@@ -729,7 +755,8 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
                                                 L"Check for updates",
                                                 L"Goals",
                                                 L"Settings",
-                                                L"Friendship"};
+                                                L"Friendship",
+                                                L"Weight"};
   for (Control k = UI_FEED; k < UI_COUNT; k++) {
     ButtonRect b = buttons[k];
     v->button[k] =

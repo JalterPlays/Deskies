@@ -35,7 +35,7 @@ static void adoptAndSave(void) {
     if (i)
       assert(!memcmp(&p.care, &(Care)INITIAL_CARE, sizeof(Care)));
     p.care = values[i] =
-        (Care){40 + i + .25, 70 - 3 * i + .5, 30 + 4 * i + .75};
+        (Care){40 + i + .25, 70 - 3 * i + .5, 30 + 4 * i + .75, (i - 3) * 32.5};
   }
   assert(f->adopted == EVERY_PET);
   for (int id = 0; id < PET_COUNT; id++) {
@@ -61,7 +61,7 @@ static void adoptAndSave(void) {
       assert(!(loaded.family.company & petBit(lead.species)));
     }
   }
-  puts("PASS adopt and switch all seven ways, 21 independent fractional "
+  puts("PASS adopt and switch all seven ways, 28 independent fractional "
        "meters, invitation masks and exact reloads");
   SessionRecord record;
   setup(1, MOCHI);
@@ -490,7 +490,7 @@ static void shareToys(void) {
       Family *f = &home.family;
       Pet *q = &f->members[BISCUIT];
       q->care = (Care){toy == BOWL ? 76 : 25, toy == BALL ? 22 : 71,
-                       toy == BED ? 12 : 76};
+                       toy == BED ? 12 : 76, toy == BOWL ? -65 : 0};
       q->support = FLOOR_ID;
       q->y = 800;
       q->love = q->settle = 0;
@@ -523,8 +523,12 @@ static void shareToys(void) {
         for (int j = 0; j < 4300 && f->borrower; j++)
           tick(1);
         assert(!f->borrower && s->toys.food == (toy == BOWL ? 2 : 3));
-        if (toy == BOWL)
+        if (toy == BOWL) {
           assert(q->care.hunger < 62 && p.care.hunger < 30);
+          // The guest ate one bite. The owner only lent the bowl.
+          assert(q->care.weight >= -57.5 && q->care.weight < -57);
+          assert(p.care.weight == 0);
+        }
         if (toy == BALL)
           assert(q->care.happiness > 32 && s->toys.items[BALL].visible);
         if (toy == BED)

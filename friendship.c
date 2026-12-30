@@ -18,7 +18,7 @@ static void prepare(Species id) {
   furnishRoom(h);
   h->family.adopted = petBit(id);
   Pet *p = &cast[id];
-  *p = freshPet(id, (Care){33, 47, 55}, id * .23);
+  *p = freshPet(id, (Care){33, 47, 55, 0}, id * .23);
   enterSpace(h, p);
   p->nextVisit = p->nextStretch = p->nextClimb = 999;
 }

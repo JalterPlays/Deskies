@@ -154,7 +154,7 @@ static void fresh(Home *h, Pet *p) {
   *h = (Home){
       .indoors = 1,
       .desk = {.world = {.area = {0, 0, 2 * W, 2 * FLOOR, 0}, .scale = 3}}};
-  *p = (Pet){.dir = 1, .care = {34, 72, 42}};
+  *p = (Pet){.dir = 1, .care = {34, 72, 42, 0}};
   furnishRoom(h);
   h->decor.wall = 3;
   h->decor.flooring = 1;

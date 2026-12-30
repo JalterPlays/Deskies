@@ -33,6 +33,7 @@ typedef enum {
   UI_GOALS,
   UI_SETTINGS,
   UI_BOND,
+  UI_WEIGHT,
   UI_COUNT
 } Control;
 typedef struct {
@@ -47,7 +48,8 @@ static const ButtonRect buttons[UI_COUNT] = {
     [UI_HOME] = {11, 249, 49, 26},    [UI_TRAVEL] = {117, 249, 68, 26},
     [UI_PETS] = {147, 28, 45, 17},    [UI_TRICK] = {63, 249, 51, 26},
     [UI_UPDATES] = {147, 64, 45, 17}, [UI_GOALS] = {9, 85, 178, 18},
-    [UI_SETTINGS] = {6, 5, 20, 17},   [UI_BOND] = {147, 46, 45, 17}};
+    [UI_SETTINGS] = {6, 5, 20, 17},   [UI_BOND] = {147, 46, 45, 17},
+    [UI_WEIGHT] = {9, 103, 178, 21}};
 
 // The pages share a title bar. Disjoint IDs keep controls on a
 // hidden page from issuing commands, even during a page transition.
@@ -60,7 +62,8 @@ typedef enum {
   GOALS_PAGE,
   SETTINGS_PAGE,
   BOND_PAGE,
-  BOND_PLAY_PAGE
+  BOND_PLAY_PAGE,
+  WEIGHT_PAGE
 } PanelPage;
 enum {
   ROW_NONE,
@@ -86,6 +89,8 @@ enum {
   PC_TAP = PC_BOND + BOND_ACTIONS,
   PC_STOP,
   PC_TO_GOALS,
+  PC_MEAL,
+  PC_BALL,
   PAGE_ROW_COUNT
 };
 static inline ButtonRect rosterRect(int k) {
@@ -117,6 +122,8 @@ static inline ButtonRect pageRect(int k) {
     return (ButtonRect){k == PC_DONE ? 101 : 9, 247, 86, 26};
   if (k == PC_FRONT || k == PC_BEHIND)
     return (ButtonRect){9, k == PC_FRONT ? 83 : 151, 178, 61};
+  if (k == PC_MEAL || k == PC_BALL)
+    return (ButtonRect){k == PC_MEAL ? 9 : 101, 210, 86, 30};
   if (k == PC_FRIENDSHIP)
     return (ButtonRect){17, 215, 162, 21};
   if (k >= PC_BOND && k < PC_TAP) {
@@ -234,6 +241,12 @@ static inline void playCommand(World *w, Toys *t, Pet *p, Control action) {
   }
 }
 
+static inline const char *mealLabel(const Pet *p, const Toys *t) {
+  if (t->focus == BOWL && t->food)
+    return "Feeding";
+  return extraBowl(&p->care) ? "Extra bowl" : "Feed";
+}
+
 static inline const char *activityText(const Pet *p, const Toys *t) {
   if (p->held)
     return "Picked up";
@@ -324,7 +337,7 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
     return "Feeling sleepy";
   if (p->care.hunger >= HUNGRY_AT && t->items[BOWL].visible && !t->food)
     return "Bowl is empty";
-  if (p->care.hunger >= 80)
+  if (p->care.hunger >= VERY_HUNGRY_AT)
     return "Very hungry";
   if (p->care.hunger >= HUNGRY_AT && t->food)
     return "Getting hungry";
@@ -344,6 +357,7 @@ typedef struct {
   UpdateInfo update;
   int hotRow, pressedRow, focusRow;
   unsigned adopted, company;
+  const Pet *members;
   Progress progress;
   Species offer;
   int behind, saveError, reward, levelUp;
@@ -368,6 +382,8 @@ static inline int progressButton(const PanelState *ui, int k) {
     return (k >= PC_BOND && k < PC_TAP) || k == PC_TO_GOALS || k == PC_DONE;
   case BOND_PLAY_PAGE:
     return k == PC_TAP || k == PC_STOP;
+  case WEIGHT_PAGE:
+    return k == PC_MEAL || k == PC_BALL || k == PC_RETURN;
   case SETTINGS_PAGE:
     return k == PC_FRONT || k == PC_BEHIND || k == PC_RETURN;
   default:

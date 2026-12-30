@@ -206,8 +206,7 @@ static void profile(const Pet *p, const Toys *t, const PanelState *ui) {
                   ? HUNT
                   : BRIGHT;
   memset(pixels, 0, sizeof pixels);
-  paintAs(p->species, p->time, p->activity);
-  brush.stage = p->stage;
+  paintPet(p, p->activity);
   int top = p->species == CLOVER ? 6 : p->species == EMBER ? 4 : 3;
   body(24, top + 27, 12, 9);
   scarf(24, top + 18 + bob);
@@ -297,7 +296,7 @@ static void toyButton(Control k, const Pet *p, const Toys *t,
                                   {0xefe2ff, 0xd1b9f7, 0x9d7ec3},
                                   {0xc4f6de, 0x93e6cc, 0x54afaa}};
   const int *c = colors[k - UI_FEED];
-  const char *text = k == UI_FEED   ? "Feed"
+  const char *text = k == UI_FEED   ? mealLabel(p, t)
                      : k == UI_BALL ? "Toss ball"
                      : k == UI_BED  ? (sleeping(p) ? "Wake up" : "Bed")
                                     : (t->focus == LASER ? "Stop" : "Laser");
@@ -416,6 +415,7 @@ static void pageCard(ButtonRect r, int k, int color, const PanelState *ui) {
 }
 #include "progress_page.h"
 #include "bond_panel.h"
+#include "weight_panel.h"
 #include "roster.h"
 #include "update_page.h"
 static inline void renderPanel(const Pet *p, const Toys *t,
@@ -434,6 +434,8 @@ static inline void renderPanel(const Pet *p, const Toys *t,
       offerPage(p, ui);
     else if (ui->page == SETTINGS_PAGE)
       settingsPage(p, ui);
+    else if (ui->page == WEIGHT_PAGE)
+      weightPage(p, t, ui);
     else if (ui->page == BOND_PLAY_PAGE)
       bondPlayPage(p, ui);
     else if (ui->page == BOND_PAGE)
@@ -456,6 +458,7 @@ static inline void renderPanel(const Pet *p, const Toys *t,
     progressStrip(ui, p->time);
     for (int i = 0; i < 3; i++)
       meter(ui, i);
+    weightLink(p, ui);
     arrangeButton(UI_SET_OUT, t, ui);
     arrangeButton(UI_CLEAR, t, ui);
     for (Control k = UI_FEED; k <= UI_LASER; k++)
@@ -467,7 +470,7 @@ static inline void renderPanel(const Pet *p, const Toys *t,
   if (ui->focus > UI_NONE && ui->focus < UI_COUNT &&
       (ui->page == CARE_PAGE || titleControl(ui->focus)))
     b = buttons[ui->focus];
-  if (b.w) {
+  if (b.w && ui->focus != UI_WEIGHT) {
     int color = ui->focus == UI_PET ? HILITE : 0x3c3586;
     for (int x = 4; x < b.w - 3; x += 3) {
       uiBox(b.x + x, b.y + 2, 2, 1, color);

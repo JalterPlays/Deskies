@@ -8,7 +8,7 @@ static RoomEditor e;
 static void init(void) {
   h = (Home){.indoors = 1,
              .desk = {.world = {.scale = 3, .area = {0, 0, 1280, 800, 0}}}};
-  p = (Pet){.dir = 1, .care = {34.25, 59.125, 72.5}};
+  p = (Pet){.dir = 1, .care = {34.25, 59.125, 72.5, 0}};
   furnishRoom(&h);
   enterSpace(&h, &p);
   setOutAll(&h.desk.world, &h.desk.toys, &p);

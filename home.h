@@ -78,7 +78,7 @@ static inline void furnishRoom(Home *h) {
       (Item){.visible = 1, .x = 110, .y = ROOM_H, .support = FLOOR_ID};
   t->items[BOWL] =
       (Item){.visible = 1, .x = 541, .y = ROOM_H, .support = FLOOR_ID};
-  t->food = 3;
+  t->food = BOWL_BITES;
 }
 static inline void enterSpace(Home *h, Pet *p) {
   Box a = h->desk.world.area;

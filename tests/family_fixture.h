@@ -11,7 +11,7 @@ static void setup(int indoors, Species id) {
                 .desk.world = {.area = {0, 0, 1280, 800, 0}, .scale = 3}};
   furnishRoom(&home);
   s = currentSpace(&home);
-  p = freshPet(id, (Care){28, 65, 78}, 4);
+  p = freshPet(id, (Care){28, 65, 78, 0}, 4);
   for (int i = 0; i < PET_COUNT; i++)
     adopt(&home.family, (Species)i, p.time);
   p.x = indoors ? 309 : 520;
@@ -27,6 +27,6 @@ static void bounds(const World *w, const Pet *pet) {
          pet->x <= w->area.r - 24 * w->scale);
   assert(pet->y >= w->area.y + 42 * w->scale && pet->y <= w->area.b);
   assert(validLevel(pet->care.hunger) && validLevel(pet->care.energy) &&
-         validLevel(pet->care.happiness));
+         validLevel(pet->care.happiness) && validWeight(pet->care.weight));
 }
 static void control(Control c) { playCommand(&s->world, &s->toys, &p, c); }

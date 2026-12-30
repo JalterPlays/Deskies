@@ -66,7 +66,7 @@ static inline float coordinate(uint32_t u, float min, float max) {
 // The same 28-byte layout appears once per space in a Home save.
 static inline int encodeLayout(uint8_t *d, const World *w, const Toys *t) {
   Box a = w->area;
-  if (!(a.r > a.x && a.b > a.y) || t->food < 0 || t->food > 3)
+  if (!(a.r > a.x && a.b > a.y) || t->food < 0 || t->food > BOWL_BITES)
     return 0;
   memset(d, 0, 28);
   for (int k = BED; k <= BALL; k++) {
@@ -135,7 +135,7 @@ static inline void restoreSupport(World *w, Layer k, Item *item) {
 
 static inline int decodeLayout(const uint8_t *d, World *w, Toys *t) {
   Box a = w->area;
-  if (!(a.r > a.x && a.b > a.y) || d[24] > 7 || d[25] > 3 ||
+  if (!(a.r > a.x && a.b > a.y) || d[24] > 7 || d[25] > BOWL_BITES ||
       (d[25] && !(d[24] & (1 << (BOWL - BED)))))
     return 0;
   Toys restored = {.food = d[25]};
@@ -159,7 +159,9 @@ static inline int decodeLayout(const uint8_t *d, World *w, Toys *t) {
 }
 
 static inline int decodePet(const uint8_t *d, Pet *p) {
-  Care c = {takeLevel(d + 8), takeLevel(d + 16), takeLevel(d + 24)};
+  Care c = {.hunger = takeLevel(d + 8),
+            .happiness = takeLevel(d + 16),
+            .energy = takeLevel(d + 24)};
   if (!validLevel(c.hunger) || !validLevel(c.happiness) ||
       !validLevel(c.energy))
     return 0;

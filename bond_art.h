@@ -93,7 +93,7 @@ static void sitTogether(Pet p, int x, int dip, int lean, Face mood,
   int y = 9 + dip + (p.stage == AGE_BABY);
   tail(x - 5, 39, 3, 46, 5, 32 - sway);
   body(x - 1, 34 + dip / 2, 11, 10);
-  oval(x + 2, 36 + dip / 2, 6, 7, 'w');
+  oval(x + 2, 36 + dip / 2, 6 + brush.size, 7 + brush.size / 2, 'w');
   paw(x - 6, 46);
   paw(x + 6, 46);
   scarf(x + lean, y + 16);

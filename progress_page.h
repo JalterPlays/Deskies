@@ -75,9 +75,10 @@ static void progressAction(const PanelState *ui, int k, const char *text,
   uiText(r.x + (r.w - textSpan(text, 1, 1)) / 2,
          r.y + (r.h - 10) / 2 + (ui->pressedRow == k), text, 1, 1, INK);
 }
-static void showcase(Species id, LifeStage stage, double now, int x, int y,
-                     int scale, int demo) {
+static void showcase(Species id, LifeStage stage, double weight, double now,
+                     int x, int y, int scale, int demo) {
   Pet sample = {.species = id,
+                .care.weight = weight,
                 .dir = 1,
                 .time = now,
                 .support = FLOOR_ID,
@@ -106,7 +107,7 @@ static void starterPage(const Pet *p, const PanelState *ui) {
     pageCard(r, k, 0xffefd5, ui);
     uiRound(12, y + 2, 52, 45, 3, a->accent);
     uiRound(24, y + 39, 29, 6, 3, 0xb5796d);
-    showcase((Species)i, AGE_BABY, p->time + .95 * i, 14, y - 2, 1, 0);
+    showcase((Species)i, AGE_BABY, 0, p->time + .95 * i, 14, y - 2, 1, 0);
     uiText(71, y + 9, a->name, 1, 1, INK);
     uiText(71, y + 22, a->animal, 1, 0, OUTLINE);
     uiText(71, y + 33, a->trick, 1, 0, 0x714a84);
@@ -132,7 +133,7 @@ static void offerPage(const Pet *p, const PanelState *ui) {
   uiRound(24, 136, 148, 15, 6, 0x594480);
   uiRound(33, 135, 130, 11, 5, a->accent);
   uiRound(62, 136, 72, 8, 3, 0x966b84);
-  showcase(id, AGE_BABY, p->time, 50, 49, 2, 1);
+  showcase(id, AGE_BABY, 0, p->time, 50, 49, 2, 1);
   centeredLine(162, talents[id], 1, 1, INK);
   char line[40];
   if (starter)
@@ -226,7 +227,8 @@ static void settingsPage(const Pet *p, const PanelState *ui) {
         uiBox(22, y + 30, 34, 2, 0x7974ad);
         uiBox(22, y + 36, 22, 2, 0x7974ad);
       } else
-        showcase(p->species, p->stage, p->time, 36, y + 2, 1, 0);
+        showcase(p->species, p->stage, p->care.weight, p->time, 36, y + 2, 1,
+                 0);
     }
     uiText(87, y + 13, i ? "Behind" : "In front of", 1, 1, INK);
     uiText(87, y + 30, "the active", 1, 0, OUTLINE);

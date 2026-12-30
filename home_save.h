@@ -12,6 +12,8 @@
 // v7 keeps the first 296 bytes, permits any starter, then stores the
 // shared wallet, level, current activities and clock, plus per-pet growth.
 // v8 appends a first-completion mask for each pet and one reserved byte.
+// v9 appends one signed weight balance per species, including the lead.
+// Old profiles start at the usual weight, regardless of their last meal.
 enum {
   HOME_V2_SIZE = 96,
   HOME_V3_SIZE = 112,
@@ -20,8 +22,10 @@ enum {
   PROGRESS_AT = HOME_V6_SIZE - 4,
   HOME_V7_SIZE = PROGRESS_AT + 16 + 16 * PET_COUNT + 4,
   KEEPSAKES_AT = HOME_V7_SIZE - 4,
-  SESSION_SIZE = KEEPSAKES_AT + PET_COUNT + 1 + 4,
-  SESSION_VERSION = 8,
+  HOME_V8_SIZE = KEEPSAKES_AT + PET_COUNT + 1 + 4,
+  WEIGHTS_AT = HOME_V8_SIZE - 4,
+  SESSION_SIZE = WEIGHTS_AT + PET_COUNT * 8 + 4,
+  SESSION_VERSION = 9,
   SESSION_CHECK = SESSION_SIZE - 4
 };
 typedef struct {
@@ -109,9 +113,14 @@ static inline int encodeSession(SessionRecord *out, const Home *h,
   d[125] = adopted;
   d[126] = f->company;
   for (int i = 0; i < PET_COUNT; i++) {
-    if (i == d[124] || !(adopted & (1u << i)))
+    if (!(adopted & (1u << i)))
       continue;
-    Care c = f->members[i].care;
+    Care c = i == d[124] ? p->care : f->members[i].care;
+    if (!validWeight(c.weight))
+      return 0;
+    putLevel(d + WEIGHTS_AT + 8 * i, c.weight);
+    if (i == d[124])
+      continue;
     if (!validLevel(c.hunger) || !validLevel(c.happiness) ||
         !validLevel(c.energy))
       return 0;
@@ -176,11 +185,18 @@ static inline int decodeFamily(const uint8_t *d, Family *f, Species *active) {
           if (a[j])
             return 0;
       } else {
-        c = (Care){takeLevel(a), takeLevel(a + 8), takeLevel(a + 16)};
+        c = (Care){.hunger = takeLevel(a),
+                   .happiness = takeLevel(a + 8),
+                   .energy = takeLevel(a + 16)};
         if (!validLevel(c.hunger) || !validLevel(c.happiness) ||
             !validLevel(c.energy))
           return 0;
       }
+    }
+    if (d[7] >= 9) {
+      c.weight = takeLevel(d + WEIGHTS_AT + 8 * i);
+      if (!validWeight(c.weight) || (!(adopted & (1u << i)) && c.weight))
+        return 0;
     }
     f->members[i] = freshPet((Species)i, c, 0);
   }
@@ -210,6 +226,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
                     : d[7] == 4 || d[7] == 5  ? HOME_V5_SIZE
                     : d[7] == 6               ? HOME_V6_SIZE
                     : d[7] == 7               ? HOME_V7_SIZE
+                    : d[7] == 8               ? HOME_V8_SIZE
                     : d[7] == SESSION_VERSION ? SESSION_SIZE
                                               : 0;
   if (n != expected || take32(d + 88) > 1 ||
@@ -238,6 +255,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
   h->progress = progress;
   h->behind = d[7] >= 7 && d[PROGRESS_AT + 6];
   p->species = active;
+  p->care.weight = family.members[active].care.weight;
   growPets(h, p, 0, 0);
   h->decor = look;
   h->desk.toys = desktop;

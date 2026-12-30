@@ -10,7 +10,7 @@ static void fresh(void) {
   furnishRoom(&h);
   h.decor =
       (Decor){.wall = 2, .flooring = 1, .cushion = 3, .rug = 3, .rugX = 169};
-  p = (Pet){.dir = 1, .care = {35, 67, 82}};
+  p = (Pet){.dir = 1, .care = {35, 67, 82, 0}};
   enterSpace(&h, &p);
 }
 static void readBack(void) {

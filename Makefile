@@ -7,12 +7,12 @@ WARN = -Wall -Wextra -Werror -Wno-unused-parameter
 HEADERS = decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h friendship.h bond_art.h tricks.h coats.h poses.h
 HOME_HEADERS = favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
 UPDATE_HEADERS = updates.h version.h
-PANEL_HEADERS = roster.h progress_page.h bond_panel.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
+PANEL_HEADERS = roster.h progress_page.h bond_panel.h weight_panel.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
 WIN_HEADERS = resources.h win_panel.h win_home.h win_save.h win_release.h win_install.h win_update.h
 WIN_LIBS = -luser32 -lgdi32 -ldwmapi -lwinhttp -lbcrypt -lversion -lshell32
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
-.PHONY: all test sanitize preview windows smoke lineup soak release smoke-updates smoke-progress smoke-friendship friendship
+.PHONY: all test sanitize preview windows smoke lineup soak release smoke-updates smoke-progress smoke-friendship smoke-weight friendship
 all: test windows preview
 
 build:
@@ -31,10 +31,11 @@ release: build/Deskies.exe.sha256
 build/Deskies.exe.sha256: build/Deskies.exe
 	cd build && sha256sum Deskies.exe > Deskies.exe.sha256
 
-test: build/test build/test-progress build/test-friendship build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground build/friendship
+test: build/test build/test-progress build/test-friendship build/test-weight build/objects build/test-updates build/test-panel build/test-save build/test-needs build/test-home build/test-decor build/test-furniture build/test-family build/preview build/gallery build/lineup build/playground build/friendship
 	build/test
 	build/test-progress
 	build/test-friendship
+	build/test-weight
 	build/objects
 	build/test-panel
 	build/test-updates
@@ -60,6 +61,9 @@ build/test-progress: tests/progress.c $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-friendship: tests/friendship.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
+	$(CC) $(WARN) -O2 $< -lm -o $@
+
+build/test-weight: tests/weight.c tests/family_fixture.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-updates: tests/updates.c $(HEADERS) $(PANEL_HEADERS) | build
@@ -105,6 +109,8 @@ sanitize: | build
 	build/sanitize-progress
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/friendship.c -lm -o build/sanitize-friendship
 	build/sanitize-friendship
+	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/weight.c -lm -o build/sanitize-weight
+	build/sanitize-weight
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/save.c -lm -o build/sanitize-save
 	build/sanitize-save
 	$(CC) $(WARN) -O1 -g $(SANITIZE) tests/needs.c -lm -o build/sanitize-needs
@@ -220,6 +226,12 @@ build/friendship.exe: tests/windows_friendship.c tests/window_fixture.h tests/sa
 
 smoke-friendship: windows build/friendship.exe
 	cd build && timeout 100 xvfb-run -a -s '-screen 0 1280x800x24' wine64 friendship.exe
+
+build/weight.exe: tests/windows_weight.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
+	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@
+
+smoke-weight: windows build/weight.exe
+	cd build && timeout 100 xvfb-run -a -s '-screen 0 1280x800x24' wine64 weight.exe
 
 build/progress.exe: tests/windows_progress.c tests/window_fixture.h tests/save_fixture.h $(HOME_HEADERS) $(HEADERS) | build
 	$(WINCC) $(WARN) -O2 -s $< -luser32 -o $@

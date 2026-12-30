@@ -222,7 +222,7 @@ static inline void setOutAll(World *w, Toys *t, Pet *p) {
   placeItem(w, t, p, BOWL);
   placeItem(w, t, p, BALL);
   if (!t->food) {
-    t->food = 3;
+    t->food = BOWL_BITES;
     t->askAfter = 0;
     if (t->asking) {
       t->asking = 0;
@@ -239,6 +239,9 @@ static void throwBall(World *w, Toys *t, Pet *p, float vx, float vy) {
   a->squash = 0;
 }
 static inline void useItem(World *w, Toys *t, Pet *p, Layer k) {
+  // Leave a requested meal intact if the bowl or Feed is clicked twice.
+  if (k == BOWL && t->focus == BOWL && t->food && !t->independent)
+    return;
   if (k == LASER) {
     if (t->focus == LASER)
       stopPlay(t, p);
@@ -254,7 +257,7 @@ static inline void useItem(World *w, Toys *t, Pet *p, Layer k) {
   } else {
     beginPlay(t, p, k);
     if (k == BOWL)
-      t->food = 3;
+      t->food = BOWL_BITES;
     if (k == BED)
       t->napLength = 15;
   }
@@ -483,6 +486,7 @@ static inline void returnBall(World *w, Toys *t, Pet *p, float dt) {
       a->vx = 0;
       a->vy = 0;
       t->carrying = 0;
+      activePlay(&p->care, 6);
       adjustCare(&p->care, 1, 6, -2.5);
       finish(t, p);
       return;
@@ -549,7 +553,8 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
           t->mealSize - (int)clamp(p->elapsed / .61f, 0, t->mealSize);
       if (remaining < t->food) {
         int bites = t->food - remaining;
-        adjustCare(&p->care, -15 * bites, 2 * bites, 0);
+        eatFood(&p->care, BITE * bites);
+        adjustCare(&p->care, 0, 2 * bites, 0);
         t->food = remaining;
       }
       if (!t->food) {
@@ -609,6 +614,7 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
     a->vx = d * speed;
     a->vy = -(t->hits ? 94 : 144) * s;
     t->hits++;
+    activePlay(&p->care, 3);
     adjustCare(&p->care, 1, 6, -3);
     t->glow = .22f;
     return;
@@ -618,6 +624,7 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
       return;
     t->lastX = a->x;
     t->lastY = a->y;
+    activePlay(&p->care, 2);
     t->hasPounced = 1;
     p->dir = dx > 0 ? 1 : -1;
     p->vx = 0;
@@ -723,7 +730,7 @@ static inline void advancePet(World *w, Toys *t, Pet *p, float dt) {
       p->pointer.recent <= 0 && !p->nextNap && p->time >= t->chooseAfter &&
       p->care.energy > TIRED_AT &&
       (p->care.hunger < HUNGRY_AT ||
-       (!t->items[BOWL].visible && p->care.hunger < 80)))
+       (!t->items[BOWL].visible && p->care.hunger < VERY_HUNGRY_AT)))
     requestTrick(w, t, p);
   step(w, p, dt);
   if (t->focus) {

@@ -14,12 +14,20 @@ static void waddle(Pet p) {
       high = 6 + roundf(6 * sinf(p.elapsed * 8));
     if (p.hello > 0)
       high = 10;
-    limb(24 + i * 9, y - 4, 24 + i * (high > 4 ? 19 : 16), y + 3 - high, 'o');
+    int span = high > 4 ? 19 : 16 + 2 * brush.size;
+    limb(24 + i * (9 + brush.size), y - 4, 24 + i * span, y + 3 - high, 'o');
+  }
+  int left = 18 + stride - brush.size, right = 30 - stride + brush.size;
+  int heel = 46 - (air ? 4 : stride > 0 ? 2 : 0);
+  int toe = 46 - (air ? 5 : stride < 0 ? 2 : 0);
+  if (brush.size < 0) {
+    limb(20 + tilt, y + 4, left, heel - 3, 's');
+    limb(28 + tilt, y + 4, right, toe - 3, 's');
   }
   body(24 + tilt, y, 12, 11);
-  oval(25 + tilt, y + 3, 8, 7, 'W');
-  paw(18 + stride, 46 - (air ? 4 : stride > 0 ? 2 : 0));
-  paw(30 - stride, 46 - (air ? 5 : stride < 0 ? 2 : 0));
+  oval(25 + tilt, y + 3, 8 + 2 * brush.size, 7 + brush.size / 2, 'W');
+  paw(left, heel);
+  paw(right, toe);
   scarf(24 + tilt, 22 - (air ? 2 : 0));
   face(24 + tilt * 2 + (run ? 2 : 0),
        5 - (air ? 2 : 0) + (int)(sinf(p.time * 4) > 0),
@@ -50,13 +58,14 @@ static void slidePose(Pet p) {
   paw(7, 34 + f);
   paw(10, 39 - f);
   if (p.species == PICKLES) {
-    oval(21, 38, 16, 8, '#');
-    oval(21, 38, 15, 7, 'D');
+    int width = 16 + 2 * brush.size;
+    oval(21, 38, width, 8, '#');
+    oval(21, 38, width - 1, 7, 'D');
   } else {
     tail(15, 38, 3, 39, 7, 23 + f);
     body(21, 38, 16, 8);
   }
-  oval(24, 41, 11, 4, 'w');
+  oval(24, 41, 11 + 2 * brush.size, 4, 'w');
   limb(18, 34, 7, 31 + f, 's');
   scarf(28, 34);
   face(32, 18 + f / 2, HUNT);
@@ -112,7 +121,7 @@ static void rollPose(Pet p, float u) {
   // its center. Each spot follows its own position on the rotating body.
   float r = 6.2831853f * (1.5f - u * 1.5f), co = cosf(r), si = sinf(r);
   int x = 24, y = 28;
-  tuft(x, y, 17, 'W', 'P');
+  tuft(x, y, 17 + brush.size, 'W', 'P');
   for (int i = 0; i < 4; i++) {
     float t = r + i * 1.5707963f + .65f;
     int a = x + roundf(12 * sinf(t)), b = y + roundf(12 * cosf(t));

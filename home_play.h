@@ -457,7 +457,10 @@ static inline void visitStep(Home *h, Pet *p, float dt) {
     favoritePlay(p);
     if (u >= 4.8f) {
       int snack = v->kind == GROVE;
-      adjustCare(&p->care, snack ? -5 : .5,
+      // Left alone, a pet only nibbles as much bamboo as it wants.
+      if (snack)
+        eatFood(&p->care, v->automatic ? fmin(5, p->care.hunger) : 5);
+      adjustCare(&p->care, snack ? 0 : .5,
                  v->kind == favoriteOf(p->species) ? 7 : 4, snack ? 0 : -1);
       t->quiet = 0;
       jumpFromFurniture(p);

@@ -133,7 +133,7 @@ static int answerWarning(int answer) {
 // sent after launching until the meal, two swipes and nap are complete.
 static int independentSession(void) {
   World w = {.area = {0, 0, 1280, 800, 0}, .scale = 3};
-  Pet p = {.care = {79, 31, 26}};
+  Pet p = {.care = {79, 31, 26, 0}};
   Toys room = {.food = 3};
   room.items[BED] =
       (Item){.visible = 1, .x = 730, .y = 800, .support = FLOOR_ID};

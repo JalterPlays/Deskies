@@ -35,7 +35,7 @@ static void prepare(int chapter) {
                        .rugX = 219};
     h->room.toys = (Toys){0};
     Pet *p = &shot->p;
-    *p = freshPet((Species)i, (Care){27, 66, 48}, i * .29);
+    *p = freshPet((Species)i, (Care){27, 66, 48, 0}, i * .29);
     enterSpace(h, p);
     p->x = 364;
     p->nextVisit = p->nextStretch = p->nextClimb = 999;

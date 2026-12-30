@@ -26,6 +26,10 @@ static void roster(const Pet *p, const PanelState *ui) {
     memset(pixels, 0, sizeof pixels);
     paintAs((Species)i, p->time, ROAM);
     brush.stage = lifeStage(&ui->progress.pets[i]);
+    if (active || (adopted && ui->members)) {
+      const Pet *pet = active ? p : &ui->members[i];
+      brush.size = (int)bodyShape(&pet->care) - REGULAR;
+    }
     Face mood = ui->hotRow == k || ui->hotRow == add ? SMILE
                 : fmod(p->time + .53 * i, 3.9) < .11 ? DREAM
                                                      : BRIGHT;

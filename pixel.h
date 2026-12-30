@@ -69,11 +69,12 @@ static void body(int x, int y, int rx, int ry) {
     petTorso(x, y, rx, ry);
     return;
   }
+  fitTorso(x, y, &rx, &ry);
   oval(x, y, rx, ry, '#');
   oval(x, y, rx - 1, ry - 1, 's');
   oval(x, y - 1, rx - 1, ry - 2, 'o');
   for (int j = -1; j <= 1; j++) {
-    int tx = x + j * 4;
+    int tx = x + j * (rx < 9 ? 3 : 4);
     for (int a = 0; a < 4; a++) {
       int ty = y - ry + 1 + a + (j != 0);
       ink(tx, ty, 's');
@@ -122,13 +123,25 @@ static void baseFace(int x, int y, Face mood, int glanceX, int glanceY) {
        "..#lwplo##..###..##olpwl#..", ".#llpbpool##lol##loopbpll#.",
        ".#lopppooolososooolopppol#.", ".#loppoooslososolsoooppol#.",
        ".#loloooossoosoossoooolol#.", ".#looooooosooooosoooooool#.",
-       ".#loooooooooooooooooooool#.", "#loooooooooooooooooooooool#",
-       "#osssoooooooooooooooooosss#", "#ossooooooooooooooooooooss#",
-       "#oooooooooooowoooooooooooo#", "#ssooooooooowwwoooooooooss#",
-       "#osobbbbooowwwwwooobbbboso#", ".#sowwwwwwwwwwwwwwwwwwows#.",
-       ".#wwwwwwwwwwwwwwwwwwwwwww#.", "..##wwwwwwwwwwwwwwwwwww##..",
-       "....##cwwwwwwwwwwwwwc##....", "......####ccccccc####......",
-       "..........#######..........");
+       ".#loooooooooooooooooooool#.");
+  static const char *const muzzle[] = {
+      "#loooooooooooooooooooooool#", "#osssoooooooooooooooooosss#",
+      "#ossooooooooooooooooooooss#", "#oooooooooooowoooooooooooo#",
+      "#ssooooooooowwwoooooooooss#", "#osobbbbooowwwwwooobbbboso#",
+      ".#sowwwwwwwwwwwwwwwwwwows#.", ".#wwwwwwwwwwwwwwwwwwwwwww#.",
+      "..##wwwwwwwwwwwwwwwwwww##..", "....##cwwwwwwwwwwwwwc##....",
+      "......####ccccccc####......", "..........#######.........."};
+  for (int row = 0; row < 12; row++) {
+    int extra = cheek(9 + row);
+    for (int i = -13 - extra; i <= 13 + extra; i++) {
+      int d = abs(i);
+      if (d >= 8)
+        d = (int)fmaxf(8, d - extra);
+      char c = muzzle[row][13 + (i < 0 ? -d : d)];
+      if (c != '.')
+        ink(x + i, y + 9 + row, c);
+    }
+  }
   int h = y + (mood == LOOK_UP ? 8 : 10) + glanceY;
   int shift = mood == HUNT || mood == LOOK_UP ? 2 : 0;
   for (int i = -1; i <= 1; i += 2) {
@@ -206,7 +219,10 @@ static void sleepPose(Pet p) {
   float f = clamp(sleeping(&p) ? p.elapsed / .36f : 1 - p.elapsed / .28f, 0, 1);
   int lower = (int)roundf(f * 14);
   int breath = sinf(p.elapsed * 3.9f) > 0;
-  body(19, 36 + lower / 10, 12 + lower / 4, 9);
+  int radius = 12 + lower / 4;
+  body(19, 36 + lower / 10, radius, 9);
+  if (brush.size < 0)
+    limb(22, 38, 29 + lower / 2, 43, 's');
   paw(14, 46);
   paw(27 + lower / 2, 46);
   paw(32 + lower / 2, 46);
@@ -214,6 +230,8 @@ static void sleepPose(Pet p) {
   face(26 + lower / 3, 10 + lower - breath, DREAM);
   if (p.species == EMBER)
     tail(14, 39, 6, 45, 5, 27);
+  else if (p.species == PICKLES)
+    petTail((int)fmaxf(10, 26 - radius - 2 * brush.size), 36, 0, 0, 0, 0);
   else
     tail(8, 36, 3 + lower / 3, 37 + lower / 2, 6 + lower * 4 / 3 + breath,
          22 + lower * 3 / 2);
@@ -279,7 +297,8 @@ static void jumpPose(int flying, float progress, float crouch) {
   limb(26, y + 2, 27 + reach, paws - 4, 's');
   paw(27 + reach, paws - 1);
   body(21, y, 12 + reach / 4, 8 - dip / 2);
-  oval(27, y, 5, 6 - dip / 2, 'w');
+  oval(27 + brush.size / 2, y, 5 + brush.size, 6 - dip / 2 + brush.size / 2,
+       'w');
   limb(15, y + 1, 14 - reach * 3 / 4, rear - 3, 'o');
   paw(14 - reach * 3 / 4, rear);
   limb(27, y + 2, 29 + reach + reach / 3, paws - 3, 'o');
@@ -401,14 +420,17 @@ static void standing(Pet p) {
   tail(16, y, 2, y + 3, 6 + swish, y - (hunt ? 7 : looking ? 9 : 14) - swish);
   int rear = 46 - (air ? 3 : run && a > 0 ? 2 : 0);
   int front = 46 - (air ? 3 : run && a < 0 ? 2 : 0);
-  limb(16, y + 2, 17 + a, rear - 3, 's');
-  limb(25, y + 2, 27 - a, front - 3, 's');
-  paw(17 + a, rear);
-  paw(27 - a, front);
+  int back = 17 + a - brush.size, fore = 27 - a + brush.size;
+  limb(16 - brush.size, y + 2, back, rear - 3, 's');
+  limb(25 + brush.size, y + 2, fore, front - 3, 's');
+  paw(back, rear);
+  paw(fore, front);
   body(21, y, 12 - young, 8 - young / 2);
-  oval(27, y + 1, 5, 6, 'w');
+  int belly = brush.size;
+  int chest = belly ? 6 - young / 2 + belly : 6;
+  oval(27 - abs(belly), y + 1, 5 + (belly > 0 ? 2 * belly : belly), chest, 'w');
   for (int i = -1; i <= 1; i += 2) {
-    int x = (i < 0 ? 15 : 28) + a * i;
+    int x = (i < 0 ? 15 : 28) + (a + brush.size) * i;
     int foot = 46 - (run && a * i < 0 ? 3 : 0) - (air ? 3 : 0);
     if (i > 0 && p.activity == BAT_BALL) {
       int reach = (int)roundf(8 * clamp(1 - p.elapsed * 2.8f, 0, 1));
@@ -423,7 +445,7 @@ static void standing(Pet p) {
       limb(28, 37, 35 + u, h - 2, 'o');
       paw(35 + u, h);
     } else {
-      limb(i < 0 ? 16 : 27, y + 2, x, foot - 3, 'o');
+      limb((i < 0 ? 16 : 27) + i * brush.size, y + 2, x, foot - 3, 'o');
       paw(x, foot);
     }
   }
@@ -478,8 +500,7 @@ static void faceDirection(int dir) {
 #include "bond_art.h"
 static inline void render(Pet p) {
   memset(pixels, 0, sizeof pixels);
-  paintAs(p.species, p.time, p.activity);
-  brush.stage = p.stage;
+  paintPet(&p, p.activity);
   if (p.activity == BONDING)
     friendshipPose(p);
   else if (p.held) {

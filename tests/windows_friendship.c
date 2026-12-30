@@ -28,7 +28,7 @@ static int seedFriends(void) {
   // One extra bond point should take Mochi from Baby to Teen.
   h.progress.pets[MOCHI] = (Growth){.calendar = DAY_SECONDS - 1350, .bond = 1};
   h.progress.pets[BISCUIT].bond = 12;
-  Pet lead = freshPet(MOCHI, (Care){20, 70, 70}, 0);
+  Pet lead = freshPet(MOCHI, (Care){20, 70, 70, 0}, 0);
   SessionRecord save;
   if (!encodeSession(&save, &h, &lead))
     return 0;
@@ -49,7 +49,7 @@ static int checkSave(void) {
   Home h = {.desk.world = {.area = {0, 0, 1280, 800, 0}, .scale = 3}};
   furnishRoom(&h);
   Pet p = {0};
-  if (!ok || n != SESSION_SIZE || record.bytes[7] != 8 ||
+  if (!ok || n != SESSION_SIZE || record.bytes[7] != SESSION_VERSION ||
       decodeSession(record.bytes, n, &h, &p) != RECORD_OK)
     return 0;
   const Growth *m = &h.progress.pets[MOCHI], *b = &h.progress.pets[BISCUIT];
