@@ -11,9 +11,10 @@ static int onScreen(HWND h, int number) {
 // buttons are relabeled after the six windows are repositioned.
 static int layout(int screen, int checkSelection) {
   for (int n = 0; n < 450; n++) {
-    if (onScreen(cat, screen) && onScreen(panel, screen) &&
-        onScreen(room, screen) && onScreen(ball, screen) &&
-        onScreen(bowl, screen) && onScreen(bed, screen) &&
+    if (alignedPanel(DOCK_RIGHT) && onScreen(cat, screen) &&
+        onScreen(panel, screen) && onScreen(room, screen) &&
+        onScreen(ball, screen) && onScreen(bowl, screen) &&
+        onScreen(bed, screen) &&
         (!checkSelection ||
          label(panel, ENTRY + 3, L"Screen 2   1280x800 (selected)")))
       return 1;
@@ -67,6 +68,8 @@ static int verifyDisplays(void) {
   CHECK(event);
   CHECK(isolatedHome(&files) && seedDesktop(&files) && launchApp(0, fixture));
   click(panel, OPEN_HOME);
+  click(room, DOCK_PANEL);
+  CHECK(alignedPanel(DOCK_RIGHT));
   CHECK(grounded());
   PostMessage(cat, WM_RBUTTONUP, 0, 0);
   key(VK_HOME);
@@ -87,8 +90,10 @@ static int verifyDisplays(void) {
   CHECK(quit() && launchApp(0, fixture));
   click(panel, OPEN_HOME);
   CHECK(layout(1, 0));
-  puts("PASS selected screen, Home, panel and toys, disconnect fallback, "
-       "automatic reconnection, pinned launch");
+  click(room, DOCK_PANEL);
+  puts(
+      "PASS selected screen, docked Home, panel and toys, disconnect fallback, "
+      "automatic reconnection, pinned launch");
   CHECK(grounded());
   PostMessage(cat, WM_RBUTTONUP, 0, 0);
   key(VK_HOME);

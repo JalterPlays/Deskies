@@ -15,6 +15,9 @@ typedef enum {
   PERF_SMOOTH,
   PERFORMANCE_COUNT
 } Performance;
+// Docking is a desktop preference shared by both play modes. Older saves
+// start with the same two independent windows.
+typedef enum { DOCK_FREE, DOCK_RIGHT, DOCK_LEFT } DockSide;
 static const char *const performanceNames[] = {"Gaming", "Low power", "Smooth"};
 typedef struct {
   uint64_t display; // Zero follows the primary work area.
@@ -23,6 +26,7 @@ typedef struct {
   uint8_t manualPairs; // Players can still invite a pet to play when automatic
                        // pairing is off.
   uint8_t maxOut; // Total visible pets including the one under player control.
+  uint8_t dock;   // DockSide, independent of the selected monitor's origin.
 } DesktopPrefs;
 
 static inline int petLimit(const DesktopPrefs *prefs) {
@@ -62,8 +66,8 @@ static inline int validApp(const char *name) {
   return n && n < APP_NAME_BYTES && strcmp(name, ".") && strcmp(name, "..");
 }
 static inline int validPrefs(const DesktopPrefs *prefs) {
-  if (prefs->maxOut > PET_COUNT || prefs->manualPairs > 1 ||
-      prefs->performance >= PERFORMANCE_COUNT)
+  if (prefs->dock > DOCK_LEFT || prefs->maxOut > PET_COUNT ||
+      prefs->manualPairs > 1 || prefs->performance >= PERFORMANCE_COUNT)
     return 0;
   int last = appCount(prefs);
   for (int i = 0; i < MAX_IGNORED; i++) {

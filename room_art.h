@@ -454,18 +454,24 @@ typedef enum {
   HC_ROOMS,
   HC_PREVIOUS_ROOM,
   HC_NEXT_ROOM,
+  HC_DOCK,
   HC_COUNT
 } HomeControl;
 typedef struct {
   HomeControl hot, pressed, focus;
   const RoomEditor *editor;
   int saved, hint, browsing;
+  int previewDock, dockPaused;
+  DockSide target;
 } HomeUI;
 static const ButtonRect homeButtons[HC_COUNT] = {
-    [HC_ROOMS] = {64, 4, 44, 19},     [HC_PREVIOUS_ROOM] = {26, 4, 17, 19},
-    [HC_NEXT_ROOM] = {45, 4, 17, 19}, [HC_TRAVEL] = {178, 4, 73, 19},
-    [HC_PANEL] = {254, 4, 41, 19},    [HC_EDIT] = {111, 4, 64, 19},
-    [HC_MINIMIZE] = {298, 4, 21, 19}};
+    [HC_PREVIOUS_ROOM] = {26, 4, 17, 19}, [HC_NEXT_ROOM] = {45, 4, 17, 19},
+    [HC_ROOMS] = {64, 4, 37, 19},         [HC_EDIT] = {103, 4, 55, 19},
+    [HC_TRAVEL] = {160, 4, 60, 19},       [HC_PANEL] = {222, 4, 35, 19},
+    [HC_DOCK] = {259, 4, 43, 19},         [HC_MINIMIZE] = {304, 4, 17, 19}};
+static inline int roomArrow(HomeControl k) {
+  return k == HC_PREVIOUS_ROOM || k == HC_NEXT_ROOM;
+}
 static inline HomeControl homeControlAt(int x, int y) {
   for (HomeControl k = HC_TRAVEL; k < HC_COUNT; k++) {
     ButtonRect b = homeButtons[k];
@@ -490,6 +496,9 @@ static void homeTitle(const Home *h, const HomeUI *ui) {
   rect(0, ROOM_TOP, ROOM_LEFT, HOME_H - ROOM_TOP, INK);
   rect(w - ROOM_LEFT, ROOM_TOP, ROOM_LEFT, HOME_H - ROOM_TOP, INK);
   rect(0, HOME_H - 3, w, 3, INK);
+  if (ui->previewDock && ui->target)
+    rect(ui->target == DOCK_RIGHT ? w - 3 : 1, ROOM_TOP, 2,
+         HOME_H - ROOM_TOP - 3, 0x7dffce);
   rect(2, 2, w - 4, 23, 0xffdca3);
   rect(2, 4, w - 4, 20, 0xffae80);
   rect(2, 23, w - 4, 2, 0xe87863);
@@ -512,14 +521,16 @@ static void homeTitle(const Home *h, const HomeUI *ui) {
     roomText(402 - textSpan(n, 1, 1) / 2, 9, n, 1, INK);
   }
   for (HomeControl k = HC_TRAVEL; k < HC_COUNT; k++) {
-    if (k >= HC_PREVIOUS_ROOM && !arrows)
+    if (roomArrow(k) && !arrows)
       continue;
     ButtonRect b = homeButtons[k];
     int d = ui->pressed == k ? 2 : 0;
     int x = b.x, y = b.y + d;
     const RoomEditor *e = ui->editor;
     int editing = e && e->active;
-    int inactive = (ui->browsing && k != HC_ROOMS && k != HC_MINIMIZE) ||
+    int inactive = (k == HC_DOCK && (editing || h->trip.active ||
+                                     (ui->dockPaused && !h->prefs.dock))) ||
+                   (ui->browsing && k != HC_ROOMS && k != HC_MINIMIZE) ||
                    (editing && ((k == HC_EDIT && !e->index) ||
                                 (k == HC_TRAVEL && e->index == e->last)));
     int travel = !editing && k == HC_TRAVEL;
@@ -528,6 +539,10 @@ static void homeTitle(const Home *h, const HomeUI *ui) {
     if (k == HC_EDIT && !editing) {
       fill = 0xffde87;
       edge = 0xd68545;
+    }
+    if (k == HC_DOCK) {
+      fill = ui->dockPaused ? 0xffde87 : h->prefs.dock ? 0x93e6cc : 0xc9dcff;
+      edge = h->prefs.dock ? 0x4ba797 : 0x808ad4;
     }
     if (inactive) {
       fill = 0xeac1a8;
@@ -539,8 +554,21 @@ static void homeTitle(const Home *h, const HomeUI *ui) {
     panel(x + 1, y + 1, b.w - 2, b.h - 5, 2, HILITE);
     panel(x + 2, y + 3, b.w - 4, b.h - 8, 1, hot ? HILITE : fill);
     if (k == HC_MINIMIZE)
-      rect(x + 6, y + 10, 9, 2, INK);
-    else if (k >= HC_PREVIOUS_ROOM) {
+      rect(x + 4, y + 10, 9, 2, INK);
+    else if (k == HC_DOCK) {
+      int ink = inactive ? 0x835c62 : INK;
+      if (h->prefs.dock)
+        roomText(x + 4, y + 5, "Undock", 0, ink);
+      else {
+        // The small mint rectangle mirrors the panel beside Home.
+        rect(x + 4, y + 4, 8, 10, ink);
+        rect(x + 5, y + 5, 6, 8, inactive ? fill : 0xffebc3);
+        rect(x + 5, y + 5, 6, 2, edge);
+        rect(x + 12, y + 5, 4, 8, ink);
+        rect(x + 13, y + 6, 2, 6, inactive ? fill : 0x73ddba);
+        roomText(x + 18, y + 5, "Dock", 0, ink);
+      }
+    } else if (roomArrow(k)) {
       for (int j = -4; j <= 4; j++)
         rect(x + 7 + (k == HC_PREVIOUS_ROOM ? -1 : 1) * (2 - abs(j)), y + 8 + j,
              2, 2, INK);
@@ -554,7 +582,7 @@ static void homeTitle(const Home *h, const HomeUI *ui) {
                           : travel ? travelLabel(h->indoors, h->trip.active)
                           : k == HC_EDIT ? "Decorate"
                                          : "Panel";
-      int arrow = travel && !h->trip.active;
+      int arrow = travel && !h->trip.active && h->indoors;
       int start = x + (b.w - textSpan(label, 1, 0) - 14 * arrow) / 2;
       if (arrow) {
         int sign = h->indoors ? 1 : -1;
@@ -846,13 +874,32 @@ static inline void renderHome(const Home *live, const Pet *p, const HomeUI *ui,
     panel(center - w / 2 - 10, 8, w + 20, 18, 4, INK);
     panel(center - w / 2 - 9, 9, w + 18, 15, 3, 0xffedbf);
     roomText(center - w / 2, 13, title, 0, INK);
-  } else if (!h->trip.active && ui->hot >= HC_PREVIOUS_ROOM &&
-             h->rooms.count > 1) {
-    unsigned target = adjacentRoom(&h->rooms, ui->hot == HC_NEXT_ROOM);
+  } else if (ui->previewDock) {
+    const char *tip = ui->target == DOCK_RIGHT  ? "Release to dock right"
+                      : ui->target == DOCK_LEFT ? "Release to dock left"
+                                                : "Release to undock";
+    int w = textSpan(tip, 1, 1);
+    panel(center - w / 2 - 11, 10, w + 22, 21, 4, INK);
+    panel(center - w / 2 - 9, 12, w + 18, 17, 3,
+          ui->target ? 0x99efd0 : 0xffddaf);
+    roomText(center - w / 2, 17, tip, 1, INK);
+  } else if (!h->trip.active &&
+             ((roomArrow(ui->hot) && h->rooms.count > 1) ||
+              ui->hot == HC_DOCK ||
+              (ui->hot == HC_NONE && ui->focus == HC_DOCK))) {
     char tip[48];
-    snprintf(tip, sizeof tip, "%s  %s",
-             ui->hot == HC_NEXT_ROOM ? "Next" : "Previous",
-             h->rooms.slots[target].name);
+    if (roomArrow(ui->hot)) {
+      unsigned target = adjacentRoom(&h->rooms, ui->hot == HC_NEXT_ROOM);
+      snprintf(tip, sizeof tip, "%s  %s",
+               ui->hot == HC_NEXT_ROOM ? "Next" : "Previous",
+               h->rooms.slots[target].name);
+    } else
+      strcpy(tip, ui->dockPaused ? "Dock paused  /  Screen too narrow"
+                  : h->prefs.dock == DOCK_LEFT
+                      ? "Docked left  /  Shift-click to swap"
+                  : h->prefs.dock == DOCK_RIGHT
+                      ? "Docked right  /  Shift-click to swap"
+                      : "Dock right  /  Shift-click for left");
     int w = textSpan(tip, 1, 0);
     panel(center - w / 2 - 11, 10, w + 22, 21, 4, INK);
     panel(center - w / 2 - 9, 12, w + 18, 17, 3, 0xffedbf);

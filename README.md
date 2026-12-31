@@ -252,6 +252,18 @@ New profiles start with a furnished room. Drag the peach title bar to move Home.
 
 The desktop and every room keep separate beds, toys, bowls and food supplies. The panel controls the current space. Desktop toys disappear when you go inside and return on the next outing. Large furniture stays in its room. Both the guided lure and casual cursor chase work within the current play area.
 
+### Dock the control panel
+
+Click **Dock** beside **Panel** in Home’s title bar to attach the controls on the right. **Shift-click Dock** to start on the left. Drag the paw on Home to move both windows together.
+
+![Ziggy in a snowy room with the care panel docked on the right](docs/docking.png)
+
+- **Switch sides** with Shift-click on **Undock**. The windows trade places in the same space.
+- **Separate them** with **Undock**, or pull the panel away by its title bar. To snap it back, line up either side of Home until the mint edge appears, then release. Hold Ctrl while dropping to keep it separate.
+- **Minimize either window** independently. The panel rejoins Home when both are visible again. You can still use **Rooms** and **Decorate** on their own.
+
+Deskies remembers the side across restarts and both play modes. A wide room scales down when necessary to fit the selected display. If the display is too small even at minimum size, docking pauses until there’s room again.
+
 ### Add rooms, yards and a loft
 
 Each play mode has **16 room slots**. All spaces and decorations are free. Press **R** in Home to open Rooms. Select a thumbnail and **Visit** it, or use the title arrows or Page Up / Page Down to travel directly between rooms. Each room saves its own lighting, view, layout and toys.
@@ -339,7 +351,9 @@ A stocked bowl usually comes first. At 8% energy or less, sleep comes first. Res
 
 ## Control panel
 
-Drag the peach title bar to move the panel. The portrait and the line under the name follow what the selected pet is doing. Click the portrait to give your Deskie a heart.
+Drag the peach title bar to move the panel. To keep it beside Home, [dock the panel](#dock-the-control-panel) and drag Home’s paw instead. Hold Ctrl as you drop the panel to keep it separate.
+
+The portrait and the line under the name follow what the selected pet is doing. Click the portrait to give your Deskie a heart.
 
 | Meter | How to read it |
 | --- | --- |
@@ -359,9 +373,9 @@ Each new pet starts at Regular weight with 37% fullness, 58% happiness and 76% e
 
 The desktop and every room keep the positions of their beds, bowls and toys and any remaining food. Positions scale with the usable desktop. If a ledge is gone, gravity takes over. The toy starts at rest with the chase switched off. Home reopens at its default window position with your saved room order, pins, designs, views and placements.
 
-Deskies saves when you adopt, switch, rename a pet, earn a star, finish a friendship activity, grow into a new stage, change the window setting or invitations, edit the room list, choose **Save layout**, finish a trip, hide the panel, quit or end your Windows session. It also saves about once a minute during play. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. That original filename now covers every pet. The file stays on the computer running Deskies. There is no account or online sync.
+Deskies saves when you adopt, switch, rename a pet, earn a star, finish a friendship activity, grow into a new stage, change docking, window settings or invitations, edit the room list, choose **Save layout**, finish a trip, hide the panel, quit or end your Windows session. It also saves about once a minute during play. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. That original filename now covers every pet. The file stays on the computer running Deskies. There is no account or online sync.
 
-The **version 14** save adds an optional name for each Deskie in each mode. Saves from 0.12.8 through 0.12.11 keep both modes, each pet’s care, growth, friendship and coat, both floor plans, unfinished meal portions and desktop preferences. Existing pets retain their original names until you choose a new one. A 0.12.6 save (format 10) keeps its two separate modes. Your original room becomes the first room in each existing mode. Free Play gains the full roster. Older formats 1–9 import into Progression. Profiles without weight or Home data start with Regular weight or a furnished room. Keep a copy of your old save if you plan to go back to an older app.
+The **version 15** save remembers whether the panel floats or joins the left or right side of Home. Earlier saves start with separate windows and keep any custom names from version 14. Saves from 0.12.8 through 0.12.11 keep both modes, each pet’s care, growth, friendship and coat, both floor plans, unfinished meal portions and desktop preferences. Existing pets retain their original names until you choose a new one. A 0.12.6 save (format 10) keeps its two separate modes. Your original room becomes the first room in each existing mode. Free Play gains the full roster. Older formats 1–9 import into Progression. Profiles without weight or Home data start with Regular weight or a furnished room. Keep a copy of your old save if you plan to go back to an older app.
 
 Deskies writes and flushes a temporary file before replacing the main save and refreshing `Mochi.bak`. If the main file is missing or damaged, Deskies tries the backup and shows **Save recovered** on success. If both copies are missing or damaged, it starts with defaults. An inaccessible or newer file opens read-only. **Save unavailable** warns if saving fails. When quitting, you can cancel and keep playing or exit without saving.
 
@@ -498,12 +512,12 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `screens.h` handles crossings. `roaming.h`, `win_desktop.h` and `preferences.h` manage display selection, desktop surfaces and app exclusions. `profile_format.h` defines the two save slots.
 - `motion.h` handles the activity state, steering, collisions and window tracking independently of the artwork.
 - `care.h` tracks the three levels and each pet’s weight. `weight_panel.h` draws the Weight page. `controls.h` connects panel actions, activity labels and meter animation to the pet.
-- `home.h` maps between room and desktop coordinates, chooses a clear landing spot and animates travel in either direction. `room_art.h` draws the room, furniture, controls and jump poses. `win_home.h` hosts the interactive Home window.
+- `home.h` maps between room and desktop coordinates, chooses a clear landing spot and animates travel in either direction. `room_art.h` draws the room, furniture, controls and jump poses. `win_home.h` hosts the interactive Home window. `docking.h` calculates the shared layout and snap targets. `win_dock.h` handles native window moves and attachment.
 - `home_rooms.h`, `pet_rooms.h`, `room_cards.h` and `room_menu.h` handle room creation, navigation, pins, guests, layout recipes, thumbnails and transitions.
 - `decor.h` defines the furniture and position limits. `placement.h` adds, moves and removes individual pieces. `room_editor.h` manages the draft, snapping and history. `picker.h`, `item_picker.h`, `detail_picker.h` and `yard_picker.h` draw the editor pages.
 - `views.h`, `extra_scenery.h`, `horizons.h`, `yards.h` and `ambience.h` draw views, outdoor settings, sky, weather and lighting. `finishes.h`, `furnishings.h`, `favorites.h`, `retreats.h`, `studio_art.h`, `arcade.h` and `haven.h` cover finishes and furniture.
 - `home_play.h` chooses furniture visits, plans approaches, handles sofa naps and box hiding, animates climbing, and shares ball and fish coordinates with the artwork and input code.
-- `save.h` validates care and toy layouts. `home_save.h` and `room_save.h` read versions 1–14 and store both game modes, pet names, rooms, pins and settings. `win_save.h` manages local files and recovery.
+- `save.h` validates care and toy layouts. `home_save.h` and `room_save.h` read versions 1–15 and store both game modes, pet names, rooms, pins and settings. `win_save.h` manages local files and recovery.
 - `panel.h`, `letters.h` and `icons.h` draw the panel. `win_panel.h` hosts it in a separate Win32 window with named buttons and keyboard support.
 - `toys.h` handles decisions, object physics, pointer play, eating, bed use and interruptions. `props.h` draws the objects and thought bubbles.
 - `pixel.h` draws the 48×48 poses, expressions and effects. The desktop displays them at 3× scale.
@@ -516,11 +530,11 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `tests/family.c` checks independent stats, interrupted tricks, sprites, fetch, toy theft, moving windows, cross-species furniture visits, group interactions and switching pets.
 - `tests/needs.c` checks priorities, interruptions, partial meals, boredom, naps, 1,500 layouts and two simulated hours of independent play.
 - `tests/save.c` checks the save format, damaged records, food, different desktop sizes and changing window ledges.
-- `tests/home.c` checks 2,500 round trips, room interactions, scales, lighting, migration, interrupted trips and corrupted saves.
+- `tests/home.c` checks 2,500 round trips, 8,000 docking layouts, room interactions, scales, lighting, migration, interrupted trips and corrupted saves.
 - `tests/decor.c` checks all single-piece designs, 4,000 placements, moving a sleeping Mochi, undo and redo, older saves and invalid choices.
 - `tests/furniture.c` checks the furniture combinations, crowded layouts, duplicate selection, precise landings, fish tracking, sofa choice, box concealment, paw contact with the swinging ball, edits during visits, care priorities and travel.
 - `tests/catalog.c` checks lookup, guide cards, portraits and every adoption. `tests/anatomy.c` checks silhouettes and distinct appearances. `tests/modes.c` covers Free Play, the older two-mode save, growth settings and coats.
-- `tests/rooms.c`, `tests/loft.c`, `tests/guests.c` and `tests/yards.c` exercise the 90 starting designs, every ordered pair of furniture pieces, visitor capacity, moves, loft trips, lighting, landscapes and migration. `tests/windows_rooms.c` drives the native controls, including write failures and retries.
+- `tests/rooms.c`, `tests/loft.c`, `tests/guests.c` and `tests/yards.c` exercise the 90 starting designs, every ordered pair of furniture pieces, visitor capacity, moves, loft trips, lighting, landscapes and migration. `tests/windows_rooms.c` drives the native controls, including docking, independent minimizes, write failures and retries.
 - `tests/together.c` exercises every pair and activity in both places. `tests/playmates.c`, `tests/limits.c`, `tests/windows_together.c` and `tests/windows_limits.c` check player selection, invitations, settings, real guest windows, shared toys and meals. `tests/migration.c` imports a synthetic 0.12.8 save with a full Home and a meal in each mode.
 - `tests/day.c` checks a simulated day with all 66 pets. `tests/household.c` exercises another day with both modes, guests, 16 rooms in each mode, all furniture and repeated save and restore cycles.
 - `tests/mobility.c` measures motion and energy use across all 66 pets, five weights and four scales. It checks that thin and heavy pets still reach food, beds and ledges.

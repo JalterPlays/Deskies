@@ -1,5 +1,6 @@
 #include "../home_save.h"
 #include "../room_art.h"
+#include "../docking.h"
 #include <assert.h>
 
 static Home h;
@@ -152,6 +153,65 @@ static void layout(void) {
        "offsets, furniture and panel clearance");
 }
 
+static void docking(void) {
+  // Standard Home is 48 pixels taller than the panel at 2x.
+  Box area = {0, 0, 1280, 800, 0};
+  HomeLayout a = homeLayout(area, 35, 21, HOME_W, 2, DOCK_RIGHT);
+  assert(a.x == 35 && a.y == 21 && a.w == 652 && a.h == 620 &&
+         a.panelX == 687 && a.panelY == 45 && a.panelScale == 2);
+  Box room = {35, 21, 687, 641, 0};
+  // Deliberately imperfect drops, a near miss, a vertical pull and a
+  // cancelled move. A window above Home must never dock to its corner.
+  assert(snapSide(room, (Box){679, 42, 1071, 614, 0}, 2, DOCK_FREE) ==
+         DOCK_RIGHT);
+  assert(snapSide(room, (Box){-355, 45, 37, 617, 0}, 2, DOCK_RIGHT) ==
+         DOCK_LEFT);
+  assert(!snapSide(room, (Box){712, 45, 1104, 617, 0}, 2, DOCK_FREE));
+  assert(!snapSide(room, (Box){687, 70, 1079, 642, 0}, 2, DOCK_RIGHT));
+  assert(snapSide(room, (Box){687, 45, 1079, 617, 0}, 2, DOCK_RIGHT) ==
+         DOCK_RIGHT);
+  assert(!snapSide(room, (Box){687, -510, 1079, 62, 0}, 2, DOCK_FREE));
+  a = homeLayout(area, 270, 200, HOME_MAX_W, 2, DOCK_LEFT);
+  assert(a.scale > 1.8f && a.scale < 2 && a.panelScale == 2);
+  assert(
+      !homeLayout((Box){0, 0, 640, 480, 0}, 11, 23, HOME_MAX_W, 1, DOCK_RIGHT)
+           .panelScale);
+
+  // Both edges of standard and expanded rooms at four scales, including
+  // exact fits, taskbar offsets, and monitors above and left of primary.
+  int checks = 0;
+  for (int w = HOME_W; w <= HOME_MAX_W; w += WING_W)
+    for (int s = 1; s <= 4; s++)
+      for (DockSide side = DOCK_RIGHT; side <= DOCK_LEFT; side++)
+        for (int i = 0; i < 500; ++i) {
+          int start = w * s > w + PANEL_W ? w * s : w + PANEL_W;
+          int width = start + i * (PANEL_W * s + 100) / 499;
+          int height = HOME_H * s + 19 + i % 73;
+          int x = i % 2 ? -width : 96, y = i % 3 ? -height : 48;
+          Box work = {x, y, x + width, y + height, 0};
+          a = homeLayout(work, x - 80 + 11 * i, y + 30 - i, w, s, side);
+          assert(a.scale >= 1 && a.scale <= s && a.panelScale >= 1 &&
+                 a.panelScale <= s);
+          assert(a.x >= x && a.y >= y && a.x + a.w <= work.r &&
+                 a.y + a.h <= work.b);
+          int pw = a.panelScale * PANEL_W, ph = a.panelScale * PANEL_H;
+          assert(a.panelX >= x && a.panelY >= y && a.panelX + pw <= work.r &&
+                 a.panelY + ph <= work.b);
+          assert(abs(2 * (a.panelY - a.y) + ph - a.h) <= 1);
+          assert(side == DOCK_LEFT ? a.panelX + pw == a.x
+                                   : a.panelX == a.x + a.w);
+          HomeLayout b = homeLayout(work, a.x, a.y, w, s, side);
+          assert(b.x == a.x && b.y == a.y && b.panelX == a.panelX &&
+                 b.panelY == a.panelY);
+          HomeLayout single = homeLayout(work, a.x, a.y, w, s, DOCK_FREE);
+          assert(!single.panelScale && single.scale == s);
+          ++checks;
+        }
+  printf("PASS %d dock layouts, both edges, narrow and wide rooms, snap "
+         "distance, vertical pull, scale and monitor offsets\n",
+         checks);
+}
+
 static void records(void) {
   fresh();
   SaveRecord legacy;
@@ -224,6 +284,7 @@ int main(void) {
   srand(53);
   interactions();
   layout();
+  docking();
   records();
   return 0;
 }

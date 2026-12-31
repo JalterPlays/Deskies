@@ -16,6 +16,7 @@ enum {
   PANEL = 302,
   MINIMIZE = 303,
   DECORATE = 304,
+  DOCK_PANEL = 308,
   CHOICE = 401,
   CANCEL_LAYOUT = 421,
   SAVE_LAYOUT = 422,
@@ -46,6 +47,14 @@ static int label(HWND parent, int id, const WCHAR *expected) {
 }
 static void click(HWND window, int id) {
   SendMessage(GetDlgItem(window, id), BM_CLICK, 0, 0);
+}
+static inline int alignedPanel(DockSide side) {
+  RECT r, b;
+  return IsWindowVisible(room) && !IsIconic(room) && IsWindowVisible(panel) &&
+         !IsIconic(panel) && GetWindowRect(room, &r) &&
+         GetWindowRect(panel, &b) &&
+         (side == DOCK_RIGHT ? r.right == b.left : b.right == r.left) &&
+         labs(r.top + r.bottom - b.top - b.bottom) <= 1;
 }
 // The original seven pets have separate rows of IDs for Switch and Invite.
 // Sunny has a reserved pair. Later additions use adjacent button pairs.

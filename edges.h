@@ -8,8 +8,14 @@ static inline int frameSide(const World *w, int index, int side) {
   if (x < area.x + 24 * s || x > area.r - 24 * s ||
       fminf(a.b, area.b) - fmaxf(a.y, area.y) < 51 * s)
     return 0;
-  for (int i = 0; i < index; i++) {
+  for (int i = 0; i < w->count; i++) {
+    if (i == index)
+      continue;
     Box b = w->windows[i];
+    // The seam between Home and the panel is never an outside wall,
+    // whichever window has focus. Other windows behind us do not block.
+    if (i > index && (edge(b, -side) != e || !deskiesFrame(w, b.id)))
+      continue;
     if (b.x < fmaxf(x, e) + s && b.r > fminf(x, e) - s &&
         b.b > fmaxf(a.y, area.y) && b.y < fminf(a.b, area.b))
       return 0;
@@ -195,7 +201,7 @@ static inline void edgeStep(World *w, Pet *p, float dt) {
     float dx = edge(a, -d) - d * 17 * s - p->x;
     p->dir = d;
     if (dx * d <= 60 * stride) {
-      if (!clearSide(w, i, -d)) {
+      if (!frameSide(w, i, -d) || !clearSide(w, i, -d)) {
         releaseEdge(p);
         return;
       }

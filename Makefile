@@ -5,10 +5,10 @@ ZIG ?= zig
 WINCC = $(ZIG) cc -target x86_64-windows-gnu
 WARN = -Wall -Wextra -Werror -Wno-unused-parameter
 HEADERS = pet_kit.h kit_art.h kit_beds.h toy_shapes.h lure_shapes.h growth_art.h pet_names.h performance.h pair_art.h pairing.h search.h attraction_pose.h toychest.h pantry.h extra_tricks.h stride.h silhouettes.h features.h play_pose.h wild_games.h treats.h wild_tricks.h wild_climb.h wild_motion.h wild_face.h wild_body.h markings.h climbing.h screens.h edges.h perches.h preferences.h profile_format.h decor.h motion.h pixel.h toys.h props.h care.h species.h progress.h friendship.h bond_art.h tricks.h coats.h poses.h
-HOME_HEADERS = together.h pair_moves.h pet_rooms.h item_picker.h yards.h horizons.h yard_picker.h extra_scenery.h arcade.h haven.h loom.h ambience.h detail_picker.h room_cards.h room_menu.h studio_art.h retreats.h views.h room_save.h home_rooms.h meals.h favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
+HOME_HEADERS = docking.h together.h pair_moves.h pet_rooms.h item_picker.h yards.h horizons.h yard_picker.h extra_scenery.h arcade.h haven.h loom.h ambience.h detail_picker.h room_cards.h room_menu.h studio_art.h retreats.h views.h room_save.h home_rooms.h meals.h favorites.h family.h home.h home_play.h placement.h home_save.h room_art.h save.h decor.h room_editor.h finishes.h furnishings.h picker.h
 UPDATE_HEADERS = updates.h version.h
 PANEL_HEADERS = river_card.h pair_panel.h pair_controls.h guide.h decor_names.h portraits.h pet_index.h index_art.h settings_page.h roster.h progress_page.h bond_panel.h weight_panel.h decor.h controls.h letters.h icons.h panel.h update_page.h $(UPDATE_HEADERS)
-WIN_HEADERS = win_performance.h roaming.h win_desktop.h win_settings.h resources.h win_panel.h win_home.h win_save.h win_release.h win_install.h win_update.h
+WIN_HEADERS = win_dock.h win_performance.h roaming.h win_desktop.h win_settings.h resources.h win_panel.h win_home.h win_save.h win_release.h win_install.h win_update.h
 WIN_LIBS = -luser32 -lgdi32 -lcomdlg32 -ldwmapi -lwinhttp -lbcrypt -lversion -lshell32
 SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
@@ -89,7 +89,7 @@ build/test-anatomy: tests/anatomy.c $(HEADERS) $(HOME_HEADERS) | build
 build/test-names: tests/names.c roaming.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
-build/test-migration: tests/migration.c tests/fixtures/deskies-v11.bin tests/fixtures/deskies-v12.bin tests/fixtures/deskies-v13.bin $(HEADERS) $(HOME_HEADERS) | build
+build/test-migration: tests/migration.c tests/fixtures/deskies-v11.bin tests/fixtures/deskies-v12.bin tests/fixtures/deskies-v13.bin tests/fixtures/deskies-v14.bin $(HEADERS) $(HOME_HEADERS) | build
 	$(CC) $(WARN) -O2 $< -lm -o $@
 
 build/test-modes: tests/modes.c tests/v10_fixture.h roaming.h $(HEADERS) $(PANEL_HEADERS) $(HOME_HEADERS) | build

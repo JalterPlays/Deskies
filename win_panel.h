@@ -930,22 +930,18 @@ static void shapePanel(PanelWindow *v, int s) {
   if (!SetWindowRgn(v->hwnd, outline, FALSE))
     DeleteObject(outline);
 }
-// Full-screen games and monitor changes can strand a window at its former
-// coordinates. Keep the panel reachable on the monitor nearest its old spot.
-static void fitPanel(void) {
+// Home owns the combined layout. A floating panel still follows the monitor
+// nearest its own position, even when the pet stays on another screen.
+static int fitDockedPanel(void);
+static void panelDrag(UINT message, RECT *proposed);
+static void raisePartner(HWND active);
+static void panelHidden(void);
+static void positionPanel(int x, int y, int s) {
   PanelWindow *v = &controls;
-  RECT r;
-  MONITORINFO info = {.cbSize = sizeof info};
-  if (!v->hwnd || IsIconic(v->hwnd) || !GetWindowRect(v->hwnd, &r) ||
-      !GetMonitorInfo(MonitorFromWindow(v->hwnd, MONITOR_DEFAULTTONEAREST),
-                      &info))
-    return;
-  RECT a = info.rcWork;
-  int s = measuredScale(a.right - a.left, a.bottom - a.top);
-  int x = (int)fmax(a.left, fmin(r.left, a.right - PANEL_W * s));
-  int y = (int)fmax(a.top, fmin(r.top, a.bottom - PANEL_H * s));
   int resize = s != v->scale;
-  if (!resize && x == r.left && y == r.top)
+  RECT r;
+  if (!resize && GetWindowRect(v->hwnd, &r) && x == r.left && y == r.top &&
+      r.right - r.left == PANEL_W * s && r.bottom - r.top == PANEL_H * s)
     return;
   v->scale = s;
   SetWindowPos(v->hwnd, NULL, x, y, PANEL_W * s, PANEL_H * s,
@@ -966,6 +962,19 @@ static void fitPanel(void) {
     refreshPanel(0, 1);
   }
 }
+static void fitPanel(void) {
+  HWND h = controls.hwnd;
+  RECT r;
+  MONITORINFO info = {.cbSize = sizeof info};
+  if (!h || IsIconic(h) || fitDockedPanel() || !GetWindowRect(h, &r) ||
+      !GetMonitorInfo(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &info))
+    return;
+  RECT a = info.rcWork;
+  int s = measuredScale(a.right - a.left, a.bottom - a.top);
+  int x = (int)clamp(r.left, a.left, a.right - PANEL_W * s);
+  int y = (int)clamp(r.top, a.top, a.bottom - PANEL_H * s);
+  positionPanel(x, y, s);
+}
 static void openPanel(void) {
   HWND h = controls.hwnd;
   if (!h)
@@ -979,9 +988,26 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
                                     LPARAM data) {
   PanelWindow *v = &controls;
   switch (message) {
+  case WM_ENTERSIZEMOVE:
+  case WM_MOVING:
+  case WM_EXITSIZEMOVE:
+    panelDrag(message, (RECT *)data);
+    if (message == WM_MOVING)
+      return TRUE;
+    break;
+  case WM_ACTIVATE:
+    if (LOWORD(key) != WA_INACTIVE && !HIWORD(key))
+      raisePartner(h);
+    break;
+  case WM_SHOWWINDOW:
+    if (!key)
+      panelHidden();
+    break;
   case WM_DISPLAYCHANGE:
   case WM_SETTINGCHANGE:
   case WM_SIZE:
+    if (message == WM_SIZE && key == SIZE_MINIMIZED)
+      panelHidden();
     if (message != WM_SIZE || key == SIZE_RESTORED)
       PostMessage(h, WM_APP + 2, 0, 0);
     break;

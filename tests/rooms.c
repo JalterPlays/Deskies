@@ -542,6 +542,7 @@ static void invalid(void) {
   reject(SOCIAL_PREF_AT, 2);
   reject(PERFORMANCE_AT, PERFORMANCE_COUNT);
   reject(LIMIT_AT, PET_COUNT + 1);
+  reject(DOCK_AT, DOCK_LEFT + 1);
   reject(INVITED_HI + 2, 128);
   reject(ADOPTED_HI + MASK_HIGH_BYTES - 1, 127);
   reject(ADOPTED_HI + 2, 127);

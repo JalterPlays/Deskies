@@ -262,6 +262,42 @@ static void routeLoss(void) {
        "every flight and jump safely");
 }
 
+static void dockedEdges(void) {
+  for (int left = 0; left < 2; ++left)
+    for (int front = 0; front < 2; ++front) {
+      setup(0);
+      p.species = MOCHI;
+      w->area.b = w->screens[0].b = p.y = 900;
+      w->count = 2;
+      Box room = {left ? 510 : 118, 180, left ? 1162 : 770, 800, 10};
+      Box panel = {left ? 118 : 770, 204, left ? 510 : 1162, 776, 11};
+      w->windows[front] = room;
+      w->windows[!front] = panel;
+      p.x = left ? room.x : room.r;
+      for (int i = 0; i < 2; i++) {
+        Box frame = w->windows[i];
+        int outer = frame.x == 118 ? 1 : -1;
+        assert(frameSide(w, i, outer) && !frameSide(w, i, -outer));
+        assert(frameRoute(w, &p, frame.id).side == outer);
+        // A climber reaching the joined corner from above stays on top.
+        Pet top = p;
+        top.support = frame.id;
+        top.x = edge(frame, -outer) - outer * 17 * w->scale;
+        top.y = frame.y;
+        top.base = frame;
+        top.route =
+            (Route){.kind = FRAME_ROUTE, .window = frame, .side = outer};
+        top.activity = CRAWL_TOP;
+        edgeStep(w, &top, .015f);
+        assert(top.support == frame.id && top.activity == ROAM);
+      }
+      w->count = 1;
+      assert(frameSide(w, 0, 1) && frameSide(w, 0, -1));
+    }
+  puts("PASS docked windows expose only the outer walls in either stacking "
+       "order and release the inner edges on separation");
+}
+
 static void routes(void) {
   for (int id = 0; id < PET_COUNT; id++)
     for (int side = -1; side <= 1; side += 2) {
@@ -394,5 +430,6 @@ int main(void) {
   routeLoss();
   routes();
   wandering();
+  dockedEdges();
   return 0;
 }

@@ -8,7 +8,7 @@ static void placeControls(void) {
     x = (int)fmax(a.x, (a.x + a.r - PANEL_W * s) / 2);
     y = (int)fmax(a.y, (a.y + a.b - PANEL_H * s) / 2);
   }
-  if (!IsIconic(controls.hwnd)) {
+  if (!IsIconic(controls.hwnd) && !attachedSide()) {
     SetWindowPos(controls.hwnd, NULL, x, y, 0, 0,
                  SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER);
     fitPanel();
@@ -77,8 +77,10 @@ static void switchMode(PanelState *ui, int freePlay) {
     ShowWindow(house.hwnd, SW_HIDE);
   if (first || !home.family.adopted)
     placeControls();
-  if (home.indoors && home.family.adopted)
+  if (home.indoors && home.family.adopted) {
     ShowWindow(house.hwnd, SW_SHOWNOACTIVATE);
+    fitDockedPanel();
+  }
   scan();
   refreshHome(1);
   paintAll();

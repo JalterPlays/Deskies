@@ -73,9 +73,13 @@ enum {
   SOCIAL_PREF_AT = IGNORED_AT + MAX_IGNORED * APP_NAME_BYTES,
   PERFORMANCE_AT = SOCIAL_PREF_AT + 1,
   LIMIT_AT = PERFORMANCE_AT + 1,
-  SESSION_CHECK = LIMIT_AT + 1,
+  // v15 appends the panel side after the shared desktop settings.
+  // Neither profile moves or changes size.
+  HOME_V14_SIZE = LIMIT_AT + 1 + 4,
+  DOCK_AT = LIMIT_AT + 1,
+  SESSION_CHECK = DOCK_AT + 1,
   SESSION_SIZE = SESSION_CHECK + 4,
-  SESSION_VERSION = 14
+  SESSION_VERSION = 15
 };
 typedef struct {
   uint8_t bytes[PROFILE_SIZE];

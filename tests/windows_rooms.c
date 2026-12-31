@@ -125,6 +125,84 @@ static int resumePlanner(int editorPage) {
 static void pick(int row, int kind) {
   click(room, PAGE + swatchFor(row, kind));
 }
+// Use only the app's own move loop messages and real window positions.
+// No system-wide mouse movement or test hooks in the shipping binary.
+static int dropPanel(int x, int y) {
+  SendMessage(panel, WM_ENTERSIZEMOVE, 0, 0);
+  int moved = SetWindowPos(panel, NULL, x, y, 0, 0,
+                           SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+  SendMessage(panel, WM_EXITSIZEMOVE, 0, 0);
+  return moved;
+}
+static int docking(void) {
+  RECT r, p, moved;
+  MONITORINFO info = {.cbSize = sizeof info};
+  CHECK(
+      GetMonitorInfo(MonitorFromWindow(room, MONITOR_DEFAULTTONEAREST), &info));
+  RECT work = info.rcWork;
+  CHECK(saved.prefs.dock == DOCK_FREE && shown(DOCK_PANEL));
+  CHECK(GetWindowRect(panel, &p));
+  click(room, DOCK_PANEL);
+  CHECK(alignedPanel(DOCK_RIGHT) && currentSave() &&
+        saved.prefs.dock == DOCK_RIGHT);
+  click(room, DOCK_PANEL);
+  CHECK(GetWindowRect(panel, &moved) && EqualRect(&p, &moved));
+  // Dock should also work as the first action after hiding the panel.
+  SendMessage(panel, WM_CLOSE, 0, 0);
+  CHECK(!IsWindowVisible(panel));
+  click(room, DOCK_PANEL);
+  CHECK(alignedPanel(DOCK_RIGHT));
+  CHECK(GetWindowRect(room, &r) && GetWindowRect(panel, &p) &&
+        r.left >= work.left && p.right <= work.right);
+  int y = r.top == work.top ? work.bottom - (r.bottom - r.top) : work.top;
+  CHECK(SetWindowPos(room, NULL, work.left, y, 0, 0,
+                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE));
+  CHECK(alignedPanel(DOCK_RIGHT) && GetWindowRect(panel, &moved) &&
+        (p.top != moved.top || p.left != moved.left));
+  // A click, cancelled move or unrelated display notification must keep
+  // the previous side. A drag into the middle of Home must release it.
+  CHECK(dropPanel(moved.left, moved.top) && alignedPanel(DOCK_RIGHT));
+  SendMessage(panel, WM_SETTINGCHANGE, 0, 0);
+  click(room, MINIMIZE);
+  CHECK(IsIconic(room) && IsWindowVisible(panel) && !IsIconic(panel));
+  click(panel, OPEN_HOME);
+  CHECK(alignedPanel(DOCK_RIGHT));
+  click(panel, 207);
+  CHECK(IsIconic(panel) && !IsIconic(room));
+  click(room, PANEL);
+  CHECK(alignedPanel(DOCK_RIGHT));
+  click(room, DECORATE);
+  CHECK(!IsWindowVisible(panel) &&
+        !IsWindowEnabled(GetDlgItem(room, DOCK_PANEL)));
+  click(room, CANCEL_LAYOUT);
+  CHECK(alignedPanel(DOCK_RIGHT));
+  click(room, ROOMS);
+  CHECK(!IsWindowVisible(panel) &&
+        !IsWindowEnabled(GetDlgItem(room, DOCK_PANEL)));
+  click(room, ROOMS);
+  CHECK(alignedPanel(DOCK_RIGHT));
+  SendMessage(panel, WM_CLOSE, 0, 0);
+  CHECK(!IsWindowVisible(panel));
+  click(room, PANEL);
+  CHECK(alignedPanel(DOCK_RIGHT));
+  CHECK(GetWindowRect(room, &r) && dropPanel(r.left + 7, r.top));
+  CHECK(currentSave() && saved.prefs.dock == DOCK_FREE && windowSize(0, 0));
+  CHECK(GetWindowRect(room, &r) && GetWindowRect(panel, &p));
+  CHECK(SetWindowPos(room, NULL, work.right - (r.right - r.left), work.top + 2,
+                     0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE));
+  CHECK(GetWindowRect(room, &r));
+  CHECK(dropPanel(r.left - (p.right - p.left) + 4, r.top));
+  CHECK(alignedPanel(DOCK_LEFT) && currentSave() &&
+        saved.prefs.dock == DOCK_LEFT);
+  CHECK(quit() && launch(1) && alignedPanel(DOCK_LEFT));
+  click(room, DOCK_PANEL);
+  CHECK(currentSave() && saved.prefs.dock == DOCK_FREE && windowSize(0, 0));
+  puts("PASS Home docking, live movement, both sides, drag release, "
+       "Rooms, Decorate, hidden panel, restart and Undock");
+  return 1;
+cleanup:
+  return 0;
+}
 int main(void) {
   int status = 1;
   HANDLE lock = INVALID_HANDLE_VALUE;
@@ -133,6 +211,7 @@ int main(void) {
   CHECK(isolatedHome(&files) && launch(1) && currentSave());
   CHECK(saved.rooms.count == 1 && windowSize(0, 0) && !shown(PREVIOUS_ROOM) &&
         !shown(NEXT_ROOM));
+  CHECK(docking());
   click(room, ROOMS);
   CHECK(checkMap(MAP_LIST, 0) && !IsWindowVisible(panel) &&
         !IsWindowEnabled(GetDlgItem(room, MAP + MC_REMOVE)));
@@ -420,15 +499,23 @@ int main(void) {
   click(room, MAP + MC_FIRST + 1);
   click(room, MAP + MC_GO);
   CHECK(windowSize(1, 0));
+  click(room, DOCK_PANEL);
+  CHECK(alignedPanel(DOCK_RIGHT));
   click(room, DOOR);
-  CHECK(!IsWindowEnabled(GetDlgItem(room, ROOMS)));
-  CHECK(waitLabel(DOOR, L"Send Home") && IsWindowVisible(cat));
+  CHECK(!IsWindowEnabled(GetDlgItem(room, ROOMS)) &&
+        !IsWindowEnabled(GetDlgItem(room, DOCK_PANEL)));
+  CHECK(waitLabel(DOOR, L"Send Home") && IsWindowVisible(cat) &&
+        alignedPanel(DOCK_RIGHT));
   click(room, ROOMS);
   click(room, MAP + MC_FIRST);
   click(room, MAP + MC_GO);
-  CHECK(windowSize(0, 0) && label(room, DOOR, L"Send Home"));
+  CHECK(alignedPanel(DOCK_RIGHT) && label(room, DOOR, L"Send Home") &&
+        currentSave() && !saved.decor.wide);
   click(room, DOOR);
-  CHECK(waitLabel(DOOR, L"Let Out") && quit() && launch(1) && currentSave());
+  CHECK(waitLabel(DOOR, L"Let Out") && alignedPanel(DOCK_RIGHT) && quit() &&
+        launch(1) && alignedPanel(DOCK_RIGHT));
+  click(room, DOCK_PANEL);
+  CHECK(currentSave() && !saved.prefs.dock);
   CHECK(windowSize(1, 0) && saved.rooms.current == 1 &&
         saved.rooms.pinned[MOCHI] == 2 && saved.rooms.count == MAX_ROOMS &&
         sameDecor(roomDecor(&saved, MAX_ROOMS - 1), &before) &&

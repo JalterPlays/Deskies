@@ -2,6 +2,7 @@
 #include "picker.h"
 #include "room_cards.h"
 #include "win_panel.h"
+#include "docking.h"
 
 // The room is a regular, movable taskbar window. The pet leaves its client
 // area through the same transparent overlay used for free desktop roaming.
@@ -15,13 +16,16 @@ typedef struct {
   RoomEditor editor;
   int restorePanel, restorePosition;
   RECT beforeEdit;
+  int movingPanel, placingHome;
+  RECT beforeDrag, floatingPanel;
   ULONGLONG savedUntil;
   int (*decorate)(EditControl);
   HomeUI ui;
   const Home *home;
   const Pet *pet;
   RoomView view;
-  int scale, keyboard, route, width, canvas;
+  float scale;
+  int keyboard, route, width, canvas;
   ULONGLONG lastPaint;
   void (*travel)(void);
   void (*invite)(int, int);
@@ -152,6 +156,8 @@ static void refreshHomeAt(int force, const RECT *position) {
     route += 8;
   if (e->active && e->draft.decor.yard)
     route += 16;
+  v->ui.dockPaused = !dockFits(h->desk.world.area, canvasWidth(h));
+  route += 32 * h->prefs.dock + 128 * v->ui.dockPaused;
   if (route != v->route) {
     for (HomeControl k = HC_PREVIOUS_ROOM; k <= HC_NEXT_ROOM; k++) {
       if (!doors && GetFocus() == v->button[k])
@@ -167,6 +173,14 @@ static void refreshHomeAt(int force, const RECT *position) {
                               : L"Rooms");
     EnableWindow(v->button[HC_ROOMS], !h->trip.active);
     EnableWindow(v->button[HC_PANEL], !v->map.page);
+    SetWindowText(v->button[HC_DOCK],
+                  v->ui.dockPaused
+                      ? (h->prefs.dock ? L"Undock panel (docking paused)"
+                                       : L"Dock needs a wider screen")
+                  : h->prefs.dock ? L"Undock panel (Shift to switch sides)"
+                                  : L"Dock panel on right (Shift for left)");
+    EnableWindow(v->button[HC_DOCK], !planningHome() && !h->trip.active &&
+                                         (!v->ui.dockPaused || h->prefs.dock));
     SetWindowText(v->button[HC_EDIT], e->active ? L"Undo" : L"Decorate");
     SetWindowText(v->button[HC_PANEL],
                   e->active ? L"Reset" : L"Open control panel");
@@ -213,10 +227,12 @@ static void homeRegion(HDC dc, int x, int y) {
                                         .biPlanes = 1,
                                         .biBitCount = 32,
                                         .biCompression = BI_RGB};
-  int s = house.scale, w = canvasWidth(house.home);
+  float s = house.scale;
+  int w = canvasWidth(house.home);
   SetStretchBltMode(dc, COLORONCOLOR);
-  StretchDIBits(dc, -x * s, -y * s, w * s, HOME_H * s, 0, 0, 2 * w, 2 * HOME_H,
-                homeImage, &bitmap, DIB_RGB_COLORS, SRCCOPY);
+  StretchDIBits(dc, -homePixel(x, s), -homePixel(y, s), homePixel(w, s),
+                homePixel(HOME_H, s), 0, 0, 2 * w, 2 * HOME_H, homeImage,
+                &bitmap, DIB_RGB_COLORS, SRCCOPY);
   if (house.editor.active) {
     bitmap.bmiHeader.biWidth = PICKER_W;
     bitmap.bmiHeader.biHeight = -HOME_H;
@@ -234,6 +250,23 @@ static int roomScale(RECT work) {
     s--;
   return s;
 }
+static int dockable(void) {
+  return homeVisible() && panelVisible() && !planningHome() &&
+         house.home->family.adopted &&
+         dockFits(house.home->desk.world.area, homeWidth());
+}
+static DockSide attachedSide(void) {
+  if (house.movingPanel || !house.home || !house.home->prefs.dock ||
+      !dockable())
+    return DOCK_FREE;
+  return (DockSide)house.home->prefs.dock;
+}
+static void homeButtonPos(HWND button, ButtonRect b, float s) {
+  int x = homePixel(b.x, s), y = homePixel(b.y, s);
+  SetWindowPos(button, NULL, x, y, homePixel(b.x + b.w, s) - x,
+               homePixel(b.y + b.h, s) - y,
+               SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+}
 // Keep the take-off point on the selected display. In All screens mode
 // Home shares the primary work area with the panel and toys.
 static void fitHome(const RECT *preferred) {
@@ -242,43 +275,39 @@ static void fitHome(const RECT *preferred) {
     return;
   Box work = house.home->desk.world.area;
   RECT a = {(LONG)work.x, (LONG)work.y, (LONG)work.r, (LONG)work.b};
-  int s = roomScale(a);
-  int x = clamp(preferred ? preferred->left : r.left, a.left,
-                a.right - homeWidth() * s),
-      y = clamp(preferred ? preferred->top : r.top, a.top,
-                a.bottom - HOME_H * s);
+  const RECT *pos = preferred ? preferred : &r;
+  HomeLayout fit = homeLayout(work, pos->left, pos->top, homeWidth(),
+                              roomScale(a), attachedSide());
   int canvas = canvasWidth(house.home);
-  int layout = s != house.scale || canvas != house.canvas;
-  if (!layout && house.width == homeWidth() && x == r.left && y == r.top &&
-      r.right - r.left == homeWidth() * s && r.bottom - r.top == HOME_H * s)
+  int layout = fit.scale != house.scale || canvas != house.canvas;
+  if (fit.panelScale)
+    positionPanel(fit.panelX, fit.panelY, fit.panelScale);
+  if (!layout && house.width == homeWidth() && fit.x == r.left &&
+      fit.y == r.top && r.right - r.left == fit.w && r.bottom - r.top == fit.h)
     return;
-  house.scale = s;
+  house.scale = fit.scale;
   house.width = homeWidth();
   house.canvas = canvas;
   // Opening the picker usually just adds a strip beside the room. Only
   // reposition its hundreds of hit targets if the room or scale changed.
   if (layout) {
-    for (HomeControl k = HC_TRAVEL; k < HC_COUNT; k++) {
-      ButtonRect b = homeButtons[k];
-      SetWindowPos(house.button[k], NULL, b.x * s, b.y * s, b.w * s, b.h * s,
-                   SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
-    }
+    for (HomeControl k = HC_TRAVEL; k < HC_COUNT; k++)
+      homeButtonPos(house.button[k], homeButtons[k], fit.scale);
     for (int k = EC_FIRST; k < EC_COUNT; k++) {
       ButtonRect b = editButton((EditControl)k);
       b.x += wing(&house.home->decor);
-      SetWindowPos(house.swatch[k], NULL, b.x * s, b.y * s, b.w * s, b.h * s,
-                   SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+      homeButtonPos(house.swatch[k], b, fit.scale);
     }
-    for (MapControl k = MC_FIRST; k < MC_COUNT; k++) {
-      ButtonRect b = mapButton(house.home, k);
-      SetWindowPos(house.roomButtons[k], NULL, b.x * s, b.y * s, b.w * s,
-                   b.h * s, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
-    }
+    for (MapControl k = MC_FIRST; k < MC_COUNT; k++)
+      homeButtonPos(house.roomButtons[k], mapButton(house.home, k), fit.scale);
   }
-  SetWindowPos(house.hwnd, NULL, x, y, homeWidth() * s, HOME_H * s,
+  house.placingHome = 1;
+  SetWindowPos(house.hwnd, NULL, fit.x, fit.y, fit.w, fit.h,
                SWP_NOZORDER | SWP_NOACTIVATE);
+  house.placingHome = 0;
   house.lastPaint = 0;
 }
+#include "win_dock.h"
 static void openHome(void) {
   ShowWindow(house.hwnd, IsIconic(house.hwnd) ? SW_RESTORE : SW_SHOW);
   fitHome(NULL);
@@ -332,6 +361,7 @@ static void openBook(EditControl c) {
 // then synchronize any changes to the controls and meters.
 static void restoreCarePanel(void) {
   ShowWindow(controls.hwnd, SW_SHOWNOACTIVATE);
+  fitDockedPanel();
   RedrawWindow(controls.hwnd, NULL, NULL,
                RDW_INVALIDATE | RDW_NOCHILDREN | RDW_UPDATENOW);
   refreshPanel(0, 1);
@@ -529,6 +559,18 @@ static LRESULT CALLBACK homeEvents(HWND h, UINT message, WPARAM key,
     else
       openPanel();
     return 0;
+  case WM_ACTIVATE:
+    if (LOWORD(key) != WA_INACTIVE && !HIWORD(key))
+      raisePartner(h);
+    break;
+  case WM_MOVING:
+    if (moveHomeGroup((RECT *)data))
+      return TRUE;
+    break;
+  case WM_MOVE:
+    if (!v->placingHome)
+      moveHomeGroup(NULL);
+    break;
   case WM_SIZE:
   case WM_SETTINGCHANGE:
   case WM_DISPLAYCHANGE:
@@ -558,7 +600,7 @@ static LRESULT CALLBACK homeEvents(HWND h, UINT message, WPARAM key,
     ScreenToClient(h, &pt);
     int x = pt.x / v->scale, y = pt.y / v->scale;
     HomeControl k = homeControlAt(x, y);
-    if (k >= HC_PREVIOUS_ROOM && !IsWindowVisible(v->button[k]))
+    if (roomArrow(k) && !IsWindowVisible(v->button[k]))
       k = HC_NONE;
     return y < ROOM_TOP && !k &&
                    !(v->editor.active && editAt(&v->editor, x, y)) &&
@@ -697,6 +739,8 @@ static LRESULT CALLBACK homeEvents(HWND h, UINT message, WPARAM key,
       v->travel();
     else if (k == HC_PANEL)
       openPanel();
+    else if (k == HC_DOCK)
+      togglePanelDock();
     else if (k == HC_MINIMIZE && !v->home->trip.active)
       ShowWindow(h, SW_MINIMIZE);
     return 0;
@@ -1023,16 +1067,16 @@ static int createHomeWindow(HINSTANCE instance, const Home *home,
     return 0;
   setWindowIcons(v->hwnd);
   static const WCHAR *const labels[HC_COUNT] = {
-      L"",         L"Let Out", L"Open control panel", L"Minimize Deskies Home",
-      L"Decorate", L"Rooms",   L"Previous room",      L"Next room"};
+      L"",          L"Let Out", L"Open control panel", L"Minimize Deskies Home",
+      L"Decorate",  L"Rooms",   L"Previous room",      L"Next room",
+      L"Dock panel"};
   for (HomeControl k = HC_TRAVEL; k < HC_COUNT; k++) {
     ButtonRect b = homeButtons[k];
-    v->button[k] =
-        CreateWindowEx(0, L"BUTTON", labels[k],
-                       WS_CHILD | (k >= HC_PREVIOUS_ROOM ? 0 : WS_VISIBLE) |
-                           BS_OWNERDRAW | WS_TABSTOP,
-                       b.x * s, b.y * s, b.w * s, b.h * s, v->hwnd,
-                       (HMENU)(UINT_PTR)(HOME_BUTTON_ID + k), instance, NULL);
+    v->button[k] = CreateWindowEx(
+        0, L"BUTTON", labels[k],
+        WS_CHILD | (roomArrow(k) ? 0 : WS_VISIBLE) | BS_OWNERDRAW | WS_TABSTOP,
+        b.x * s, b.y * s, b.w * s, b.h * s, v->hwnd,
+        (HMENU)(UINT_PTR)(HOME_BUTTON_ID + k), instance, NULL);
     if (!v->button[k])
       return 0;
   }
@@ -1123,6 +1167,7 @@ static int createHomeWindow(HINSTANCE instance, const Home *home,
   drawHomeWindow();
   if (home->indoors && home->family.adopted) {
     ShowWindow(v->hwnd, SW_SHOWNOACTIVATE);
+    fitDockedPanel();
     refreshHome(1);
   }
   return 1;

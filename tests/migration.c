@@ -250,7 +250,50 @@ static void fromV13(void) {
   puts("PASS v0.12.11 in both orders, original names, independent renames, "
        "pins, portraits, care and a 66-pet meal");
 }
+// The v0.12.14 encoder (a52f7f4) wrote the v13 fixture back with four
+// independent nicknames. No room, care, meal or desktop setting should
+// move when adding the one-byte docking preference.
+static void fromV14(void) {
+  uint8_t data[HOME_V14_SIZE];
+  FILE *f = fopen("tests/fixtures/deskies-v14.bin", "rb");
+  assert(f && fread(data, sizeof data, 1, f) == 1 && fgetc(f) == EOF);
+  fclose(f);
+  assert(data[7] == 14 && data[PROFILE_SIZE + 7] == 14);
+  for (int active = 0; active < 2; active++) {
+    h = (Home){.desk.world = world, .prefs.dock = DOCK_LEFT};
+    assert(decodeSession(data, sizeof data, &h, &lead) == RECORD_OK);
+    assert(h.freePlay == active && h.prefs.dock == DOCK_FREE);
+    for (int side = DOCK_RIGHT; side <= DOCK_LEFT; side++) {
+      h.prefs.dock = side;
+      reload();
+      assert(h.prefs.dock == side && record.bytes[DOCK_AT] == side);
+      uint8_t check[DOCK_AT];
+      memcpy(check, record.bytes, sizeof check);
+      check[7] = check[PROFILE_SIZE + 7] = 14;
+      assert(!memcmp(check, data, sizeof check));
+      switchGame();
+      reload();
+      assert(h.prefs.dock == side && h.freePlay != active &&
+             !strcmp(petName(&h.progress, PETER),
+                     active ? "Mr. Pickles" : "Sir Paws"));
+      switchGame();
+    }
+    h.prefs.dock = DOCK_FREE;
+    reload();
+    assert(!h.prefs.dock);
+    h.prefs.dock = DOCK_LEFT + 1;
+    assert(!encodeSession(&record, &h, &lead));
+    uint8_t tmp[PROFILE_SIZE];
+    memcpy(tmp, data, sizeof tmp);
+    memcpy(data, data + sizeof tmp, sizeof tmp);
+    memcpy(data + sizeof tmp, tmp, sizeof tmp);
+    put32(data + sizeof data - 4, checksumBytes(data, sizeof data - 4));
+  }
+  puts("PASS v0.12.14 in either order, every profile byte preserved, "
+       "dock left, right and off across modes and restarts");
+}
 int main(void) {
+  fromV14();
   fromV13();
   fromV12();
   FILE *f = fopen("tests/fixtures/deskies-v11.bin", "rb");

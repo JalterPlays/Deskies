@@ -350,6 +350,12 @@ static int checkpoint(void) {
     controls.ui.notice = NULL;
   return ok;
 }
+static void saveDockSide(DockSide side) {
+  if (home.prefs.dock != side) {
+    home.prefs.dock = side;
+    checkpoint();
+  }
+}
 // Clock ticks, reopening a save and bond rewards all use the same path.
 // Compare stages before applying the change so a bond-based birthday is
 // visible even if the subsequent timer tick is in the same second.
@@ -616,6 +622,7 @@ static void fromProgress(int k) {
       if (first) {
         placeControls();
         ShowWindow(house.hwnd, SW_SHOWNOACTIVATE);
+        fitDockedPanel();
         refreshHome(1);
       }
       paintAll();

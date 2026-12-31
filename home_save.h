@@ -258,6 +258,7 @@ static inline int encodeSession(SessionRecord *out, const Home *h,
   d[SOCIAL_PREF_AT] = h->prefs.manualPairs;
   d[PERFORMANCE_AT] = h->prefs.performance;
   d[LIMIT_AT] = h->prefs.maxOut;
+  d[DOCK_AT] = h->prefs.dock;
   put32(d + SESSION_CHECK, checksumBytes(d, SESSION_CHECK));
   return 1;
 }
@@ -422,6 +423,7 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
                     : d[7] == 11              ? HOME_V11_SIZE
                     : d[7] == 12              ? HOME_V12_SIZE
                     : d[7] == 13              ? HOME_V13_SIZE
+                    : d[7] == 14              ? HOME_V14_SIZE
                     : d[7] == SESSION_VERSION ? SESSION_SIZE
                                               : 0;
   if (n != expected || take32(d + 88) > 1 ||
@@ -462,6 +464,8 @@ static inline RecordStatus decodeSession(const uint8_t *d, size_t n, Home *h,
       next.prefs.manualPairs = settings[0];
       next.prefs.performance = settings[1];
       next.prefs.maxOut = settings[2];
+      if (d[7] >= 15)
+        next.prefs.dock = settings[3];
       if (next.prefs.maxOut > savedPets(d[7]))
         return RECORD_INVALID;
     }
