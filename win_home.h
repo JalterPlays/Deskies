@@ -561,7 +561,7 @@ static LRESULT CALLBACK homeEvents(HWND h, UINT message, WPARAM key,
     return 0;
   case WM_ACTIVATE:
     if (LOWORD(key) != WA_INACTIVE && !HIWORD(key))
-      raisePartner(h);
+      raiseDeskiesWindow(h);
     break;
   case WM_MOVING:
     if (moveHomeGroup((RECT *)data))

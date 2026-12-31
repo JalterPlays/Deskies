@@ -62,6 +62,62 @@ static int climbAt(int x, int tolerance) {
   }
   return 0;
 }
+// Foreground and z-order are independent in a borderless desktop. Count
+// the two Deskies windows above our own cover, ignoring all pet overlays.
+typedef struct {
+  HWND cover;
+  int above, reached;
+} DockOrder;
+static BOOL CALLBACK countDocked(HWND w, LPARAM data) {
+  DockOrder *order = (DockOrder *)data;
+  if (w == order->cover)
+    order->reached = 1;
+  else if (!order->reached && (w == room || w == panel))
+    ++order->above;
+  return TRUE;
+}
+static int waitDockOrder(HWND cover, HWND foreground) {
+  int stable = 0, expected = foreground == cover ? 0 : 2;
+  for (int i = 0; i < 250; i++) {
+    MSG m;
+    while (PeekMessage(&m, NULL, 0, 0, PM_REMOVE)) {
+      TranslateMessage(&m);
+      DispatchMessage(&m);
+    }
+    DockOrder order = {.cover = cover};
+    if (GetForegroundWindow() == foreground &&
+        EnumWindows(countDocked, (LPARAM)&order) && order.reached &&
+        order.above == expected && alignedPanel(DOCK_RIGHT) &&
+        !((GetWindowLong(room, GWL_EXSTYLE) |
+           GetWindowLong(panel, GWL_EXSTYLE)) &
+          WS_EX_TOPMOST)) {
+      if (++stable == 5)
+        return 1;
+    } else
+      stable = 0;
+    Sleep(10);
+  }
+  return 0;
+}
+static int switchDockFocus(void) {
+  HWND cover = CreateWindowW(L"STATIC", L"Deskies focus test", WS_POPUP, 1280,
+                             0, 1280, 800, NULL, NULL, NULL, NULL);
+  if (!cover)
+    return 0;
+  int ok = 1;
+  for (int i = 0; i < 2 && ok; i++) {
+    HWND target = i ? panel : room;
+    SetWindowPos(cover, HWND_TOP, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SetForegroundWindow(cover);
+    SendMessage(room, WM_SETTINGCHANGE, 0, 0);
+    ok = waitDockOrder(cover, cover);
+    SetForegroundWindow(target);
+    ok = ok && waitDockOrder(cover, target);
+  }
+  DestroyWindow(cover);
+  return ok;
+}
 static int verifyDisplays(void) {
   int rc = 1;
   HANDLE event = CreateEventW(NULL, TRUE, FALSE, L"Local\\DeskiesTestUnplug");
@@ -90,6 +146,9 @@ static int verifyDisplays(void) {
   CHECK(quit() && launchApp(0, fixture));
   click(panel, OPEN_HOME);
   CHECK(layout(1, 0));
+  CHECK(switchDockFocus());
+  puts("PASS either docked window brings up the pair and a borderless app "
+       "keeps focus during layout changes");
   click(room, DOCK_PANEL);
   puts(
       "PASS selected screen, docked Home, panel and toys, disconnect fallback, "

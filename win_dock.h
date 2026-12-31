@@ -17,11 +17,16 @@ static void panelHidden(void) {
     PostMessage(house.hwnd, WM_APP + 2, 0, 0);
 }
 
-// Put the partner immediately below the activated window, never topmost.
-static void raisePartner(HWND active) {
+// Focus can arrive before a borderless window rises above other apps.
+// Raise only the current foreground window within the normal band.
+// Neither this nor placing the partner underneath should take focus.
+static void raiseDeskiesWindow(HWND active) {
+  UINT flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+  if (GetForegroundWindow() == active)
+    SetWindowPos(active, HWND_TOP, 0, 0, 0, 0, flags);
   if (attachedSide())
     SetWindowPos(active == house.hwnd ? controls.hwnd : house.hwnd, active, 0,
-                 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+                 0, 0, 0, flags);
 }
 
 static void togglePanelDock(void) {
@@ -47,7 +52,7 @@ static void togglePanelDock(void) {
         fitHome(&r);
       } else
         fitHome(NULL);
-      raisePartner(house.hwnd);
+      raiseDeskiesWindow(house.hwnd);
     } else
       openPanel();
   } else {

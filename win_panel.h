@@ -934,7 +934,7 @@ static void shapePanel(PanelWindow *v, int s) {
 // nearest its own position, even when the pet stays on another screen.
 static int fitDockedPanel(void);
 static void panelDrag(UINT message, RECT *proposed);
-static void raisePartner(HWND active);
+static void raiseDeskiesWindow(HWND active);
 static void panelHidden(void);
 static void positionPanel(int x, int y, int s) {
   PanelWindow *v = &controls;
@@ -997,7 +997,7 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
     break;
   case WM_ACTIVATE:
     if (LOWORD(key) != WA_INACTIVE && !HIWORD(key))
-      raisePartner(h);
+      raiseDeskiesWindow(h);
     break;
   case WM_SHOWWINDOW:
     if (!key)
