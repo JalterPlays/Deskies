@@ -28,16 +28,19 @@ static float ease(int n, int a, int b) {
   float f = clamp((n - a) / (float)(b - a), 0, 1);
   return f * f * (3 - 2 * f);
 }
+// Follow the actual controls when the Home toolbar or care panel changes.
+static Key controlCenter(int frame, int left, int top, ButtonRect b) {
+  return (Key){frame, left + 2 * b.x + b.w, top + 2 * b.y + b.h};
+}
 static Key swatchCenter(int frame, EditControl id) {
-  ButtonRect b = editButton(id);
-  return (Key){frame, LEFT + 2 * b.x + b.w, TOP + 2 * b.y + b.h};
+  return controlCenter(frame, LEFT, TOP, editButton(id));
 }
 static Point cursorPosition(int n) {
   const Key keys[] = {
       {0, 760, 590},
       {6, 760, 590},
-      {EDIT - 4, 414, 92},
-      {EDIT + 4, 414, 92},
+      controlCenter(EDIT - 4, LEFT, TOP, homeButtons[HC_EDIT]),
+      controlCenter(EDIT + 4, LEFT, TOP, homeButtons[HC_EDIT]),
       swatchCenter(ADD_SOFA - 5, swatchFor(FURNITURE, SOFA)),
       swatchCenter(ADD_SOFA + 5, swatchFor(FURNITURE, SOFA)),
       swatchCenter(ADD_TOWER - 5, swatchFor(FURNITURE, CAT_TOWER)),
@@ -50,8 +53,8 @@ static Point cursorPosition(int n) {
       {DEMO_DOZE + 4, 186, 533},
       {DEMO_DOZE + 24, 763, 610},
       {WAKE - 25, 763, 610},
-      {WAKE - 6, 880, 543},
-      {WAKE + 5, 880, 543},
+      controlCenter(WAKE - 6, PX, PY, buttons[UI_BED]),
+      controlCenter(WAKE + 5, PX, PY, buttons[UI_BED]),
       {WAKE + 18, 763, 610},
       {HIDE - 31, 763, 610},
       {HIDE - 9, 434, 554},
