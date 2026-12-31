@@ -22,7 +22,7 @@ typedef struct {
   PanelImage previous;
   int scale, keyboard, typingQuery, sleeping, laser, clearing, settingOut,
       route;
-  int lastValue[3], lastSpecies;
+  int lastValue[3], lastSpecies, lastCushion;
   PanelPage shownPage;
   unsigned shownRoster, shownFilter, shownCard;
   char shownQuery[sizeof(((PanelState *)0)->petQuery)];
@@ -168,6 +168,20 @@ static void changedPetName(PanelWindow *v) {
   EnableWindow(v->row[PC_NAME_SAVE], !v->ui.rename.issue);
   v->lastPaint = 0;
 }
+static void kitDescription(WCHAR text[80], Control k, const Pet *p,
+                           const Toys *t, int style) {
+  if (k == UI_BED && sleeping(p)) {
+    wcscpy(text, L"Wake up");
+    return;
+  }
+  WCHAR item[32];
+  toWide(item, 32, kitName(p->species, k, style));
+  const WCHAR *action = k == UI_BALL        ? L"Toss"
+                        : k == UI_BED       ? L"Send to bed"
+                        : t->focus == LASER ? L"Stop chase"
+                                            : L"Chase";
+  swprintf(text, 80, L"%ls - %ls", action, item);
+}
 static void mealDescription(WCHAR text[80], const PanelState *ui, const Pet *p,
                             const Toys *t) {
   Species id = mealPet(t, p->species);
@@ -193,6 +207,9 @@ static void syncProgressControls(PanelWindow *v) {
       Species id = k == PC_GUIDE_RENAME ? ui->guide : v->pet->species;
       toWide(name, 32, petName(&ui->progress, id));
       swprintf(text, 64, L"Rename %ls (F2)", name);
+    } else if (k == PC_GUIDE_KIT) {
+      wcscpy(text, ui->previewKit ? L"Show pet info (K)"
+                                  : L"Show toy, bed and chase kit (K)");
     } else if (k == PC_NAME_DEFAULT) {
       toWide(name, 32, pets[ui->rename.pet].name);
       swprintf(text, 64, L"Use default name - %ls", name);
@@ -320,7 +337,7 @@ static void syncProgressControls(PanelWindow *v) {
     else if (k == PC_MEAL)
       mealDescription(text, ui, v->pet, v->toys);
     else if (k == PC_BALL)
-      wcscpy(text, L"Toss ball");
+      kitDescription(text, UI_BALL, v->pet, v->toys, 0);
     else if (k == PC_TO_GOALS)
       wcscpy(text, ui->freePlay ? L"Customize" : L"View goals");
     else if (k == PC_FRIENDSHIP)
@@ -594,14 +611,22 @@ static void refreshPanel(double dt, int force) {
   }
   int clearing = hasObjects(v->toys);
   int settingOut = setupAction(v->toys);
-  if (v->sleeping != asleep) {
-    v->sleeping = asleep;
-    SetWindowText(v->button[UI_BED], asleep ? L"Wake up" : L"Send to bed");
+  int switched = v->lastSpecies != (int)v->pet->species;
+  WCHAR item[80];
+  if (switched) {
+    kitDescription(item, UI_BALL, v->pet, v->toys, 0);
+    SetWindowText(v->button[UI_BALL], item);
   }
-  if (v->laser != laser) {
+  if (switched || v->sleeping != asleep || v->lastCushion != v->ui.cushion) {
+    v->sleeping = asleep;
+    v->lastCushion = v->ui.cushion;
+    kitDescription(item, UI_BED, v->pet, v->toys, v->ui.cushion);
+    SetWindowText(v->button[UI_BED], item);
+  }
+  if (switched || v->laser != laser) {
     v->laser = laser;
-    SetWindowText(v->button[UI_LASER],
-                  laser ? L"Stop laser" : L"Laser pointer");
+    kitDescription(item, UI_LASER, v->pet, v->toys, 0);
+    SetWindowText(v->button[UI_LASER], item);
   }
   if (v->clearing != clearing) {
     v->clearing = clearing;
@@ -639,7 +664,8 @@ static void refreshPanel(double dt, int force) {
     changed = 1;
   }
   if (v->ui.page == GUIDE_PAGE) {
-    unsigned card = v->ui.guide * COAT_COUNT + v->ui.previewCoat;
+    unsigned card =
+        (v->ui.guide * COAT_COUNT + v->ui.previewCoat) * 2 + v->ui.previewKit;
     if (v->shownCard != card) {
       v->shownCard = card;
       changed = 1;
@@ -735,10 +761,20 @@ static void refreshPanel(double dt, int force) {
       toWide(trick, 24, pets[card].trick);
       WCHAR movement[16];
       toWide(movement, 16, movementName(card));
-      swprintf(title, 192,
-               L"Deskies - Guide | %ls | %ls | %ls | Trick %ls | Snack %ls | "
-               L"Game %ls | Likes %ls | %ls",
-               name, animal, coat, trick, snack, game, piece, movement);
+      if (v->ui.previewKit) {
+        WCHAR toy[24], bed[24], lure[24];
+        toWide(toy, 24, petKit[card].toy);
+        toWide(bed, 24, petKit[card].bed);
+        toWide(lure, 24, petKit[card].lure);
+        swprintf(title, 192,
+                 L"Deskies - Guide | %ls | %ls | %ls | Toss %ls | Bed %ls | "
+                 L"Chase %ls",
+                 name, animal, coat, toy, bed, lure);
+      } else
+        swprintf(title, 192,
+                 L"Deskies - Guide | %ls | %ls | %ls | Trick %ls | Snack %ls | "
+                 L"Game %ls | Likes %ls | %ls",
+                 name, animal, coat, trick, snack, game, piece, movement);
     } else if (v->ui.page == TOGETHER_PAGE) {
       PairPanel *duo = &v->ui.pair;
       WCHAR left[16], right[16], activity[40];
@@ -1140,6 +1176,11 @@ static int panelKey(MSG *message) {
       return 0;
     }
   }
+  if (ui->page == GUIDE_PAGE && vk == 'K' && controls.progressAction) {
+    if (!(message->lParam & (1u << 30)))
+      controls.progressAction(PC_GUIDE_KIT);
+    return 1;
+  }
   if (ui->page == GUIDE_PAGE && controls.rosterAction) {
     int k = vk == VK_ESCAPE                      ? GC_BACK
             : vk == VK_LEFT || vk == VK_PRIOR    ? GC_PREV
@@ -1328,9 +1369,9 @@ static int createPanel(HINSTANCE instance, World *world, const Pet *pet,
   shapePanel(v, s);
   static const WCHAR *const labels[UI_COUNT] = {L"",
                                                 L"Fill food bowl",
-                                                L"Toss ball",
+                                                L"Toss toy",
                                                 L"Send to bed",
-                                                L"Laser pointer",
+                                                L"Chase lure",
                                                 L"Put everything away",
                                                 L"Pet Mochi",
                                                 L"Minimize panel",

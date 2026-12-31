@@ -344,6 +344,10 @@ static void editorMode(EditControl action) {
       return;
     e->species = v->pet->species;
     e->coat = v->pet->coat;
+    WCHAR bed[32], label[64];
+    toWide(bed, 32, petKit[e->species].bed);
+    swprintf(label, 64, L"Pet bed - %ls", bed);
+    SetWindowText(v->swatch[swatchFor(CUSHION, 0)], label);
     // Opening the wider editor can push Home away from the right edge.
     // Restore its old position unless the user moves the editor themselves.
     v->restorePosition = GetWindowRect(v->hwnd, &v->beforeEdit);

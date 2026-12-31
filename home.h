@@ -289,9 +289,9 @@ static inline int updateTrip(Home *h, Pet *p, RoomView view, float dt) {
   // remains visible throughout both jumps. The desk is visible on the way in.
   for (float left = dt; left > 0; left -= .008f) {
     float d = fminf(left, .008f);
-    advanceObjects(&h->room.world, &h->room.toys, d);
+    advanceObjects(&h->room.world, &h->room.toys, p->species, d);
     if (!h->indoors)
-      advanceObjects(&h->desk.world, &h->desk.toys, d);
+      advanceObjects(&h->desk.world, &h->desk.toys, p->species, d);
   }
   j->time += dt;
   p->time += dt;
@@ -352,8 +352,8 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
   if (t->round.total)
     serveNext(h, p);
   updatePairs(h, p, dt);
+  advanceObjects(&s->world, t, layerOwner(h, p, t, BALL)->species, dt);
   if (h->indoors && visiting(p)) {
-    advanceObjects(&s->world, &s->toys, dt);
     visitStep(h, p, dt, 0);
     if (h->rooms.guests && h->family.company)
       advanceFriends(h, p, dt);
@@ -367,11 +367,9 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
     return NO_GOAL;
   }
   Layer manual = t->independent ? CAT : t->focus;
-  int food = t->food, hits = t->hits, pounced = t->hasPounced;
-  if (p->pair.pose)
-    advanceObjects(&s->world, t, dt);
-  else
-    advance(&s->world, t, p, dt);
+  int food = t->food, hits = t->hits;
+  if (!p->pair.pose)
+    advancePet(&s->world, t, p, dt);
   Goal goal = NO_GOAL;
   if (p->activity == BONDING &&
       p->bondPlay.played >= bondDuration(p->bondPlay.kind)) {
@@ -385,7 +383,7 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
     goal = GOAL_MEAL;
   else if (manual == BALL && !hits && t->hits)
     goal = GOAL_BALL;
-  else if (manual == LASER && !pounced && t->hasPounced)
+  else if (manual == LASER && !hits && t->hits)
     goal = GOAL_LASER;
   else if (manual == BED && t->inBed && p->activity == NAP)
     goal = GOAL_BED;
@@ -395,7 +393,7 @@ static inline Goal advanceSpace(Home *h, Pet *p, float dt) {
     exploreRooms(h, p);
   }
   if (!h->indoors)
-    advanceObjects(&h->room.world, &h->room.toys, dt);
+    advanceObjects(&h->room.world, &h->room.toys, p->species, dt);
   if (h->family.company && (!h->indoors || h->rooms.guests))
     advanceFriends(h, p, dt);
   if (t->round.total)

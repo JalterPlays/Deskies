@@ -488,7 +488,7 @@ static inline Movable furnishingAt(const RoomEditor *e, int x, int y) {
   const Decor *d = &e->draft.decor;
   for (int k = BALL; k >= BED; k--) {
     const Item *a = &e->draft.room.toys.items[k];
-    int height = k == BED ? 72 : k == BOWL ? 58 : 44;
+    int height = k == BED ? BED_HEIGHT * 3 : k == BOWL ? 58 : 45;
     if (k == BOWL && e->draft.room.toys.food)
       height = FULL_BOWL_HEIGHT * 3;
     if (a->visible && fabsf(a->x - x) <= halfWidth((Layer)k) * 3 &&

@@ -86,7 +86,7 @@ int main(void) {
       waitFor(TOSS, L"Speed -30% | Jump height -40% | Active energy use +50%"));
   click(panel, TOSS);
   click(panel, DONE);
-  CHECK(waitFor(WEIGHT, L"Playing ball"));
+  CHECK(waitFor(WEIGHT, L"Toy time!"));
   CHECK(quit());
   puts("PASS speed, jump and effort after switching and relaunch, playing ball "
        "from "

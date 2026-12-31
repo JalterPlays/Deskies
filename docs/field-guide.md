@@ -1,10 +1,12 @@
 # The Deskies field guide
 
-[Back to Deskies](../README.md) · [Homes and activities](home-guide.md) · [All 198 coats](coats-198.png)
+[Back to Deskies](../README.md) · [Homes and activities](home-guide.md) · [All 198 coats](coats-198.png) · [Toys, beds and lures](pet-kits.md)
 
 [Classic](#classic) · [Farm](#farm) · [Wild](#wild) · [Legends](#legends) · [Pals](#pals) · [Safari](#safari) · [Grove](#grove) · [Beyond](#beyond) · [River](#river)
 
 In **Pets**, type a name, breed or group. Try `monkeys`, `snakes`, `farm animals` or `mythical creatures`. Right-click a match or press **F1** to watch a trick and preview all three coats. Use **Settings → Customize** to keep a coat.
+
+Open **Kit** in the Guide or press **K** to see what each pet can toss, sleep in and chase. Use the arrow buttons to compare animals. **K** returns to the regular card. [See all 66 sets side by side](pet-kits.png).
 
 The tables below use the original names. Click an owned pet’s name in the **Guide** or press **F2** to rename it. You can still search for either name. [See how to rename or restore a pet](../README.md#rename-a-deskie).
 

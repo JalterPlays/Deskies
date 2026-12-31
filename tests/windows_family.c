@@ -35,6 +35,7 @@ enum {
   DEFAULT_NAME = 826,
   CANCEL_NAME = 827,
   SAVE_NAME = 828,
+  GUIDE_KIT = 829,
   FOOD = 201,
   ROOMS = 305,
   MAP = 700
@@ -435,17 +436,28 @@ int main(int argc, char **argv) {
   click(panel, OPEN_GUIDE);
   CHECK(waitTitle("Guide | Mochi") && shown(panel, GUIDE_NEXT) &&
         label(panel, GUIDE_PICK, L"Care for Mochi"));
+  CHECK(shown(panel, GUIDE_KIT));
+  click(panel, GUIDE_KIT);
+  CHECK(waitTitle("Toss Yarn ball | Bed Cat basket | Chase Silk moth") &&
+        label(panel, GUIDE_KIT, L"Show pet info (K)"));
   for (int i = 0; i < PET_COUNT; i++) {
     int id = rosterOrder[i];
     char expected[48];
     snprintf(expected, sizeof expected, "Guide | %s |", pets[id].name);
     CHECK(waitTitle(expected) && !shown(panel, CONFIRM_ADOPTION) &&
           !shown(panel, FIND_PET));
+    char gear[94];
+    snprintf(gear, sizeof gear, "Toss %s | Bed %s | Chase %s", petKit[id].toy,
+             petKit[id].bed, petKit[id].lure);
+    CHECK(waitTitle(gear));
     for (int coat = 0; coat < COAT_COUNT; coat++)
       CHECK(shown(panel, GUIDE_COAT + coat));
     click(panel, GUIDE_NEXT);
   }
   CHECK(waitTitle("Guide | Mochi"));
+  press(panel, 'K');
+  CHECK(waitTitle("Snack Tuna roll") &&
+        label(panel, GUIDE_KIT, L"Show toy, bed and chase kit (K)"));
   press(panel, VK_LEFT);
   CHECK(waitTitle("Cavalier King Charles Spaniel | Ruby"));
   click(panel, GUIDE_COAT + 1);
@@ -637,7 +649,7 @@ int main(int argc, char **argv) {
   click(panel, CHOOSE + MAPLE);
   CHECK(waitTitle("Maple") && visibleFriends(EVERY_PET ^ petBit(MAPLE)));
   click(panel, 202);
-  CHECK(waitTitle("Stolen ball!"));
+  CHECK(waitTitle("Stolen cone!"));
   puts("PASS click a friend to change lead in place, shared toys, corgi fetch "
        "and fox theft");
   click(panel, TRAVEL);

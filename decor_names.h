@@ -31,7 +31,7 @@ static const char *const finishName[DECOR_ROWS][FURNITURE_COUNT] = {
      "Waterfall",     "Fossil dig",    "Treasure chest",  "Play barn",
      "Clamshell",     "Koi bridge",    "Potion pot",      "Bamboo fountain",
      "Exercise wheel"},
-    {"Lavender",     "Strawberry",  "Water lily",     "Moon cloud",
+    {"Pet bed",      "Strawberry",  "Water lily",     "Moon cloud",
      "Honey basket", "Polar bear",  "Pearl shell",    "Headphones",
      "Petal leaf",   "Royal crown", "Cherry blossom", "Mushroom cap",
      "Game pad",     "Circus tent", "Space helmet",   "Cupcake",

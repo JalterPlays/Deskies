@@ -1,5 +1,5 @@
 #pragma once
-#include "decor.h"
+#include "decor_names.h"
 #include "toys.h"
 #include "updates.h"
 #include "preferences.h"
@@ -155,6 +155,7 @@ enum {
   PC_NAME_DEFAULT,
   PC_NAME_CANCEL,
   PC_NAME_SAVE,
+  PC_GUIDE_KIT,
   PAGE_ROW_COUNT
 };
 static inline int petPage(Species id) { return petRow(id) / ROSTER_ROWS; }
@@ -229,6 +230,8 @@ static inline ButtonRect pageRect(int k) {
     return (ButtonRect){97, 98, 89, 21};
   if (k == PC_GUIDE_RENAME)
     return (ButtonRect){95, 28, 95, 22};
+  if (k == PC_GUIDE_KIT)
+    return (ButtonRect){9, 202, 27, 30};
   if (k == PC_NAME_DEFAULT)
     return (ButtonRect){9, 198, 178, 26};
   if (k == PC_NAME_CANCEL || k == PC_NAME_SAVE)
@@ -327,6 +330,11 @@ static inline int selected(Control action, const Toys *t, const Pet *p) {
     return 0;
   }
 }
+static inline const char *kitName(Species id, Control k, int style) {
+  if (k == UI_BED)
+    return style ? finishName[CUSHION][style] : petKit[id].bed;
+  return k == UI_BALL ? petKit[id].toy : petKit[id].lure;
+}
 static inline void playCommand(World *w, Toys *t, Pet *p, Control action) {
   if (!controlEnabled(action, t) || t->dragging || p->held)
     return;
@@ -397,7 +405,7 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
   if (p->hello > 0)
     return "Hello, friend!";
   if (t->carrying)
-    return isDog(p->species) ? "Fetch!" : "Stolen ball!";
+    return isDog(p->species) ? "Fetch!" : "Stolen cone!";
   if (p->activity == NAP)
     return "Sweet dreams";
   if (visiting(p)) {
@@ -464,13 +472,13 @@ static inline const char *activityText(const Pet *p, const Toys *t) {
   }
   switch (t->focus) {
   case BALL:
-    return "Playing ball";
+    return "Toy time!";
   case BOWL:
     return p->activity == EAT ? "Crunch, crunch!" : "Dinner time";
   case BED:
     return "Off to bed";
   case LASER:
-    return t->items[LASER].visible ? "Chasing the dot" : "Laser ready";
+    return t->items[LASER].visible ? "On the chase!" : "Move the cursor";
   default:
     break;
   }
@@ -527,6 +535,7 @@ typedef struct {
 typedef struct {
   Control hot, pressed, focus;
   int ready, indoors, travelling, capacity, freePlay;
+  int cushion; // selected room cover, zero for the current pet's bed
   PanelPage page;
   UpdateInfo update;
   int hotRow, pressedRow, focusRow;
@@ -548,6 +557,7 @@ typedef struct {
   } rename;
   PanelPage guideFrom;
   unsigned previewCoat;
+  int previewKit;
   const char *guideRoom;
   unsigned rosterPage, filter;
   char petQuery[32];
@@ -666,8 +676,9 @@ static inline int progressButton(const PanelState *ui, int k) {
   case MODE_PAGE:
     return k == PC_PROGRESSION || k == PC_FREE || k == PC_BACK;
   case GUIDE_PAGE:
-    return k == PC_GUIDE_RENAME && isPet(ui->guide) &&
-           (ui->adopted & petBit(ui->guide));
+    return isPet(ui->guide) &&
+           (k == PC_GUIDE_KIT ||
+            (k == PC_GUIDE_RENAME && (ui->adopted & petBit(ui->guide))));
   case RENAME_PAGE:
     return k == PC_NAME_DEFAULT || k == PC_NAME_CANCEL || k == PC_NAME_SAVE;
   case STYLE_PAGE:

@@ -131,8 +131,8 @@ static void starterPage(const Pet *p, const PanelState *ui) {
   progressAction(ui, PC_QUICK, "Free Play  -  All pets", 0xbfeddc);
 }
 static const char *const talents[PET_COUNT] = {
-    "Pounces on the laser dot",          "Fetches the ball for you",
-    "Does a joyful double hop",          "Runs off with the ball",
+    "Chases a silk moth",                "Brings back a fetch disc",
+    "Does a joyful double hop",          "Steals the pine cone",
     "Rolls and munches bamboo",          "Slides on a fluffy belly",
     "Flies and sneezes sparks",          "Bounds and brings it back",
     [MISO] = "Kneads with both paws",    [SKYE] = "Sings to the moon",
@@ -203,8 +203,8 @@ static void offerPage(const Pet *p, const PanelState *ui) {
   progressAction(ui, PC_CANCEL, "Back", 0xe5d5fc);
 }
 static const char *const goalLabels[GOAL_COUNT] = {
-    "Pet",       "Do a trick",  "Eat a meal",  "Hit a ball",
-    "Go to bed", "Catch laser", "Take a trip", "Use decor"};
+    "Pet",       "Do a trick", "Eat a meal",  "Hit a toy",
+    "Go to bed", "Catch lure", "Take a trip", "Use decor"};
 static void goalsPage(const Pet *p, const PanelState *ui) {
   const Progress *r = &ui->progress;
   const Growth *g = &r->pets[p->species];

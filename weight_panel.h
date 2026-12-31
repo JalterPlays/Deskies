@@ -126,6 +126,6 @@ static void weightPage(const Pet *p, const Toys *t, const PanelState *ui) {
   centeredLine(changed ? 194 : 189, second, 1, 0, OUTLINE);
   char meal[24];
   progressAction(ui, PC_MEAL, mealButton(meal, ui, p, t), 0xffdb85);
-  progressAction(ui, PC_BALL, "Toss ball", 0xffb1ac);
+  progressAction(ui, PC_BALL, "Toss toy", 0xffb1ac);
   progressAction(ui, PC_RETURN, "Done", 0xa2eaca);
 }

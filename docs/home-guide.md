@@ -1,6 +1,6 @@
 # Build a Deskies Home
 
-[Back to Deskies](../README.md) · [Pet field guide](field-guide.md) · [24 room and yard themes](room-themes.png) · [66 pet rooms](pet-rooms.png)
+[Back to Deskies](../README.md) · [Pet field guide](field-guide.md) · [Pet kits](pet-kits.md) · [24 room and yard themes](room-themes.png) · [66 pet rooms](pet-rooms.png)
 
 ## A first project with Kiko
 
@@ -23,7 +23,7 @@ Each play mode holds up to **16 rooms**, including the first living room. The 90
 | Header arrows or **Page Up / Page Down** | Go straight to the previous or next room. While your pet is on the desktop this changes which room Home displays. |
 | **+ Add** or an empty card | Browse 16 indoor themes and eight yards. **O** jumps between indoor and outdoor choices. **Pet rooms** or **P** switches to 66 personalized designs, one per Deskie. The preview is free to browse. Choose **Create room** to add it. |
 | Arrow buttons, arrow keys, scroll wheel, **1–8** | Browse pages and select a card on the visible page. You can create multiple rooms using the same theme. The app adds a number to repeated names. |
-| **Expand** | Adds 50% more floor space, a loft, a ladder and room for six furniture pieces instead of four. The rug, bed, bowl and loose ball have separate places. |
+| **Expand** | Adds 50% more floor space, a loft, a ladder and room for six furniture pieces instead of four. The rug, bed, bowl and loose toy have separate places. |
 | **Shrink** | Clears the loft and returns the room to its original width. First keep at most four pieces and move the rug, toys and furniture out of the extension. Deskies blocks the change if a placed object would be lost. |
 | **Rename** | Type up to 15 characters. Use letters A–Z, numbers, spaces, hyphens, apostrophes, exclamation marks and ampersands. Avoid a space at either end. **Ctrl+A** replaces the current name. |
 | **Copy** | Makes an independent room with the same width, decor and physical toys. It starts with an empty bowl. Pins stay with the original. |
@@ -53,7 +53,7 @@ Use the arrows at the top of the picker, the wheel or **Page Up / Page Down**. T
 | 8 · Details | Press **D** for lighting, weather, string lights, curtains, wall art and shelf ornaments. **Pet portrait** captures the current Deskie and coat so you can hang other pets’ pictures in other rooms. |
 | View | Click **View**, press **V** to cycle forward or **Shift+V** to go back. Indoor rooms have 16 animated views, yards have eight. |
 
-Drag furniture to reorder it. Select a piece and press **Delete**, click **Remove**, or right-click the piece. Drag the bed, bowl and ball onto the floor, windowsill, bench or loft. All three fit upstairs together. Drag one past the others to change their order. If the spot is tight, its neighbors slide aside. Dragging away from the loft before you let go puts the other items back.
+Drag furniture to reorder it. Select a piece and press **Delete**, click **Remove**, or right-click the piece. Drag the bed, bowl and toy onto the floor, windowsill, bench or loft. All three fit upstairs together. Drag one past the others to change their order. If the spot is tight, its neighbors slide aside. Dragging away from the loft before you let go puts the other items back.
 
 **Ctrl+Z** and **Ctrl+Y** undo and redo changes. Each drop counts as one change, including any items it moved. **Ctrl+S** or **Save layout** commits the draft. **Cancel** discards it. With a drag in progress, Esc first cancels the drag.
 
@@ -63,7 +63,7 @@ Drag furniture to reorder it. Select a piece and press **Delete**, click **Remov
 
 | Theme | View or yard | Included furniture |
 | --- | --- | --- |
-| 1. Blank canvas | Lake | Bed, bowl and ball only |
+| 1. Blank canvas | Lake | Bed, bowl and toy only |
 | 2. Farmhouse | Meadow | Hay bale + Feather nest |
 | 3. Ice lodge | Aurora | Ice rink + Fireplace |
 | 4. Lagoon | Coast | Lily pond + Bubble tube |
@@ -88,13 +88,17 @@ Drag furniture to reorder it. Select a piece and press **Delete**, click **Remov
 | 23. Sky isle | Sky isle yard | Cloud cushion + Balloon ride |
 | 24. Roof deck | Roof deck yard | Dance floor + Jukebox |
 
+## Match the bed to your Deskie
+
+In **Decorate → Classic**, choose the first bed and **Save layout**. The **Pet bed** option follows whoever uses it. Chai gets a spa tub and Peter gets a royal bed. This option takes the place of the original Lavender cushion. The other 19 styles keep the room’s design and carry a small patch showing the pet’s toy. Use a different style in each room if you like. The desktop always uses the pet’s own bed.
+
 ## The five palettes
 
 Each page contains 13 pieces and four swatches for each finish. The first rug choice removes the rug.
 
 | Palette | Walls | Floors | Bed styles | Rugs |
 | --- | --- | --- | --- | --- |
-| Classic | Rose stripe, Fern garden, Starry night, Honey bloom | Maple, Walnut, Sea glass, Checkerboard | Lavender, Strawberry, Water lily, Moon cloud | None, Sunflower, Ocean braid, Peach paws |
+| Classic | Rose stripe, Fern garden, Starry night, Honey bloom | Maple, Walnut, Sea glass, Checkerboard | Pet bed, Strawberry, Water lily, Moon cloud | None, Sunflower, Ocean braid, Peach paws |
 | Nature | Gingham, Frost, Coral shoal, Deco fans | Golden pine, Ice tiles, Beach sand, Jazz club | Honey basket, Polar bear, Pearl shell, Headphones | Picnic check, Snowflake, Sea foam, Piano keys |
 | Studio | Cabin oak, Lilac clouds, Plum flowers, Toadstools | Mossy stone, Pearl marble, Tatami, Terracotta | Petal leaf, Royal crown, Cherry blossom, Mushroom cap | Oak leaf, Rainbow, Sakura, Camp blanket |
 | Arcade | Neon grid, Big top, Star planets, Candy sprinkles | Light tiles, Boardwalk, Lunar dust, Wafer tiles | Game pad, Circus tent, Space helmet, Cupcake | High score, Ticket stub, Saturn, Candy swirl |
@@ -194,4 +198,4 @@ All 66 pets can try the same activities. Click the piece while playing in Home. 
 | Bamboo fountain | Catch a drop | Pippa |
 | Exercise wheel | Run in wheel | Niblet |
 
-[Back to the top](#build-a-deskies-home) · [Pet field guide](field-guide.md)
+[Back to the top](#build-a-deskies-home) · [Pet field guide](field-guide.md) · [Pet kits](pet-kits.md)

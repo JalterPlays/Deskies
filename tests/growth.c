@@ -155,7 +155,7 @@ static void roomAndBed(void) {
       projectPet(frame, FULL, FULL, f);
       if (t.inBed) {
         memset(pixels, 0, sizeof pixels);
-        bolster(style);
+        kitFront(q.species, style);
         int count = 0;
         for (int y = 0; y < 48; y++)
           for (int x = 0; x < 48; x++)

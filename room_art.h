@@ -717,16 +717,6 @@ static void stampPairProp(const Home *h, PairProp prop) {
     }
   }
 }
-// A hungry visitor can borrow a stocked bowl without starting Feed All.
-// Use the same owner for drawing and alpha hit tests, on either surface.
-static inline const Pet *layerOwner(const Home *h, const Pet *lead,
-                                    const Toys *t, Layer k) {
-  const Family *f = &h->family;
-  if (k == BOWL && f->borrower && borrowedItem(f) == BOWL && !t->round.total &&
-      t->focus != BOWL && t == (h->indoors ? &h->room.toys : &h->desk.toys))
-    return &f->members[f->borrower - 1];
-  return lead;
-}
 // A baby occupies only 16% of an adult's area. Composite that rectangle
 // directly into the room, without a full-size intermediate bitmap.
 static void stampSprite(int width, int x, int y, PetFrame frame,
@@ -753,11 +743,19 @@ static void stampSprite(int width, int x, int y, PetFrame frame,
     }
   }
 }
+// A guest has a private animation timer and carrying state. Use them for
+// its toy while the public slot still supplies the physical position.
+static inline PetFrame drawOwnedLayer(const Home *h, const Pet *lead,
+                                      const Toys *t, Layer k, int style,
+                                      int full) {
+  const Pet *owner = layerOwner(h, lead, t, k);
+  const Toys *play = k == BALL && owner != lead ? &h->family.turn : t;
+  return drawLiveLayer(play, owner, k, style, full);
+}
 static void stampLayer(const Home *h, const Pet *p, const Toys *t, Layer k) {
   int s = h->room.world.scale, x, y;
   layerOrigin(t, p, k, s, &x, &y);
-  PetFrame frame =
-      drawLiveLayer(t, layerOwner(h, p, t, k), k, h->decor.cushion, 48 * s);
+  PetFrame frame = drawOwnedLayer(h, p, t, k, h->decor.cushion, 48 * s);
   const Pet *rim = k == CAT && prepareRim(p) ? p : NULL;
   stampSprite(roomWidth(h), x, y, frame, pixels, rim);
   if (frame.cover)
@@ -772,8 +770,7 @@ static int touchesLayer(const Home *h, const Pet *p, const Toys *t, Layer k,
   if ((unsigned)(x - ox) >= (unsigned)(s * 48) ||
       (unsigned)(y - oy) >= (unsigned)(s * 48))
     return 0;
-  PetFrame frame =
-      drawLiveLayer(t, layerOwner(h, p, t, k), k, h->decor.cushion, 48 * s);
+  PetFrame frame = drawOwnedLayer(h, p, t, k, h->decor.cushion, 48 * s);
   if (k == CAT && prepareRim(p) && behindRim(p, x, y))
     return 0;
   return !!(petSample(frame, 48 * s, x - ox, y - oy) >> 24);
@@ -911,7 +908,7 @@ static inline void renderHome(const Home *live, const Pet *p, const HomeUI *ui,
       stampPairProp(h, h->family.social.rounds[i].prop);
 }
 
-// Reverse the draw order and ignore transparent pixels and the laser dot.
+// Reverse the draw order and ignore transparent pixels and the chase lure.
 static inline Layer roomHit(const Home *h, const Pet *p, int x, int y) {
   if (!h->indoors || h->trip.active || (unsigned)x >= (unsigned)roomWidth(h) ||
       (unsigned)y >= ROOM_H)

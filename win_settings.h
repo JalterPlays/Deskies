@@ -195,7 +195,9 @@ static void renameAction(PanelState *ui, int k) {
   ui->page = ui->rename.from;
 }
 static void desktopAction(PanelState *ui, int k) {
-  if (k >= PC_RENAME) {
+  if (k == PC_GUIDE_KIT) {
+    ui->previewKit = !ui->previewKit;
+  } else if (k >= PC_RENAME) {
     renameAction(ui, k);
   } else if (k == PC_LIMIT) {
     openLimit(ui);

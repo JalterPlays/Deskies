@@ -193,6 +193,18 @@ static inline int available(const Toys *desk, Layer item) {
          !(desk->inBed && item == BED) && desk->focus != item &&
          desk->dragging != item && (item != BOWL || desk->food);
 }
+// A friend's borrowed item uses that friend's artwork and physics for
+// their turn only. Feed All has its own per-diner selection. Always leave
+// the other space, unrelated items and a manual override with the lead.
+static inline const Pet *layerOwner(const Home *h, const Pet *lead,
+                                    const Toys *t, Layer k) {
+  const Family *f = &h->family;
+  if (f->borrower && k >= BED && k <= BALL && borrowedItem(f) == k &&
+      (k != BOWL || !t->round.total) && available(t, k) &&
+      t == (h->indoors ? &h->room.toys : &h->desk.toys))
+    return &f->members[f->borrower - 1];
+  return lead;
+}
 static inline void offerTurn(Home *h, const Pet *lead) {
   Family *f = &h->family;
   Toys *desk = &currentSpace(h)->toys;

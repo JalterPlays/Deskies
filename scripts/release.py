@@ -103,6 +103,7 @@ def notes(tag, sha, latest, checksum, subject=""):
         f"[SHA-256 checksum]({download}/{CHECKSUM})\n\n"
         f"[Play together and adjust the pet limit]({url}/blob/{tag}/README.md#play-together) · "
         f"[Meet the pets]({url}/blob/{tag}/docs/field-guide.md) · "
+        f"[See the toys, beds and lures]({url}/blob/{tag}/docs/pet-kits.md) · "
         f"[Build and decorate a Home]({url}/blob/{tag}/docs/home-guide.md)\n\n"
         "**If Updates shows repeated Later or Back buttons**, press **Esc**, choose **Save & quit**, "
         "then replace your old `Deskies.exe` with the download above and reopen it. "

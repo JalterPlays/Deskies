@@ -134,7 +134,7 @@ static void paintLayer(int k) {
     if (coveredLayer(v, x, y, n))
       return;
     const Toys *t = &home.desk.toys;
-    art = drawLiveLayer(t, layerOwner(&home, &p, t, k), k, 0, n);
+    art = drawOwnedLayer(&home, &p, t, k, 0, n);
   }
   // While a pet reaches for the display rim, the transparent 48px
   // canvas can extend into an adjacent monitor. Clip any stray pixels
@@ -429,6 +429,7 @@ static void syncSpace(void) {
   space = currentSpace(&home);
   controls.toys = &space->toys;
   controls.ui.indoors = home.indoors;
+  controls.ui.cushion = home.indoors ? home.decor.cushion : 0;
   controls.ui.travelling = home.trip.active;
   controls.ui.company = home.family.company;
   controls.ui.guestsOn = home.rooms.guests;
@@ -993,7 +994,7 @@ static void command(int action, Layer k) {
   if (action == CMD_FOOD)
     feedPets(&home, &p);
   if (action == CMD_BED)
-    useItem(&space->world, &space->toys, &p, BED);
+    playCommand(&space->world, &space->toys, &p, UI_BED);
   if (action == CMD_LASER)
     playCommand(&space->world, &space->toys, &p, UI_LASER);
   if (action == CMD_CROSS && !home.indoors && space->world.screenCount > 1) {
@@ -1079,17 +1080,23 @@ static HMENU actionMenu(Layer k) {
                L"Chase cursor");
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
   }
-  if (k == CAT || k == BALL)
-    AppendMenu(m, 0, CMD_BALL, L"Throw ball");
+  WCHAR item[80];
+  if (k == CAT || k == BALL) {
+    kitDescription(item, UI_BALL, &p, &space->toys, 0);
+    AppendMenu(m, 0, CMD_BALL, item);
+  }
   if (k == CAT || k == BOWL) {
     WCHAR food[80];
     mealDescription(food, &controls.ui, &p, &space->toys);
     AppendMenu(m, space->toys.round.total ? MF_GRAYED : 0, CMD_FOOD, food);
   }
-  if (k == CAT || k == BED)
-    AppendMenu(m, 0, CMD_BED, L"Send to bed");
-  AppendMenu(m, space->toys.focus == LASER ? MF_CHECKED : 0, CMD_LASER,
-             L"Laser pointer");
+  if (k == CAT || k == BED) {
+    kitDescription(item, UI_BED, &p, &space->toys,
+                   home.indoors ? home.decor.cushion : 0);
+    AppendMenu(m, 0, CMD_BED, item);
+  }
+  kitDescription(item, UI_LASER, &p, &space->toys, 0);
+  AppendMenu(m, space->toys.focus == LASER ? MF_CHECKED : 0, CMD_LASER, item);
   if (k == CAT)
     AppendMenu(m, 0, CMD_CLEAR, L"Put everything away");
   else

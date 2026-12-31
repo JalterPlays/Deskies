@@ -15,9 +15,9 @@ enum {
 static const struct {
   const char *title;
   int seconds;
-} scenes[SCENES] = {{"Window routes", 6},   {"Catch the cursor", 5},
-                    {"Chase the laser", 5}, {"Play ball", 6},
-                    {"Dinner time", 6},     {"A sleepy stretch", 8},
+} scenes[SCENES] = {{"Window routes", 6}, {"Catch the cursor", 5},
+                    {"Chase a lure", 5},  {"Toss a toy", 6},
+                    {"Dinner time", 6},   {"A sleepy stretch", 8},
                     {"Say hello", 4}};
 enum { GROUND = CARD_H - 12, NOTE = 11 };
 typedef struct {

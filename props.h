@@ -1,6 +1,6 @@
 #pragma once
 #include "pixel.h"
-#include "toys.h"
+#include "kit_beds.h"
 static const Layer order[] = {BED, CAT, BOWL, BALL, LASER};
 
 // Like the pet, each object is a small 48x48 transparent layer. Draw the
@@ -318,12 +318,14 @@ static void cushionBack(int style) {
   oval(23, 38, 18, 5, 'c');
   oval(23, 37, 16, 3, 'w');
 }
-static void bolster(int style) {
-  if (style >= 4) {
-    cushionFront(style);
+static void kitFront(Species id, int style) {
+  if (!style) {
+    bedRim(id);
     return;
   }
-  if (style) {
+  if (style >= 4) {
+    cushionFront(style);
+  } else {
     char outer = style == 1 ? 'j' : style == 2 ? 'g' : 'e';
     char fill = style == 1 ? 'h' : style == 2 ? 'm' : 't';
     char tip = style == 1 ? 'b' : style == 2 ? 'r' : 'i';
@@ -352,30 +354,15 @@ static void bolster(int style) {
       draw(11, 41, ".w.", "wyw", ".w.");
       draw(34, 40, ".w.", "wyw", ".w.");
     }
-    return;
   }
-  draw(1, 37, ".###......................................###.",
-       "#iui###................................###iui#",
-       "#uiiiiu####........................####uiiiiu#",
-       "#uuuiiiiiiu########################uiiiiiiuuu#",
-       ".#uuuuuuuuuiiiiiiiiiiiiiiiiiiiiiiiiuuuuuuuu#.",
-       ".#vuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuv#.",
-       "..#vvuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvv#..",
-       "...##vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv##...",
-       ".....###vvvvvvvvvvvvvvvvvvvvvvvvvvvv###.....",
-       "........############################........");
-  draw(20, 39, "..###..", "..#y#..", "##ywy##", "#yyyyy#", ".#yyy#.",
-       ".#y#y#.");
-  for (int i = 0; i < 4; i++)
-    draw(10 + 8 * i + (i >= 2 ? 2 : 0), 42, "ii");
+  petPatch(id, 34, 41);
 }
-static void bedArt(int style) {
+static void kitBed(Species id, int style) {
   if (style >= 4) {
     cushionBack(style);
-    cushionFront(style);
-    return;
-  }
-  if (style) {
+    // A tall backboard must end inside the front, above the floor.
+    memset(pixels[43], 0, 5 * sizeof pixels[0]);
+  } else if (style) {
     if (style == 1) {
       oval(23, 32, 19, 11, '#');
       oval(23, 32, 18, 10, 'j');
@@ -404,24 +391,27 @@ static void bedArt(int style) {
     oval(23, 37, 21, 7, style == 1 ? 'j' : style == 2 ? 'g' : 't');
     oval(23, 38, 18, 5, 'c');
     oval(23, 37, 15, 3, 'w');
-    bolster(style);
-    return;
+  } else {
+    bedBack(id);
   }
-  draw(4, 23, ".###..............................###.",
-       "#iii##..........................##iii#",
-       "#iuiii##......................##iiiui#",
-       "#iuuuiii######################iiiuuui#",
-       "#iuuuuuuiiiiiiiiiiiiiiiiiiiiiiuuuuuui#",
-       "#iuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuui#");
-  oval(23, 35, 23, 10, '#');
-  oval(23, 35, 22, 9, 'i');
-  oval(23, 36, 21, 8, 'u');
-  oval(23, 37, 20, 7, 'v');
-  oval(23, 38, 19, 5, '#');
-  oval(23, 38, 18, 4, 'c');
-  oval(23, 37, 15, 3, 'w');
-  draw(12, 36, ".c.........c........c", "cc.........c.......cc");
-  bolster(style);
+  kitFront(id, style);
+}
+// Hold just two recent images (room and desktop). A full roster needs
+// no extra bitmaps, and a nap or a toy's movement does not redraw a bed.
+static void bedArt(Species id, int style) {
+  static struct {
+    int key;
+    uint32_t art[48][48];
+  } cache[2];
+  int slot = style != 0, key = 1 + id * STYLE_COUNT + style;
+  if (cache[slot].key == key) {
+    memcpy(pixels, cache[slot].art, sizeof pixels);
+  } else {
+    memset(pixels, 0, sizeof pixels);
+    kitBed(id, style);
+    memcpy(cache[slot].art, pixels, sizeof pixels);
+    cache[slot].key = key;
+  }
 }
 static void bowlArt(Species id, int food) {
   draw(10, 35, "..########################..", ".#rrrrrrrrrrrrrrrrrrrrrrrr#.",
@@ -444,53 +434,7 @@ static void bowlArt(Species id, int food) {
   draw(19, 39, "..ww.ww..", "w.ww.ww.w", "ww..w..ww", "...www...", "..wwwww..",
        "..ww.ww..");
 }
-static void ballArt(Item a) {
-  // The cream band spins in ball space. The specular highlight stays put.
-  int ry = a.squash > .035f ? 5 : 7;
-  int rx = 14 - ry;
-  float sn = sinf(a.angle), cs = cosf(a.angle);
-  for (int y = -ry; y <= ry; y++)
-    for (int x = -rx; x <= rx; x++) {
-      float u = x / (float)rx, v = y / (float)ry, r = u * u + v * v;
-      if (r > 1.1f)
-        continue;
-      float side = u * sn + v * cs;
-      char c = r > .79f             ? '#'
-               : fabsf(side) < .24f ? (v > .38f ? 'c' : 'w')
-               : u + v > .40f       ? 'j'
-               : u + v < -.6f       ? 'p'
-                                    : 'h';
-      ink(24 + x, 46 - ry + y, c);
-    }
-  draw(20, 42 - ry, ".ww", "ww.");
-}
-static void laserArt(double time, float flash) {
-  // Premultiplied alpha for the layered window and the preview compositor.
-  float radius = 8 + 1.1f * sinf(time * 10);
-  for (int j = -11; j <= 11; j++)
-    for (int i = -11; i <= 11; i++) {
-      float r = sqrtf(i * i + j * j);
-      if (r > radius)
-        continue;
-      int alpha = (int)(170 * (1 - r / radius));
-      uint32_t a = (uint32_t)alpha;
-      pixels[24 + j][24 + i] =
-          (a << 24) | (a << 16) | ((a / 18) << 8) | (a / 7);
-    }
-  oval(24, 24, 4, 4, 'j');
-  oval(24, 24, 3, 3, 'h');
-  oval(24, 24, 1, 1, 'w');
-  ink(24, 24, 'w');
-  if (flash > 0) {
-    int d = 6 + (int)(10 * (1 - flash / .30f));
-    for (int i = -1; i <= 1; i += 2)
-      for (int j = -1; j <= 1; j += 2) {
-        ink(24 + i * d, 24 + j * d, 'w');
-        ink(24 + i * (d + 1), 24 + j * (d + 1), 'p');
-      }
-  }
-}
-static int visibleLayer(const Toys *t, Layer k) {
+static inline int visibleLayer(const Toys *t, Layer k) {
   return k == CAT || t->items[k].visible;
 }
 // A little thought cloud in the space behind his ears. It lives entirely
@@ -521,8 +465,7 @@ static void thoughtCloud(const Toys *t, const Pet *p) {
        ".#wwwwwwwwwwww#.", ".#cwwwwwwwwwwc#.", "..##cccccccc##..",
        "....########....");
   if (t->focus == BALL)
-    draw(x + 4, y + 2, "..####..", ".#pphh#.", "#pwhhww#", "#phhwwh#",
-         "#hhwwhh#", "#hwwhhj#", ".#hhjj#.", "..####..");
+    kitMotif(&toyShapes[p->species], x + 8, y + 6, 0, 37, 37, 0, 0);
   else if (t->focus == BED)
     draw(x + 3, y + 2, "...vvv....", "..vyyv..u.", ".vyyv..uyu", ".vyyv...u.",
          ".vyyyvv...", ".voyyyyvv.", "..voooyv..", "...vvvv...");
@@ -538,20 +481,21 @@ static void drawStyledLayer(const Toys *t, Pet p, Layer k, int style) {
     if (t->inBed && p.activity == NAP && !p.held) {
       memmove(pixels, pixels[5], 43 * sizeof pixels[0]);
       memset(pixels[43], 0, 5 * sizeof pixels[0]);
-      bolster(style);
+      kitFront(p.species, style);
     }
+    return;
+  }
+  if (k == BED) {
+    bedArt(p.species, style);
     return;
   }
   memset(pixels, 0, sizeof pixels);
   switch (k) {
-  case BED:
-    bedArt(style);
-    break;
   case BOWL:
     bowlArt(mealPet(t, p.species), t->food);
     break;
   case BALL:
-    ballArt(t->items[BALL]);
+    looseToy(p.species, &t->items[BALL], t->carrying);
     if (t->focus == BALL && t->glow > 0) {
       int h = 28 + (int)(t->glow * 22);
       draw(15, h, "w..", ".y.", "..y");
@@ -560,7 +504,7 @@ static void drawStyledLayer(const Toys *t, Pet p, Layer k, int style) {
     }
     break;
   case LASER:
-    laserArt(p.time, t->glow);
+    chaseLure(p.species, p.time, t->glow, 1);
     break;
   default:
     break;
@@ -575,7 +519,8 @@ static inline int raiseInBed(PetFrame *frame, const Toys *t, const Pet *p,
                              int full) {
   if (frame->size >= full || !t->inBed || p->activity != NAP || p->held)
     return 0;
-  frame->top -= 5 * full / 48;
+  // A baby needs a little more pillow height to see over an adult rim.
+  frame->top -= 5 * full / 48 + (full - frame->size) / 10;
   if (frame->top < 0)
     frame->top = 0;
   return 1;
@@ -590,12 +535,13 @@ static inline PetFrame drawLiveLayer(const Toys *t, const Pet *p, Layer k,
     if (raiseInBed(&frame, t, p, full)) {
       static uint32_t front[48][48];
       static int cached = -1;
-      if (cached != style) {
+      int key = p->species * STYLE_COUNT + style;
+      if (cached != key) {
         memset(pixels, 0, sizeof pixels);
         paintAs(MOCHI, 0, ROAM);
-        bolster(style);
+        kitFront(p->species, style);
         memcpy(front, pixels, sizeof front);
-        cached = style;
+        cached = key;
       }
       frame.cover = front;
       render(*p);
@@ -605,8 +551,8 @@ static inline PetFrame drawLiveLayer(const Toys *t, const Pet *p, Layer k,
   drawStyledLayer(t, *p, k, style);
   return frame;
 }
-static void layerOrigin(const Toys *t, const Pet *p, Layer k, int s, int *x,
-                        int *y) {
+static inline void layerOrigin(const Toys *t, const Pet *p, Layer k, int s,
+                               int *x, int *y) {
   *x = (int)roundf(k == CAT ? p->x : t->items[k].x) - 24 * s;
   *y =
       (int)roundf(k == CAT ? p->y : t->items[k].y) - (k == LASER ? 24 : 47) * s;

@@ -78,7 +78,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(final[2]["draft"])
             self.assertEqual(final[2]["make_latest"], expected)
             self.assertIn(f"/blob/{self.tag}/README.md#play-together)", final[2]["body"])
-            for guide in ("field-guide", "home-guide"):
+            for guide in ("field-guide", "pet-kits", "home-guide"):
                 self.assertIn(f"/blob/{self.tag}/docs/{guide}.md)", final[2]["body"])
 
     def test_push_title_is_plain_text_from_this_commit_only(self):

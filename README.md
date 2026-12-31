@@ -8,7 +8,13 @@ Raise a pixel-art pet on your Windows desktop. Choose from **66 Deskies**, build
 
 ![Yuzu and Chai play catch, Mochi and Biscuit give chase, and friends dance and curl up for a nap](docs/together.gif)
 
-[Meet all 66 pets](docs/field-guide.md) · [Compare 198 coats](docs/coats-198.png) · [See the menu](docs/deskies-menu.png) · [Build a Home](docs/home-guide.md) · [Browse the 66 pet rooms](docs/pet-rooms.png)
+[Meet all 66 pets](docs/field-guide.md) · [See all 66 pet kits](docs/pet-kits.md) · [Compare 198 coats](docs/coats-198.png) · [See the menu](docs/deskies-menu.png) · [Build a Home](docs/home-guide.md) · [Browse the 66 pet rooms](docs/pet-rooms.png)
+
+## Toys, beds and chases
+
+Each Deskie brings three items to Home and the desktop. **Toss** a fetch disc for Biscuit, guide a silk moth for Mochi to **Chase** or send Chai to **Bed** in a spa tub. The items change when you switch pets. Your placements stay put. [See all the kits](docs/pet-kits.png) or [look up an animal](docs/pet-kits.md).
+
+[![Mochi, Peter, Chai, Ember, Pickles, Clover, Biscuit and Yuzu with their toys, beds and chase targets](docs/pet-kits-sample.png)](docs/pet-kits.png)
 
 ## Play together
 
@@ -17,7 +23,7 @@ Open **Together** on the care panel or right-click the active pet and choose **P
 | Activity | What the two Deskies do |
 | --- | --- |
 | **Chase** | Take turns running and tagging each other. The slower friend sets the pace. |
-| **Catch** | Bat a striped ball back and forth. Your own ball stays where you left it. |
+| **Catch** | Bat a striped ball back and forth. Your own toy stays where you left it. |
 | **Dance** | Trade steps and finish in sync. |
 | **Cuddle** | Lean in to nuzzle and share hearts. |
 | **Nap** | Curl up beside each other and recover energy. |
@@ -88,6 +94,7 @@ Each mode remembers its own names. Search for either the current name or the ori
 | **Find** or **Ctrl+F** | Show all 66 portraits. Start typing directly from Pets for the same search. You can search a name, breed, animal or group and filter by All, Owned, Ready or Invited. Try `monkeys`, `snakes` or `mythical creatures`. |
 | The portrait grid | Arrow keys move between matching pets. Enter chooses the highlighted pet. **1–9** opens a collection on an empty grid. Press **Ctrl+F** to start a name with a digit. Esc clears a search or goes back. |
 | **Guide**, right-click or **F1** | See the pet in motion and find a room containing its favorite piece. Use the wheel or arrow buttons to browse matches. Click a coat or press **1–3** to preview it. **Settings → Customize** applies a coat. |
+| **Kit** or **K** in Guide | See the toy and how it moves, the pet’s bed and an animated chase target. Browse with the arrows, even before adoption. Press **K** again to return. |
 
 [All pets, adoption prices, favorite pieces and games](docs/field-guide.md) · [The three coats for every Deskie](docs/coats-198.png)
 
@@ -104,7 +111,7 @@ Existing saves keep your pets, invitations, rooms, toys, care, growth and friend
 Click the **Goals** bar under your pet’s portrait. Complete **any three different activities** for a level. Each earns 5 coins and a star. The third adds a 5-coin bonus and starts a fresh card. One full card earns 20 coins, enough to bring home another starter. Stars and coins are shared across pets. They never expire.
 
 - Pet your Deskie, finish a trick, serve a meal or send your pet to bed.
-- Get your pet to bat the ball, catch the laser dot, travel between Home and the desktop or interact with furniture at Home.
+- Get your pet to bat a toy, catch the moving lure, travel between Home and the desktop or interact with furniture at Home.
 - You earn the star when the interaction succeeds. Repeating an activity on the same card or leaving a pet to play on its own earns no extra coins.
 
 Open **Pets** to preview any locked friend. The card shows the level and price. Confirm **Adopt** to spend the coins, or choose **Back** to keep them. You can save up for any available pet. The level stops at 99 and the wallet holds 9,999 coins. Here are a few milestones. See the [field guide](docs/field-guide.md) for every adoption.
@@ -176,7 +183,7 @@ The same growth applies to all 66 pets and all three coats, including friends at
 
 ### Feeding and weight
 
-Click the shape beside **Fullness** to open **Weight**. The marker shows where your Deskie is between sizes. You can feed them or toss the ball right from that page. Each pet keeps its own shape at Home, on the desktop and after a restart. [Watch Mochi eat two extra bowls](docs/weight-panel.gif).
+Click the shape beside **Fullness** to open **Weight**. The marker shows where your Deskie is between sizes. You can feed them or toss a toy right from that page. Each pet keeps its own shape at Home, on the desktop and after a restart. [Watch Mochi eat two extra bowls](docs/weight-panel.gif).
 
 ![The Classic adults at the same scale, from Skinny through Slim, Regular and Chubby to Round](docs/weight.png)
 
@@ -185,7 +192,7 @@ Click the shape beside **Fullness** to open **Weight**. The marker shows where y
 - **One turn each.** The pets present when you click are the ones who eat. Another click during the meal won’t double the portions. Inviting a friend later adds them to the next round. Dismissing a friend skips their remaining bites. Putting everything away, traveling or moving to another room ends the round. Saving and reopening resumes unfinished portions. One round can complete the meal goal once.
 - **Solo meals.** When only one pet is present, **Feed** serves the selected pet. A bowl gives three bites of 15 fullness points. **Extra bowl** means the serving would take that pet past 100%. Fullness stops at 100% and any surplus adds weight. Starting at Regular with a full tummy, one extra bowl usually makes your pet Chubby and a second makes them Round.
 - **Missed meals.** Starting at the middle of Regular, about 10 minutes at 20% fullness or less makes a pet Slim and 20 minutes makes them Skinny. Time only counts while your Deskie is at Home or out on the desktop. Quitting Deskies freezes their weight. Leaving food out with **Stock bowl** lets hungry pets eat on their own.
-- **Recovery.** Normal meals help a thin pet fill out. With enough food, weight drifts back toward Regular. Moving, batting the ball, fetching and catching the laser help work off extra weight. Play alone cannot make a pet skinny. Both ends of the scale are reversible and pets never die.
+- **Recovery.** Normal meals help a thin pet fill out. With enough food, weight drifts back toward Regular. Moving, batting toys, fetching and catching the lure help work off extra weight. Play alone cannot make a pet skinny. Both ends of the scale are reversible and pets never die.
 
 Favorite snacks and bamboo you offer can also add weight. Only food your pet actually eats counts. Filling the bowl for later or stopping before the first bite leaves weight unchanged. A pet visiting the bamboo grove on its own stops at full. Weight and age are independent, so a Baby can be Round and an Elder can be Slim.
 
@@ -212,7 +219,7 @@ Choose **Switch** on an adopted pet to make it your lead. Fullness, happiness, e
 - Click **+** to invite a pet you own. The default desktop group is **10 total**, including your lead. Open **Settings → Deskies out** to choose any maximum from one to 66. At the limit, **Max** opens the same setting. With **Rooms → Guests** on, up to two invited friends can visit a cozy room or four can visit a wide room. The rest wait for a free place or the next outing.
 - Click a friend in the room or on the desktop to take control of that pet. The previous pet keeps its place in the group. The star on the Pets page marks the pet you control.
 - Use **−** to dismiss one friend, **Solo** to dismiss everyone or **Done** to return to the controls. On the Pets page, keys **1–8** select the corresponding row and Esc goes back.
-- Friends explore on their own, greet each other with hearts, and take turns with idle toys. A hungry friend takes one portion from a stocked bowl. A tired one can borrow the bed. A bored one can play with the loose ball. Your selected pet gets first use of the toys.
+- Friends explore on their own, greet each other with hearts, and take turns with idle toys. A hungry friend takes one portion from a stocked bowl. A tired one can borrow the bed. A bored one can play with the loose toy. Your selected pet gets first use of the toys.
 - **Send Home** clears the desktop and brings the lead to its pinned room, or to the current room if there’s no pin. The invitation list is remembered. Each visitor keeps separate stats. Pets who are away keep their care levels until they return.
 
 ### Tricks and favorites
@@ -222,10 +229,10 @@ Click the button between **Home** and **Let Out** for a trick. Its name changes 
 | Deskie | Trick and play | Favorite furniture |
 | --- | --- | --- |
 | **Mochi** · Tabby | Crouches for a pounce, then springs forward. | Scratching post |
-| **Biscuit** · Corgi | Wags and digs. After the first bat, carries the ball back toward your cursor or the starting spot. | Kennel |
-| **Sunny** · Golden Retriever | Bounds forward with a tail wag and brings the ball back. | Kennel |
+| **Biscuit** · Corgi | Wags and digs. After the first bat, carries the disc back toward your cursor or the starting spot. | Kennel |
+| **Sunny** · Golden Retriever | Bounds forward with a tail wag and brings the tennis ball back. | Kennel |
 | **Clover** · Bunny | Twitches her nose and kicks out in a double hop called a binky. | Bunny tunnel |
-| **Maple** · Fox | Dives after toys and carries the ball to the far end of the floor. | Hollow log |
+| **Maple** · Fox | Dives after toys and carries the pine cone to the far end of the floor. | Hollow log |
 | **Bamboo** · Panda | Rolls into a ball, then sits up to chew bamboo. | Bamboo grove |
 | **Pickles** · Penguin | Waddles on foot and slides belly-first on the floor or a window ledge. | Ice rink |
 | **Ember** · Dragon | Flies to a clear window top or across open space and sneezes a spark on landing. | Ember nest |
@@ -243,7 +250,7 @@ New profiles start with a furnished room. Drag the peach title bar to move Home.
 - Travel is available in Home, on the panel and in the right-click menu. **Jumping...** temporarily locks the care buttons and pet selection until landing.
 - **Home** on the panel brings the room forward. **Panel** in Home reopens the controls. Minus or Esc minimizes the room. A pet can keep playing inside while it’s minimized.
 
-The desktop and every room keep separate beds, balls, bowls and food supplies. The panel controls the current space. Desktop toys disappear when you go inside and return on the next outing. Large furniture stays in its room. The laser and cursor chase work within the current play area.
+The desktop and every room keep separate beds, toys, bowls and food supplies. The panel controls the current space. Desktop toys disappear when you go inside and return on the next outing. Large furniture stays in its room. Both the guided lure and casual cursor chase work within the current play area.
 
 ### Add rooms, yards and a loft
 
@@ -252,7 +259,7 @@ Each play mode has **16 room slots**. All spaces and decorations are free. Press
 | In Rooms | What it does |
 | --- | --- |
 | **+ Add** | Choose a blank canvas, 15 furnished indoor themes or eight yards. **Pet rooms** opens a second collection of 66 editable designs. Browse with the wheel or page arrows, then choose **Create room**. |
-| **Expand** | Adds 50% more floor space, two furniture slots and a loft. Click the ladder or press **U** to go up or come down. The bed, bowl and ball can all fit upstairs together. Clear the extension and keep four pieces or fewer before shrinking. |
+| **Expand** | Adds 50% more floor space, two furniture slots and a loft. Click the ladder or press **U** to go up or come down. The bed, bowl and toy can all fit upstairs together. Clear the extension and keep four pieces or fewer before shrinking. |
 | **Rename**, **Move** and **Copy** | Name a room, reorder it or start an independent copy with an empty bowl. **Remove** asks for confirmation. The last room stays. |
 | **Pin** and **Guests** | Pin the selected room to your current pet. An invited friend pinned here has priority for an indoor place. Friends pinned elsewhere wait for their own room. Indoor visits start off. |
 | **Explore** | Lets an idle pet move on to the next room after about two minutes. Meals, rest and your commands take priority. |
@@ -275,7 +282,7 @@ Open **Decorate** and add a **Sofa**, **Cardboard box** and **Cat tower**. Choos
 | Tower frame | **T** | He climbs to the top perch. |
 | Aquarium | **F** | He settles beside the tank and follows the fish. |
 
-The shortcuts work while Home has focus and the editor is closed. With several copies, repeat a shortcut to visit the next one or click the one you want. The hanging ball comes with the tower. **Toss ball** controls the separate loose ball.
+The shortcuts work while Home has focus and the editor is closed. With several copies, repeat a shortcut to visit the next one or click the one you want. The hanging ball comes with the tower. **Toss** controls the separate loose toy.
 
 Mochi can discover the box on his own. On each tower he alternates between climbing and batting the ball. He saves the sofa for nap time. You can still use **Let Out** mid-activity. He leaves the furniture indoors and takes his care levels with him.
 
@@ -303,12 +310,12 @@ Choose **Decorate** in the title bar. Checkmarks show the current finishes. Whil
 | **Details** or **D** | Choose from six options each for light, weather, string lights, curtains, wall art and shelf decorations. A framed pet portrait remembers the pet and coat it shows. |
 | **View** | **V** and **Shift+V** switch scenes in either direction. There are 16 animated indoor views and eight outdoor landscapes. |
 
-Use the arrows, mouse wheel or Page Up / Page Down to browse pages. A cozy room fits **four pieces**, an expanded room **six**, including duplicates. The rug, bed, bowl and ball have their own space. [Browse the catalog](docs/home-guide.md#furniture-and-activities).
+Use the arrows, mouse wheel or Page Up / Page Down to browse pages. A cozy room fits **four pieces**, an expanded room **six**, including duplicates. The rug, bed, bowl and toy have their own space. [Browse the catalog](docs/home-guide.md#furniture-and-activities).
 
 - **Add** a piece by clicking its furniture swatch. Click again to add another copy. A small number shows how many you have of each kind.
 - **Move** a piece by dragging it along the back wall. Neighbours slide aside to make room. Drag past another piece to swap sides.
 - **Remove** a piece by selecting it and clicking **Remove** or pressing Delete. You can also right-click it while decorating. Other copies stay in place.
-- Slide the rug across the floor. Drag the bed, bowl or ball onto the floor, windowsill, outdoor bench or loft. They snap to open spots. On the loft, nearby items slide apart to make room. Undo puts all of them back in one step. Choosing a bed brings it back if it was put away. If Mochi is asleep in it, he stays asleep when you move it.
+- Slide the rug across the floor. Drag the bed, bowl or toy onto the floor, windowsill, outdoor bench or loft. They snap to open spots. On the loft, nearby items slide apart to make room. Undo puts all of them back in one step. Choosing a bed brings it back if it was put away. If Mochi is asleep in it, he stays asleep when you move it.
 - **Undo** and **Redo** work with Ctrl+Z and Ctrl+Y. Each drag counts as one change.
 - **Reset** restores the original design and positions of visible items. You can undo it. The amount of food in the bowl stays the same.
 - **Save layout** or Ctrl+S saves the current room in your active play mode and returns to play. Look for **Layout saved!**. If writing fails, your draft stays open so you can retry. Read-only profiles can preview designs with saving disabled.
@@ -318,7 +325,7 @@ The picker and room scale together to fit the display used for Home. Home return
 
 ## Independent care
 
-New rooms have a bed, a stocked food bowl and a ball. **Set out all** adds missing items in the current space and leaves existing items and partial meals alone. When all three items are out and the bowl is empty, choose **Stock bowl** to leave food for later. **Feed** calls the selected pet to eat immediately.
+New rooms have a bed, a stocked food bowl and a toy. **Set out all** adds missing items in the current space and leaves existing items and partial meals alone. When all three items are out and the bowl is empty, choose **Stock bowl** to leave food for later. **Feed** calls the selected pet to eat immediately.
 
 You can hide the panel and keep playing your game. Thought bubbles show what your Deskie is looking for.
 
@@ -326,9 +333,9 @@ You can hide the panel and keep playing your game. Thought bubbles show what you
 | --- | --- |
 | **Fullness falls to 40%** | Walks or jumps to the bowl and eats what’s left. At an empty bowl, waits and asks for food. A reminder can appear after five minutes. |
 | **Energy falls to 20%** | Looks for the nearest available bed, sofa, kennel or nest at Home, or a bed on the desktop. Without a resting spot, naps in place. Waking the pet early gives it 30 seconds before it tries again. |
-| **Happiness falls to 40% or 90 seconds pass without play** | Chases and bats a resting ball. At least a minute passes between games the pet starts. Sleeping, pausing and playing with toys stop the boredom clock. |
+| **Happiness falls to 40% or 90 seconds pass without play** | Chases and bats a resting toy. At least a minute passes between games the pet starts. Sleeping, pausing and playing with toys stop the boredom clock. |
 
-A stocked bowl usually comes first. At 8% energy or less, sleep comes first. Rest takes priority over an empty bowl and play. Your commands, dragging and **Stay here** take priority over new decisions. Pets leave put-away toys alone and wait for you to start the laser.
+A stocked bowl usually comes first. At 8% energy or less, sleep comes first. Rest takes priority over an empty bowl and play. Your commands, dragging and **Stay here** take priority over new decisions. Pets leave put-away toys alone and wait for you to start a chase with the lure.
 
 ## Control panel
 
@@ -340,7 +347,7 @@ Drag the peach title bar to move the panel. The portrait and the line under the 
 | **Happiness** | Petting, eating, playing, doing tricks and greeting friends raise spirits. Mood drifts down slowly while awake, a little faster when very hungry. |
 | **Energy** | 0% is exhausted. A nap restores three points per second up to the current limit. Slim pets can reach 85% and Skinny pets 70%. All other pets can reach 100%. |
 
-Choose **Feed**, **Feed all**, **Extra bowl**, **Toss ball**, **Bed** or **Laser**. **Bed** becomes **Wake up** during a nap, even on furniture. Move the pointer into the room or onto the desktop where the pet is playing to see the laser dot. **Stop** switches it off. **Put away** clears the bed, bowl, ball and laser in the current space. The room design stays in place.
+Choose **Feed**, **Feed all**, **Extra bowl**, **Toss**, **Bed** or **Chase**. **Bed** becomes **Wake up** during a nap, even on furniture. Move the pointer into the room or onto the desktop where the pet is playing to guide the animal’s animated lure. **Stop** switches it off. **Put away** clears the bed, bowl, toy and lure in the current space. The room design stays in place.
 
 Tab and Shift+Tab cycle through the controls. Arrow keys move through them in order. Enter or Space activates a focused control. The window title includes the current pet, percentages, weight and activity for assistive tools.
 
@@ -350,7 +357,7 @@ Tab and Shift+Tab cycle through the controls. Arrow keys move through them in or
 
 Each new pet starts at Regular weight with 37% fullness, 58% happiness and 76% energy. Weight and all three levels, including fractional points, stay frozen while Deskies is closed. The next session restores who you adopted, who you selected and who you invited. Pets start fresh activities in the last space you chose. Quitting mid-jump saves the destination.
 
-The desktop and every room keep the positions of their beds, bowls and balls and any remaining food. Positions scale with the usable desktop. If a ledge is gone, gravity takes over. The ball starts at rest and the laser starts off. Home reopens at its default window position with your saved room order, pins, designs, views and placements.
+The desktop and every room keep the positions of their beds, bowls and toys and any remaining food. Positions scale with the usable desktop. If a ledge is gone, gravity takes over. The toy starts at rest with the chase switched off. Home reopens at its default window position with your saved room order, pins, designs, views and placements.
 
 Deskies saves when you adopt, switch, rename a pet, earn a star, finish a friendship activity, grow into a new stage, change the window setting or invitations, edit the room list, choose **Save layout**, finish a trip, hide the panel, quit or end your Windows session. It also saves about once a minute during play. Each Windows user has their own `%LOCALAPPDATA%\Deskies\Mochi.sav`. That original filename now covers every pet. The file stays on the computer running Deskies. There is no account or online sync.
 
@@ -364,14 +371,14 @@ Right-click the selected pet to bring out a toy, bed or bowl. Use **Decorate** i
 
 | Menu command | How to use it |
 | --- | --- |
-| **Throw ball** | Click the ball for another toss, or drag and flick it. The faster the release, the farther it goes. Hold it still before letting go for a straight drop. Most pets bat it twice. Biscuit brings it back and Maple runs off with it. |
+| **Toss** | Click the toy for another toss, or drag and flick it. The faster the release, the farther it goes. Hold it still before letting go for a straight drop. Most pets bat it twice. Biscuit brings it back and Maple runs off with it. |
 | **Fill food bowl** or **Give an extra bowl** | Your Deskie approaches the mint bowl, takes three bites and gives you a heart. Click the bowl to serve another helping. |
-| **Send to bed** | Click the cushion to call your Deskie for a nap. Click the sleeping pet to wake it. |
-| **Laser pointer** | Move the cursor to guide a glowing dot. Try a low sweep for a paw swipe or a higher one for a jump. Aim just above a clear window top to lead your Deskie there. Toggle the command again to stop, or leave the pointer still for ten seconds. |
+| **Send to bed** | Click the bed to call your Deskie for a nap. Click the sleeping pet to wake it. |
+| **Chase** | Move the cursor to guide a lure such as a fluttering moth or a swimming koi. Try a low sweep for a paw swipe or a higher one for a jump. Aim just above a clear window top to lead your Deskie there. Toggle the command again to stop, or leave the pointer still for ten seconds. |
 
-Drag the bowl or bed above a wide, clear window edge and release. It lands on the sill, rides along when the window moves, and falls if the ledge goes away. The ball can bounce off window tops, the bowl and the bed. The bed and bowl stay put until you drag them or their support changes.
+Drag the bowl or bed above a wide, clear window edge and release. It lands on the sill, rides along when the window moves, and falls if the ledge goes away. The toy can bounce off window tops, the bowl and the bed. The bed and bowl stay put until you drag them or their support changes.
 
-Right-click the ball, bed or bowl and choose **Put this away** to remove it. Right-click the selected pet and choose **Put everything away** to clear the bed, bowl and ball and switch off the laser. The laser lets clicks through. It works independently of **Chase cursor**, which controls casual pursuit.
+Right-click the toy, bed or bowl and choose **Put this away** to remove it. Right-click the selected pet and choose **Put everything away** to clear the bed, bowl and toy and end the chase. The lure lets clicks through. It works independently of **Chase cursor**, which controls casual pursuit.
 
 ## Playing on the desktop
 
@@ -438,7 +445,8 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | `make smoke-settings` | Exercises mode changes, custom coats, group meals and exclusions with two click-through overlay windows in a separate process |
 | `make smoke-displays` | Tests side-by-side and stacked displays in Wine. Disconnect and reconnect one screen, hide a game of tag behind another window, then use the right-click menu to send all 66 pets down and back up the stack. |
 | `make test` | Runs all 66 pets through naming, movement, care, toys, group meals, climbing, display changes, play modes, friendship, furniture, rooms, yards, lofts, save migration, damaged saves and preview replays |
-| `make test-appearances` | Reloads each of the 5,940 Free Play looks in both room widths, plays all 64 furniture activities and uses the bed, food bowl and ball on a full loft. Allow several minutes. |
+| `make kits` | Render the illustrated chart and sample in `build/pet-kits*.png` and the 36-second tour in `build/Pet-kits.mp4`. Run `build/kitbook --table` for the Markdown tables. |
+| `make test-appearances` | Reloads each of the 5,940 Free Play looks in both room widths, plays all 64 furniture activities and uses the bed, food bowl and toy on a full loft. Allow several minutes. |
 | `make soak` | Simulates two 24-hour runs. One covers desktop travel, window changes, goals and friends. The other fills both homes, switches modes, edits occupied rooms and checks saved data across hundreds of restarts. |
 | `make sanitize` | AddressSanitizer and UndefinedBehaviorSanitizer for the portable simulation, save format, tests and animation renderers |
 | `make lineup` | `build/Lineup.mp4`, `build/Lineup.gif`, `build/Favorites.gif`, `build/Home-tour.mp4` and `build/Desktop-tour.mp4` |
@@ -448,7 +456,7 @@ The source is C. The Windows x64 application uses Win32 and DWM. The cloud build
 | `make growth` | Compare all six stages in `build/Growing-Up.png` and `build/Growing-Up.mp4`. |
 | `make friendship` | Compares each pet’s four unlocks in `build/Friendship.mp4` and `build/Friendship.gif` |
 | `make preview` | Everything from `make lineup`, `make playdate` and `make friendship` plus `build/Mochi.gif`, `build/Mochi.mp4`, the close-up `build/Home.gif` and `build/home-editor.png` |
-| `make smoke-collection` | A longer playthrough at normal speed. Create and remove all 90 designs, play with each pet’s favorite in its own room, visit all 66 lofts and ride both sides of a moving window with every pet. Allow about half an hour. |
+| `make smoke-collection` | A longer playthrough at normal speed. Check all 66 sets of Toss, Bed and Chase controls, create and remove all 90 designs, play with each pet’s favorite in its own room, visit all 66 lofts and ride both sides of a moving window with every pet. Allow about half an hour. |
 | `make smoke` | Drives the Windows application on disposable 1280×800 Xvfb displays. Checks all nine roster pages and guide cards, a 65-guest desktop, Home, room management, catalog controls, travel and restarts. Requires Wine 10 with wine64, xvfb-run and xauth. |
 
 Set `ZIG` to the Zig binary if it is outside PATH. Run the commands from the repository root. Use a disposable cloud environment for the integration tests. Each test creates an isolated profile for its child process.
@@ -485,6 +493,7 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `friendship.h` defines the unlocks, favorite snacks, games and tap timing. `bond_art.h` draws the interactions and `bond_panel.h` renders the Bond page and play controls.
 - `together.h` and `pair_moves.h` coordinate both participants. `pair_art.h` draws contact poses and props. `pair_controls.h` and `pair_panel.h` handle player choice, invitations and automatic play.
 - `performance.h` and `win_performance.h` separate draw schedules from fixed motion ticks. `tests/performance.c` checks elapsed time and sprite mapping. `tests/windows_load.c` uses a separate process and a blank borderless foreground window.
+- `pet_kit.h` pairs each animal with its three items. `toy_shapes.h`, `lure_shapes.h`, `kit_art.h` and `kit_beds.h` draw the kits. `tests/kits.c` covers the art, throws, catches, sleeping positions, guests and saved layouts.
 - `family.h` handles adoption, rewards, control changes, desktop friends, indoor guests, greetings, toy sharing and spacing. `roster.h`, `pet_index.h`, `index_art.h`, `portraits.h`, `guide.h` and `search.h` implement selection, search and previews. `meals.h` tracks servings at the shared bowl.
 - `screens.h` handles crossings. `roaming.h`, `win_desktop.h` and `preferences.h` manage display selection, desktop surfaces and app exclusions. `profile_format.h` defines the two save slots.
 - `motion.h` handles the activity state, steering, collisions and window tracking independently of the artwork.
@@ -504,7 +513,7 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `lineup.c`, `gallery.c`, `playground.c` and `friendship.c` render the cast, Home, desktop and friendship tours. They share the scenery and layout in `preview_cast.h` and `preview_cards.h`.
 - `preview.c` runs the animated walkthrough. `preview_desktop.h` draws the fictional desktop. `test.c`, `tests/objects.c` and `tests/panel.c` exercise the portable code.
 - `tests/appearances.c` tries every coat, stage and body shape together. Each visit must show the right pose, earn exactly one goal and return to the floor. It checks the loft after a save and reload.
-- `tests/family.c` checks independent stats, interrupted tricks, sprites, fetch, ball theft, moving windows, cross-species furniture visits, group interactions and switching pets.
+- `tests/family.c` checks independent stats, interrupted tricks, sprites, fetch, toy theft, moving windows, cross-species furniture visits, group interactions and switching pets.
 - `tests/needs.c` checks priorities, interruptions, partial meals, boredom, naps, 1,500 layouts and two simulated hours of independent play.
 - `tests/save.c` checks the save format, damaged records, food, different desktop sizes and changing window ledges.
 - `tests/home.c` checks 2,500 round trips, room interactions, scales, lighting, migration, interrupted trips and corrupted saves.

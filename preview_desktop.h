@@ -236,3 +236,50 @@ static inline void desktopSky(float t) {
       bar(x, y - 1, 1, 3, 0xfffddb);
   }
 }
+
+typedef struct {
+  int x, y;
+} Point;
+static inline void pointerArt(Point q, int n, const int *clicks, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    int age = n - clicks[i];
+    if (age < 0 || age > 8)
+      continue;
+    int r = 10 + age * 3;
+    for (int a = 0; a < 32; a++) {
+      float theta = a * 6.2831853f / 32;
+      int x = q.x + roundf(r * cosf(theta)), y = q.y + roundf(r * sinf(theta));
+      for (int dy = 0; dy < 3; dy++)
+        for (int dx = 0; dx < 3; dx++) {
+          uint32_t *dst = &frame[y + dy][x + dx];
+          *dst = 0xff000000u | blend(*dst, 0xfff9bd, 1 - age / 9.f);
+        }
+    }
+  }
+  const char *shape[] = {"##..........", "#w#.........", "#ww#........",
+                         "#www#.......", "#wwww#......", "#wwwww#.....",
+                         "#wwwwww#....", "#wwwwwww#...", "#wwwwwwww#..",
+                         "#wwwwwwwww#.", "#wwwww######", "#www#w#.....",
+                         "#ww##ww#....", "#w#.#ww#....", "##...#ww#...",
+                         ".....#ww#...", "......##...."};
+  for (int i = 0; i < 17; i++)
+    for (int j = 0; j < 12; j++) {
+      if (shape[i][j] == '.')
+        continue;
+      for (int y = 0; y < 2; y++)
+        for (int x = 0; x < 2; x++) {
+          int u = q.x + j * 2 + x, v = q.y + i * 2 + y;
+          uint32_t *shadow = &frame[v + 3][u + 2];
+          *shadow = 0xff000000u | blend(*shadow, 0x382249, .4f);
+          frame[v][u] = shape[i][j] == '#' ? 0xff30213e : 0xfffffff7;
+        }
+    }
+}
+
+static inline void shadow(int x, int y, int w, int h) {
+  for (int j = 0; j < h; j++)
+    for (int i = 0; i < w; i++) {
+      uint32_t *bg = &canvas[y / 2 + j + 5][x / 2 + i + 4];
+      *bg = 0xff000000u | blend(*bg, 0x271942, .46f);
+    }
+}

@@ -17,7 +17,17 @@ static void sampleArt(int row, int id, int x, int y, int w, int h, int width,
           scene[v][u];
     }
 }
-static void makeSamples(void) {
+static void makeSamples(Species id) {
+  static int previous = -1;
+  if ((int)id != previous) {
+    for (int i = 0; i < STYLE_COUNT; i++) {
+      bedArt(id, i);
+      for (int j = 0; j < 48; j++)
+        memcpy(scene[j], pixels[j], sizeof pixels[0]);
+      sampleArt(CUSHION, i, 0, 47 - BED_HEIGHT, 48, BED_HEIGHT, 28, SH);
+    }
+    previous = (int)id;
+  }
   static int ready;
   if (ready)
     return;
@@ -28,12 +38,6 @@ static void makeSamples(void) {
     floorArt(i);
     sampleArt(FLOORING, i, 30, 245, 52, 30, SW, SH);
 
-    memset(scene, 0, sizeof scene);
-    memset(pixels, 0, sizeof pixels);
-    bedArt(i);
-    for (int j = 0; j < 48; j++)
-      memcpy(scene[j], pixels[j], sizeof pixels[0]);
-    sampleArt(CUSHION, i, 0, 16, 48, 32, 32, SH);
     memset(scene, 0, sizeof scene);
     rugArt(80, i);
     sampleArt(RUG, i, 10, 240, 140, 40, SW, 16);
@@ -145,7 +149,7 @@ static void pickerAction(const RoomEditor *e, EditControl c) {
 #include "yard_picker.h"
 #include "item_picker.h"
 static inline void renderPicker(const RoomEditor *e) {
-  makeSamples();
+  makeSamples(e->species);
   if (e->page == YARD_PAGE)
     yardSamples();
   rect(0, 0, PICKER_W, HOME_H, INK);
@@ -196,9 +200,10 @@ static inline void renderPicker(const RoomEditor *e) {
     for (int row = 0; row < DECOR_ROWS; row++) {
       int y = 30 + 37 * (row + (row > FURNITURE));
       const Decor *d = &e->draft.decor;
-      const char *name = finishName[row][chosenStyle(d, row)];
-      if (swatchRow(choice) == row)
-        name = finishName[row][swatchOption(choice)];
+      int which =
+          swatchRow(choice) == row ? swatchOption(choice) : chosenStyle(d, row);
+      const char *name = row == CUSHION && !which ? petKit[e->species].bed
+                                                  : finishName[row][which];
       char counter[24];
       if (row == FURNITURE) {
         snprintf(counter, sizeof counter, "%s%d of %d",

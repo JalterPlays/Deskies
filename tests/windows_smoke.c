@@ -329,9 +329,9 @@ int main(void) {
   puts("PASS second launch restored the same panel and a meal increased "
        "fullness");
   SendMessage(laser, BM_CLICK, 0, 0);
-  CHECK(visible(items[3], TRUE) && named(laser, L"Stop laser"));
+  CHECK(visible(items[3], TRUE) && named(laser, L"Stop chase - Silk moth"));
   SendMessage(laser, BM_CLICK, 0, 0);
-  CHECK(visible(items[3], FALSE) && named(laser, L"Laser pointer"));
+  CHECK(visible(items[3], FALSE) && named(laser, L"Chase - Silk moth"));
   SendMessage(bed, BM_CLICK, 0, 0);
   CHECK(visible(items[2], TRUE));
   start = GetTickCount64();
@@ -345,7 +345,7 @@ int main(void) {
     pump();
   CHECK(energy > 0 && level(panel, L"Energy ") >= energy + 2);
   SendMessage(bed, BM_CLICK, 0, 0);
-  CHECK(named(bed, L"Send to bed"));
+  CHECK(named(bed, L"Send to bed - Cat basket"));
   int happiness = level(panel, L"Happiness ");
   SendMessage(portrait, BM_CLICK, 0, 0);
   start = GetTickCount64();

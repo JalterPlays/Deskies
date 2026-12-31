@@ -92,3 +92,12 @@ static inline void setStage(void) {
     daisy(dice(W), 380 + dice(20), i % 2 ? 0xfff5bd : 0xffb579);
   memcpy(meadow, canvas, sizeof meadow);
 }
+
+static inline void paintItem(int x, int y, int scale) {
+  for (int j = 0; j < 48; j++)
+    for (int i = 0; i < 48; i++) {
+      uint32_t c = pixels[j][i];
+      if (c >> 24 == 255)
+        bar(x + (i - 24) * scale, y + (j - 24) * scale, scale, scale, c);
+    }
+}

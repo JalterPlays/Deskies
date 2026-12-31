@@ -143,6 +143,7 @@ static inline int openGuide(PanelState *ui, Species current, int row) {
   }
   if (!row)
     return 0;
+  ui->previewKit = 0;
   ui->guideFrom = ui->page;
   ui->page = GUIDE_PAGE;
   showGuidePet(ui, (Species)(row - RC_CHOOSE));

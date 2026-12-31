@@ -3,11 +3,11 @@
 #include "room_art.h"
 
 // Thumbnail art is the same room renderer in a fixed afternoon light.
-// Sample its final composite, including the actual bed, bowl and ball.
+// Sample its final composite, including the actual bed, bowl and toy.
 enum { THUMB_W = 67, THUMB_H = 41 };
 typedef struct {
   int valid;
-  Species diner;
+  Species diner, lead;
   Decor look;
   Toys toys;
   uint32_t image[THUMB_H][THUMB_W];
@@ -16,7 +16,7 @@ static RoomCard cards[2][THEME_COUNT], petCards[ROOM_CARDS];
 static void makeCard(RoomCard *card, const Decor *look, const Toys *toys,
                      Species lead) {
   Species diner = mealPet(toys, lead);
-  if (card->valid && sameDecor(&card->look, look) &&
+  if (card->valid && card->lead == lead && sameDecor(&card->look, look) &&
       card->toys.food == toys->food && (!toys->food || card->diner == diner) &&
       samePlacement(&card->toys.items[BALL], &toys->items[BALL]) &&
       samePlacement(&card->toys.items[BED], &toys->items[BED]) &&
@@ -28,7 +28,7 @@ static void makeCard(RoomCard *card, const Decor *look, const Toys *toys,
   sizeRoom(&sample);
   sample.room.toys = *toys;
   int width = roomWidth(&sample);
-  renderHome(&sample, &(Pet){.species = diner, .dir = 1, .time = 2.2},
+  renderHome(&sample, &(Pet){.species = lead, .dir = 1, .time = 2.2},
              &(HomeUI){0}, .69f);
   for (int j = 0; j < THUMB_H; j++)
     for (int i = 0; i < THUMB_W; i++) {
@@ -47,6 +47,7 @@ static void makeCard(RoomCard *card, const Decor *look, const Toys *toys,
     }
   card->valid = 1;
   card->diner = diner;
+  card->lead = lead;
   card->look = *look;
   card->toys = *toys;
 }
@@ -260,7 +261,7 @@ static void mapGrid(const RoomMenu *m, const Home *h) {
                warning ? 0xad3653 : 0x226659);
   } else if (add) {
     static const char *const details[THEME_COUNT] = {
-        "Start fresh with just a bed, ball and food bowl.",
+        "Start fresh with just a bed, toy and food bowl.",
         "Rest in the straw or curl up in a feather nest.",
         "Slide on the ice, then get warm by the fire.",
         "Splash in the pond and pop floating bubbles.",

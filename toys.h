@@ -1,8 +1,9 @@
 #pragma once
 #include "motion.h"
+#include "pet_kit.h"
 
-// The same logical layers are used by the desktop and preview. Item positions
-// are in screen pixels at the bottom centre, except for the centred laser dot.
+// Keep the original IDs for existing saves, layer ordering and goal credit.
+// BALL is the pet's throwable. LASER is its click-through cursor lure.
 typedef enum { CAT, BED, BOWL, BALL, LASER, LAYER_COUNT } Layer;
 typedef struct {
   float x, y, vx, vy, angle, squash;
@@ -59,14 +60,23 @@ static inline void entertained(Toys *t, const Pet *p) {
   t->gameAfter = p->time + GAME_BREAK;
 }
 
-enum { FULL_BOWL_HEIGHT = 30 };
-static float halfWidth(Layer k) { return k == BED ? 24 : k == BOWL ? 15 : 7; }
+// A 13-pixel motif with its outline spans offsets -7 through +7. The
+// moving lures can drift two pixels farther. Include the last column.
+enum {
+  FULL_BOWL_HEIGHT = 30,
+  BED_HEIGHT = 36,
+  TOY_RADIUS = 8,
+  LURE_RADIUS = 10
+};
+static float halfWidth(Layer k) {
+  return k == BED ? 24 : k == BOWL ? 15 : TOY_RADIUS;
+}
 static void fitItem(World *w, Layer k, Item *a) {
   int s = w->scale;
   float margin = halfWidth(k) * s;
   a->x = clamp(a->x, w->area.x + margin, w->area.r - margin);
   a->y = clamp(a->y,
-               w->area.y + (k == BED    ? 24
+               w->area.y + (k == BED    ? BED_HEIGHT
                             : k == BOWL ? FULL_BOWL_HEIGHT
                                         : 16) *
                                s,
@@ -85,7 +95,20 @@ static int fitsLedge(World *w, int index, Layer k, float x) {
   }
   return 1;
 }
-static void updateItem(World *w, Layer k, Item *a, float dt) {
+// Distances are in art pixels. A disc skims, a plush toy lands softly,
+// and a rubber ball has a higher second bounce. Manual throws retain the
+// user's actual flick velocity. No extra simulation or windows per pet.
+typedef struct {
+  float speed, lift, bounce, retention, drag;
+} ThrowProfile;
+static const ThrowProfile throws[] = {
+    [TOY_ROLL] = {152, 215, .57f, .88f, 95},
+    [TOY_GLIDE] = {196, 165, .33f, .82f, 138},
+    [TOY_SOFT] = {133, 188, .26f, .62f, 198},
+    [TOY_TUMBLE] = {140, 202, .43f, .71f, 153},
+    [TOY_SPRING] = {156, 239, .68f, .89f, 103}};
+static void updateItem(World *w, Layer k, Item *a, const ThrowProfile *motion,
+                       float dt) {
   if (!a->visible)
     return;
   int ball = k == BALL, s = w->scale;
@@ -113,13 +136,13 @@ static void updateItem(World *w, Layer k, Item *a, float dt) {
   a->x += a->vx * dt;
   if (ball) {
     a->angle = fmodf(a->angle + (a->vx * dt) / (6 * s), 6.2831853f);
-    if ((a->x <= w->area.x + 7 * s && a->vx < 0) ||
-        (a->x >= w->area.r - 7 * s && a->vx > 0))
+    if ((a->x <= w->area.x + TOY_RADIUS * s && a->vx < 0) ||
+        (a->x >= w->area.r - TOY_RADIUS * s && a->vx > 0))
       a->vx *= -.76f;
   }
   fitItem(w, k, a);
   if (a->support) {
-    float drag = 95 * s * dt;
+    float drag = (ball ? motion->drag : 95) * s * dt;
     a->vx -= clamp(a->vx, -drag, drag);
     return;
   }
@@ -141,8 +164,8 @@ static void updateItem(World *w, Layer k, Item *a, float dt) {
   if (a->vy >= 0 && a->y >= landing.y) {
     a->y = landing.y;
     if (ball && a->vy > 54 * s) {
-      a->vy *= -.57f;
-      a->vx *= .88f;
+      a->vy *= -motion->bounce;
+      a->vx *= motion->retention;
       a->squash = .09f;
     } else {
       a->vy = 0;
@@ -286,7 +309,8 @@ static inline void useItem(World *w, Toys *t, Pet *p, Layer k) {
   if (k == BALL) {
     Item *a = &t->items[BALL];
     int d = a->x < (w->area.x + w->area.r) * .5f ? 1 : -1;
-    throwBall(w, t, p, d * 152 * w->scale, -215 * w->scale);
+    const ThrowProfile *motion = &throws[petKit[p->species].flight];
+    throwBall(w, t, p, d * motion->speed * w->scale, -motion->lift * w->scale);
   } else {
     beginPlay(t, p, k);
     if (k == BOWL)
@@ -336,8 +360,8 @@ static inline void releaseItem(World *w, Toys *t, Pet *p, const Flick *f,
   p->pointer.recent = 0;
 }
 
-// Laser play is an explicit mode and works even when casual chasing is off.
-// Off-screen and hidden pointers leave no dot and don't reveal their location.
+// Lure play is explicit even when casual chasing is off. Hidden or
+// off-screen pointers leave no lure and don't reveal their location.
 static inline void pointAt(World *w, Toys *t, Pet *p, int visible, float x,
                            float y) {
   int active = visible && !t->dragging && !p->held && x >= w->area.x &&
@@ -355,9 +379,10 @@ static inline void pointAt(World *w, Toys *t, Pet *p, int visible, float x,
     dot->support = 0;
     return;
   }
-  float r = 6 * w->scale;
-  x = clamp(x - r, w->area.x + r, w->area.r - r);
-  y = clamp(y - r, w->area.y + r, w->area.b - r);
+  // Keep the full animated sprite on screen, with the same aiming offset.
+  float offset = 6 * w->scale, r = LURE_RADIUS * w->scale;
+  x = clamp(x - offset, w->area.x + r, w->area.r - r);
+  y = clamp(y - offset, w->area.y + r, w->area.b - r);
   if (!dot->visible || dot->x != x || dot->y != y)
     t->idle = 0;
   dot->x = x;
@@ -658,7 +683,7 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
     a->support = 0;
     // Soften a swipe close to a wall. Otherwise a hard rebound puts the
     // ball back in Mochi's face before his paw even comes down.
-    float room = (d > 0 ? w->area.r - a->x : a->x - w->area.x) - 7 * s;
+    float room = (d > 0 ? w->area.r - a->x : a->x - w->area.x) - TOY_RADIUS * s;
     float speed = fminf((t->hits ? 65 : 118) * s, fmaxf(6 * s, room * 3.2f));
     a->vx = d * speed;
     a->vy = -(t->hits ? 94 : 144) * s;
@@ -673,6 +698,9 @@ static void toyStep(World *w, Toys *t, Pet *p, float dt) {
       return;
     t->lastX = a->x;
     t->lastY = a->y;
+    // Retargeting a new ledge resets hasPounced. The same chase can
+    // still complete its goal only once, until the next beginPlay.
+    t->hits = 1;
     t->hasPounced = 1;
     p->dir = dx > 0 ? 1 : -1;
     p->vx = 0;
@@ -736,7 +764,8 @@ static void bumpFurniture(World *w, Toys *t, float oldX, float oldY) {
       b->squash = .07f;
     } else {
       float edge = a.x + d * reach;
-      if (edge < w->area.x + 7 * s || edge > w->area.r - 7 * s)
+      if (edge < w->area.x + TOY_RADIUS * s ||
+          edge > w->area.r - TOY_RADIUS * s)
         d = -d;
       b->x = a.x + d * reach;
       fitItem(w, BALL, b);
@@ -745,11 +774,12 @@ static void bumpFurniture(World *w, Toys *t, float oldX, float oldY) {
     }
   }
 }
-static inline void advanceObjects(World *w, Toys *t, float dt) {
+static inline void advanceObjects(World *w, Toys *t, Species owner, float dt) {
+  const ThrowProfile *motion = &throws[petKit[owner].flight];
   Item before = t->items[BALL];
   for (int k = BED; k <= BALL; k++)
     if ((Layer)k != t->dragging && !(k == BALL && t->carrying))
-      updateItem(w, k, &t->items[k], dt);
+      updateItem(w, k, &t->items[k], motion, dt);
   if (!t->carrying)
     bumpFurniture(w, t, before.x, before.y);
 }
@@ -805,6 +835,6 @@ static inline void advancePet(World *w, Toys *t, Pet *p, float dt) {
   w->area = anchor;
 }
 static inline void advance(World *w, Toys *t, Pet *p, float dt) {
-  advanceObjects(w, t, dt);
+  advanceObjects(w, t, p->species, dt);
   advancePet(w, t, p, dt);
 }

@@ -83,6 +83,54 @@ static int play(Species id, int k) {
   press('U');
   return waitHomeTitle(L"Deskies Home");
 }
+// Verify real owner-drawn button names after a switch, including when
+// switching between dogs, two capybaras or locked progression pets.
+static int itemLabel(int control, const WCHAR *verb, const char *item) {
+  WCHAR title[64], text[32];
+  MultiByteToWideChar(CP_UTF8, 0, item, -1, text, 32);
+  swprintf(title, 64, L"%ls - %ls", verb, text);
+  if (label(panel, control, title))
+    return 1;
+  WCHAR got[80];
+  SendMessage(GetDlgItem(panel, control), WM_GETTEXT, 80, (LPARAM)got);
+  fprintf(stderr, "Expected %ls, got %ls\n", title, got);
+  return 0;
+}
+static int checkKits(void) {
+  enum { TOSS = 202, CHASE = 204 };
+  int rc = 1, step = -1;
+  CHECK(isolatedHome(&files) && launch(-1));
+  click(panel, QUICK);
+  CHECK(hasTitle("Fullness", 4000) && currentSave() && saved.freePlay &&
+        saved.family.adopted == EVERY_PET && saved.decor.cushion == 0);
+  for (int i = 0; i < PET_COUNT; i++) {
+    step = i;
+    Species id = rosterOrder[(17 * i + 21) % PET_COUNT];
+    CHECK(pickPet(id));
+    CHECK(itemLabel(TOSS, L"Toss", petKit[id].toy));
+    CHECK(itemLabel(BED_ACTION, L"Send to bed", petKit[id].bed));
+    CHECK(itemLabel(CHASE, L"Chase", petKit[id].lure));
+    click(panel, CHASE);
+    CHECK(itemLabel(CHASE, L"Stop chase", petKit[id].lure));
+    click(panel, CHASE);
+    CHECK(itemLabel(CHASE, L"Chase", petKit[id].lure));
+  }
+  CHECK(quit());
+  printf("PASS %d Free Play kits through the native toss, bed and chase "
+         "controls\n",
+         PET_COUNT);
+  rc = 0;
+cleanup:
+  if (rc)
+    fprintf(stderr, "FAIL kit trial %d\n", step);
+  if (child.hProcess) {
+    TerminateProcess(child.hProcess, 1);
+    WaitForSingleObject(child.hProcess, 3000);
+    CloseHandle(child.hProcess);
+  }
+  releaseHome(&files);
+  return rc;
+}
 // Walk through an entire visit as the matching Deskie, starting in Free Play.
 static int favoriteTours(void) {
   int rc = 1, step = -1;
@@ -406,6 +454,8 @@ int main(int argc, char **argv) {
   SetProcessDPIAware();
   setvbuf(stdout, NULL, _IONBF, 0);
   if (argc == 2) {
+    if (!strcmp(argv[1], "kits"))
+      return checkKits();
     if (!strcmp(argv[1], "designs"))
       return allDesigns();
     if (!strcmp(argv[1], "favorites"))
@@ -413,6 +463,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "climbs"))
       return desktopClimbs();
   }
-  fprintf(stderr, "Usage: collection.exe designs | favorites | climbs\n");
+  fprintf(stderr,
+          "Usage: collection.exe kits | designs | favorites | climbs\n");
   return 2;
 }

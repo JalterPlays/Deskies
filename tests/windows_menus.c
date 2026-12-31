@@ -43,6 +43,19 @@ static void checkMenu(void) {
   WCHAR food[24];
   toWide(food, 24, bondName(p.species, SNACK));
   CHECK_MENU(*food && wcsstr(labels[CMD_FOOD], food));
+  for (int k = UI_BALL; k <= UI_LASER; ++k) {
+    const char *name = k == UI_BALL    ? petKit[p.species].toy
+                       : k == UI_LASER ? petKit[p.species].lure
+                       : home.indoors && home.decor.cushion
+                           ? finishName[CUSHION][home.decor.cushion]
+                           : petKit[p.species].bed;
+    WCHAR item[32];
+    toWide(item, 32, name);
+    CHECK_MENU(*item && wcsstr(labels[k == UI_BALL  ? CMD_BALL
+                                      : k == UI_BED ? CMD_BED
+                                                    : CMD_LASER],
+                               item));
+  }
   if (!home.indoors) {
     int climb = canClimb(p.species), fly = canFly(p.species);
     CHECK_MENU(!wcscmp(labels[CMD_CLIMB], climb ? L"Climb window"

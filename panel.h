@@ -2,6 +2,7 @@
 #include "controls.h"
 #include "performance.h"
 #include "icons.h"
+#include "props.h"
 #include "letters.h"
 #include <stdio.h>
 
@@ -377,6 +378,36 @@ static const char *mealButton(char label[24], const PanelState *ui,
   return label;
 }
 static void activityIcon(Species id, BondAction k, int x, int y);
+// Keep full display names in the editor, native labels and menus.
+static const char *kitCaption(Species id, Control k, int style) {
+  static const char *const shortBed[STYLE_COUNT] = {[4] = "Honey bed",
+                                                    [9] = "Crown",
+                                                    [10] = "Blossom",
+                                                    [11] = "Mushroom",
+                                                    [14] = "Helmet"};
+  return k == UI_BED && shortBed[style] ? shortBed[style]
+                                        : kitName(id, k, style);
+}
+static void bedIcon(Species id, int style, int x, int y, int w, int h) {
+  bedArt(id, style);
+  for (int i = 0; i < w; i++)
+    for (int j = 0; j < h; j++) {
+      uint32_t c = pixels[47 - BED_HEIGHT + (2 * j + 1) * BED_HEIGHT / (2 * h)]
+                         [(2 * i + 1) * 48 / (2 * w)];
+      if (c)
+        uiBox(x + i, y + j, 1, 1, c & 0xffffff);
+    }
+}
+static void kitIcon(Species id, Control k, int style, int x, int y) {
+  if (k == UI_BED) {
+    bedIcon(id, style, x - 9, y - 6, 18, 13);
+  } else {
+    memset(pixels, 0, sizeof pixels);
+    kitMotif(k == UI_BALL ? &toyShapes[id] : &lureShapes[id], 8, 8, 0, 64, 64,
+             0, 0);
+    uiSprite(x - 8, y - 8, 0, 0, 17, 17, 1);
+  }
+}
 static void toyButton(Control k, const Pet *p, const Toys *t,
                       const PanelState *ui) {
   static const int colors[][3] = {{0xffedb1, 0xffda85, 0xe59c62},
@@ -386,9 +417,9 @@ static void toyButton(Control k, const Pet *p, const Toys *t,
   const int *c = colors[k - UI_FEED];
   char meal[24];
   const char *text = k == UI_FEED   ? mealButton(meal, ui, p, t)
-                     : k == UI_BALL ? "Toss ball"
+                     : k == UI_BALL ? "Toss"
                      : k == UI_BED  ? (sleeping(p) ? "Wake up" : "Bed")
-                                    : (t->focus == LASER ? "Stop" : "Laser");
+                                    : (t->focus == LASER ? "Stop" : "Chase");
   ButtonRect r = buttons[k];
   int active = selected(k, t, p), hot = ui->hot == k;
   int d = ui->pressed == k ? 3 : active ? 1 : 0;
@@ -408,10 +439,10 @@ static void toyButton(Control k, const Pet *p, const Toys *t,
     uiRound(x + r.w - 9, y + 4, 5, 5, 1, k == UI_LASER ? 0xea4664 : OUTLINE);
     uiBox(x + r.w - 8, y + 5, 2, 1, HILITE);
   }
-  int combined = 22 + textSpan(text, 1, 0);
-  int left = x + (r.w - combined) / 2;
-  uiIcon(left, y + 3, (Symbol)(ICON_BOWL + k - UI_FEED));
-  uiText(left + 22, y + 8, text, 1, 0, INK);
+  kitIcon(p->species, k, ui->cushion, x + 12, y + 12);
+  uiText(x + 22, y + 3, text, 1, 0, INK);
+  uiText(x + 22, y + 13, kitCaption(p->species, k, ui->cushion), 1, 0,
+         0x553449);
 }
 static void arrangeButton(Control k, const Toys *t, const PanelState *ui) {
   ButtonRect b = buttons[k];
