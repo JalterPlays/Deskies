@@ -935,7 +935,8 @@ static void shapePanel(PanelWindow *v, int s) {
 static int fitDockedPanel(void);
 static void panelDrag(UINT message, RECT *proposed);
 static void raiseDeskiesWindow(HWND active);
-static void panelHidden(void);
+static void panelHidden(int minimized);
+static void restoreDockPartner(HWND restored);
 static void positionPanel(int x, int y, int s) {
   PanelWindow *v = &controls;
   int resize = s != v->scale;
@@ -1001,13 +1002,15 @@ static LRESULT CALLBACK panelEvents(HWND h, UINT message, WPARAM key,
     break;
   case WM_SHOWWINDOW:
     if (!key)
-      panelHidden();
+      panelHidden(0);
     break;
   case WM_DISPLAYCHANGE:
   case WM_SETTINGCHANGE:
   case WM_SIZE:
     if (message == WM_SIZE && key == SIZE_MINIMIZED)
-      panelHidden();
+      panelHidden(1);
+    if (message == WM_SIZE && key == SIZE_RESTORED)
+      restoreDockPartner(h);
     if (message != WM_SIZE || key == SIZE_RESTORED)
       PostMessage(h, WM_APP + 2, 0, 0);
     break;

@@ -77,15 +77,7 @@ static int pressPage(int key, int page) {
   fprintf(stderr, "Home shortcut %c did not open page %d\n", key, page + 1);
   return 0;
 }
-// A second launch should restore the modal Home, with the original draft
-// intact. No button from the care panel may cover it.
-static int resumePlanner(int editorPage) {
-  RECT original, now = {0};
-  if (!GetClientRect(room, &original))
-    return 0;
-  click(room, MINIMIZE);
-  if (!IsIconic(room) || IsWindowVisible(panel))
-    return 0;
+static int reopenDeskies(void) {
   STARTUPINFO si = {.cb = sizeof si};
   PROCESS_INFORMATION again = {0};
   if (!CreateProcess(L"Deskies.exe", NULL, NULL, NULL, FALSE, 0, NULL, NULL,
@@ -96,7 +88,16 @@ static int resumePlanner(int editorPage) {
   int done = WaitForSingleObject(again.hProcess, 5000) == WAIT_OBJECT_0 &&
              GetExitCodeProcess(again.hProcess, &result) && !result;
   CloseHandle(again.hProcess);
-  if (!done)
+  return done;
+}
+// A second launch should restore the modal Home, with the original draft
+// intact. No button from the care panel may cover it.
+static int resumePlanner(int editorPage) {
+  RECT original, now = {0};
+  if (!GetClientRect(room, &original))
+    return 0;
+  click(room, MINIMIZE);
+  if (!IsIconic(room) || IsWindowVisible(panel) || !reopenDeskies())
     return 0;
   // The new process posts a restore request and exits. Windows can clear
   // the iconic flag before the client and child controls have been laid
@@ -134,17 +135,43 @@ static int dropPanel(int x, int y) {
   SendMessage(panel, WM_EXITSIZEMOVE, 0, 0);
   return moved;
 }
+// Esc, taskbar commands and a second launch can all finish asynchronously.
+// Require both taskbar windows to stay minimized or aligned for several
+// samples.
+static int waitForPair(DockSide side, int minimized) {
+  int ready = 0;
+  for (int i = 0; i < 300; ++i) {
+    int bothDown = IsWindowVisible(room) && IsIconic(room) &&
+                   IsWindowVisible(panel) && IsIconic(panel);
+    if (minimized ? bothDown : alignedPanel(side)) {
+      if (++ready == 4)
+        return 1;
+    } else
+      ready = 0;
+    Sleep(10);
+  }
+  fprintf(stderr,
+          "Expected dock %d minimized %d, Home iconic %d, panel iconic %d\n",
+          side, minimized, IsIconic(room), IsIconic(panel));
+  return 0;
+}
 static int docking(void) {
   RECT r, p, moved;
   MONITORINFO info = {.cbSize = sizeof info};
   CHECK(
       GetMonitorInfo(MonitorFromWindow(room, MONITOR_DEFAULTTONEAREST), &info));
   RECT work = info.rcWork;
-  CHECK(saved.prefs.dock == DOCK_FREE && shown(DOCK_PANEL));
+  CHECK(saved.prefs.dock == DOCK_FREE && shown(DOCK_PANEL) &&
+        label(room, MINIMIZE, L"Minimize Deskies Home"));
+  click(room, MINIMIZE);
+  CHECK(IsIconic(room) && IsWindowVisible(panel) && !IsIconic(panel));
+  click(panel, OPEN_HOME);
+  CHECK(!IsIconic(room));
   CHECK(GetWindowRect(panel, &p));
   click(room, DOCK_PANEL);
   CHECK(alignedPanel(DOCK_RIGHT) && currentSave() &&
-        saved.prefs.dock == DOCK_RIGHT);
+        saved.prefs.dock == DOCK_RIGHT &&
+        label(room, MINIMIZE, L"Minimize Deskies Home and panel"));
   click(room, DOCK_PANEL);
   CHECK(GetWindowRect(panel, &moved) && EqualRect(&p, &moved));
   // Dock should also work as the first action after hiding the panel.
@@ -163,12 +190,24 @@ static int docking(void) {
   // the previous side. A drag into the middle of Home must release it.
   CHECK(dropPanel(moved.left, moved.top) && alignedPanel(DOCK_RIGHT));
   SendMessage(panel, WM_SETTINGCHANGE, 0, 0);
+  CHECK(GetWindowRect(room, &r) && GetWindowRect(panel, &p));
   click(room, MINIMIZE);
-  CHECK(IsIconic(room) && IsWindowVisible(panel) && !IsIconic(panel));
-  click(panel, OPEN_HOME);
-  CHECK(alignedPanel(DOCK_RIGHT));
+  CHECK(waitForPair(DOCK_RIGHT, 1));
+  SendMessage(room, WM_SYSCOMMAND, SC_RESTORE, 0);
+  CHECK(waitForPair(DOCK_RIGHT, 0));
+  CHECK(GetWindowRect(room, &moved) && EqualRect(&r, &moved) &&
+        GetWindowRect(panel, &moved) && EqualRect(&p, &moved));
+  SendMessage(room, WM_SYSCOMMAND, SC_MINIMIZE, 0);
+  CHECK(waitForPair(DOCK_RIGHT, 1));
+  SendMessage(panel, WM_SYSCOMMAND, SC_RESTORE, 0);
+  CHECK(waitForPair(DOCK_RIGHT, 0));
+  // A panel put away on its own must stay that way.
   click(panel, 207);
   CHECK(IsIconic(panel) && !IsIconic(room));
+  click(room, MINIMIZE);
+  SendMessage(room, WM_SYSCOMMAND, SC_RESTORE, 0);
+  CHECK(!IsIconic(room) && IsIconic(panel) &&
+        waitLabel(MINIMIZE, L"Minimize Deskies Home"));
   click(room, PANEL);
   CHECK(alignedPanel(DOCK_RIGHT));
   click(room, DECORATE);
@@ -183,6 +222,9 @@ static int docking(void) {
   CHECK(alignedPanel(DOCK_RIGHT));
   SendMessage(panel, WM_CLOSE, 0, 0);
   CHECK(!IsWindowVisible(panel));
+  click(room, MINIMIZE);
+  SendMessage(room, WM_SYSCOMMAND, SC_RESTORE, 0);
+  CHECK(!IsIconic(room) && !IsWindowVisible(panel));
   click(room, PANEL);
   CHECK(alignedPanel(DOCK_RIGHT));
   CHECK(GetWindowRect(room, &r) && dropPanel(r.left + 7, r.top));
@@ -195,6 +237,12 @@ static int docking(void) {
   CHECK(alignedPanel(DOCK_LEFT) && currentSave() &&
         saved.prefs.dock == DOCK_LEFT);
   CHECK(quit() && launch(1) && alignedPanel(DOCK_LEFT));
+  press(VK_ESCAPE);
+  CHECK(waitForPair(DOCK_LEFT, 1) && reopenDeskies());
+  CHECK(waitForPair(DOCK_LEFT, 0) && currentSave() &&
+        saved.prefs.dock == DOCK_LEFT);
+  puts("PASS docked Home and panel minimize and restore together from either "
+       "taskbar button or relaunch, floating and hidden panels stay separate");
   click(room, DOCK_PANEL);
   CHECK(currentSave() && saved.prefs.dock == DOCK_FREE && windowSize(0, 0));
   puts("PASS Home docking, live movement, both sides, drag release, "

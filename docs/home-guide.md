@@ -20,6 +20,7 @@ Each play mode holds up to **16 rooms**, including the first living room. The 90
 | In Home | What happens |
 | --- | --- |
 | [**Dock** or **Undock**](../README.md#dock-the-control-panel) | Attach the care panel on the right, or Shift-click to choose the left. Drag Home by its paw to move both windows. Shift-click **Undock** to swap sides. |
+| **Home’s minus button** | With the panel docked, both windows minimize together. Restore either from the taskbar to bring both back. Use the panel’s own minus button to leave Home on screen. |
 | **Rooms** or **R** | Select a thumbnail, then choose **Visit**. **Done** returns to the room you’re in. |
 | Header arrows or **Page Up / Page Down** | Go straight to the previous or next room. While your pet is on the desktop this changes which room Home displays. |
 | **+ Add** or an empty card | Browse 16 indoor themes and eight yards. **O** jumps between indoor and outdoor choices. **Pet rooms** or **P** switches to 66 personalized designs, one per Deskie. The preview is free to browse. Choose **Create room** to add it. |

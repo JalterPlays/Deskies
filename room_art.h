@@ -461,7 +461,7 @@ typedef struct {
   HomeControl hot, pressed, focus;
   const RoomEditor *editor;
   int saved, hint, browsing;
-  int previewDock, dockPaused;
+  int previewDock, dockPaused, panelDocked;
   DockSide target;
 } HomeUI;
 static const ButtonRect homeButtons[HC_COUNT] = {
@@ -862,6 +862,7 @@ static inline void renderHome(const Home *live, const Pet *p, const HomeUI *ui,
   if (e)
     arrangementGuide(e);
   int center = roomWidth(h) / 4;
+  HomeControl hintButton = ui->hot ? ui->hot : ui->focus;
   if (e) {
     char title[40];
     if (d->yard)
@@ -885,15 +886,17 @@ static inline void renderHome(const Home *live, const Pet *p, const HomeUI *ui,
     roomText(center - w / 2, 17, tip, 1, INK);
   } else if (!h->trip.active &&
              ((roomArrow(ui->hot) && h->rooms.count > 1) ||
-              ui->hot == HC_DOCK ||
-              (ui->hot == HC_NONE && ui->focus == HC_DOCK))) {
+              hintButton == HC_DOCK ||
+              (ui->panelDocked && hintButton == HC_MINIMIZE))) {
     char tip[48];
     if (roomArrow(ui->hot)) {
       unsigned target = adjacentRoom(&h->rooms, ui->hot == HC_NEXT_ROOM);
       snprintf(tip, sizeof tip, "%s  %s",
                ui->hot == HC_NEXT_ROOM ? "Next" : "Previous",
                h->rooms.slots[target].name);
-    } else
+    } else if (hintButton == HC_MINIMIZE)
+      strcpy(tip, "Minimize Home and panel");
+    else
       strcpy(tip, ui->dockPaused ? "Dock paused  /  Screen too narrow"
                   : h->prefs.dock == DOCK_LEFT
                       ? "Docked left  /  Shift-click to swap"

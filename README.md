@@ -260,7 +260,7 @@ Click **Dock** beside **Panel** in Home’s title bar to attach the controls on 
 
 - **Switch sides** with Shift-click on **Undock**. The windows trade places in the same space.
 - **Separate them** with **Undock**, or pull the panel away by its title bar. To snap it back, line up either side of Home until the mint edge appears, then release. Hold Ctrl while dropping to keep it separate.
-- **Minimize either window** independently. The panel rejoins Home when both are visible again. You can still use **Rooms** and **Decorate** on their own.
+- **Minimize Home** to put both docked windows on the taskbar. Restore either one or reopen Deskies to bring both back on the same side. To keep Home open, minimize just the panel with its own minus button. A floating panel stays independent.
 
 Deskies remembers the side across restarts and both play modes. A wide room scales down when necessary to fit the selected display. If the display is too small even at minimum size, docking pauses until there’s room again.
 
@@ -512,7 +512,7 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `screens.h` handles crossings. `roaming.h`, `win_desktop.h` and `preferences.h` manage display selection, desktop surfaces and app exclusions. `profile_format.h` defines the two save slots.
 - `motion.h` handles the activity state, steering, collisions and window tracking independently of the artwork.
 - `care.h` tracks the three levels and each pet’s weight. `weight_panel.h` draws the Weight page. `controls.h` connects panel actions, activity labels and meter animation to the pet.
-- `home.h` maps between room and desktop coordinates, chooses a clear landing spot and animates travel in either direction. `room_art.h` draws the room, furniture, controls and jump poses. `win_home.h` hosts the interactive Home window. `docking.h` calculates the shared layout and snap targets. `win_dock.h` handles native window moves and attachment.
+- `home.h` maps between room and desktop coordinates, chooses a clear landing spot and animates travel in either direction. `room_art.h` draws the room, furniture, controls and jump poses. `win_home.h` hosts the interactive Home window. `docking.h` calculates the shared layout and snap targets. `win_dock.h` handles native window moves, attachment, and paired minimize and restore.
 - `home_rooms.h`, `pet_rooms.h`, `room_cards.h` and `room_menu.h` handle room creation, navigation, pins, guests, layout recipes, thumbnails and transitions.
 - `decor.h` defines the furniture and position limits. `placement.h` adds, moves and removes individual pieces. `room_editor.h` manages the draft, snapping and history. `picker.h`, `item_picker.h`, `detail_picker.h` and `yard_picker.h` draw the editor pages.
 - `views.h`, `extra_scenery.h`, `horizons.h`, `yards.h` and `ambience.h` draw views, outdoor settings, sky, weather and lighting. `finishes.h`, `furnishings.h`, `favorites.h`, `retreats.h`, `studio_art.h`, `arcade.h` and `haven.h` cover finishes and furniture.
@@ -534,7 +534,7 @@ The app reads the GitHub `releases/latest` redirect and accepts only numeric Des
 - `tests/decor.c` checks all single-piece designs, 4,000 placements, moving a sleeping Mochi, undo and redo, older saves and invalid choices.
 - `tests/furniture.c` checks the furniture combinations, crowded layouts, duplicate selection, precise landings, fish tracking, sofa choice, box concealment, paw contact with the swinging ball, edits during visits, care priorities and travel.
 - `tests/catalog.c` checks lookup, guide cards, portraits and every adoption. `tests/anatomy.c` checks silhouettes and distinct appearances. `tests/modes.c` covers Free Play, the older two-mode save, growth settings and coats.
-- `tests/rooms.c`, `tests/loft.c`, `tests/guests.c` and `tests/yards.c` exercise the 90 starting designs, every ordered pair of furniture pieces, visitor capacity, moves, loft trips, lighting, landscapes and migration. `tests/windows_rooms.c` drives the native controls, including docking, independent minimizes, write failures and retries.
+- `tests/rooms.c`, `tests/loft.c`, `tests/guests.c` and `tests/yards.c` exercise the 90 starting designs, every ordered pair of furniture pieces, visitor capacity, moves, loft trips, lighting, landscapes and migration. `tests/windows_rooms.c` drives the native controls, including docking, restoring both windows from either taskbar button, minimizing the panel on its own, write failures and retries.
 - `tests/together.c` exercises every pair and activity in both places. `tests/playmates.c`, `tests/limits.c`, `tests/windows_together.c` and `tests/windows_limits.c` check player selection, invitations, settings, real guest windows, shared toys and meals. `tests/migration.c` imports a synthetic 0.12.8 save with a full Home and a meal in each mode.
 - `tests/day.c` checks a simulated day with all 66 pets. `tests/household.c` exercises another day with both modes, guests, 16 rooms in each mode, all furniture and repeated save and restore cycles.
 - `tests/mobility.c` measures motion and energy use across all 66 pets, five weights and four scales. It checks that thin and heavy pets still reach food, beds and ledges.

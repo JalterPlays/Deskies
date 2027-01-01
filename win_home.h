@@ -16,7 +16,7 @@ typedef struct {
   RoomEditor editor;
   int restorePanel, restorePosition;
   RECT beforeEdit;
-  int movingPanel, placingHome;
+  int movingPanel, placingHome, minimizedTogether;
   RECT beforeDrag, floatingPanel;
   ULONGLONG savedUntil;
   int (*decorate)(EditControl);
@@ -280,6 +280,14 @@ static void fitHome(const RECT *preferred) {
                               roomScale(a), attachedSide());
   int canvas = canvasWidth(house.home);
   int layout = fit.scale != house.scale || canvas != house.canvas;
+  // Keep the last actual attachment. By the time WM_SIZE reports a
+  // minimize, Home is already iconic and attachedSide() returns DOCK_FREE.
+  if (house.ui.panelDocked != !!fit.panelScale) {
+    house.ui.panelDocked = !!fit.panelScale;
+    SetWindowText(house.button[HC_MINIMIZE],
+                  fit.panelScale ? L"Minimize Deskies Home and panel"
+                                 : L"Minimize Deskies Home");
+  }
   if (fit.panelScale)
     positionPanel(fit.panelX, fit.panelY, fit.panelScale);
   if (!layout && house.width == homeWidth() && fit.x == r.left &&
@@ -575,6 +583,10 @@ static LRESULT CALLBACK homeEvents(HWND h, UINT message, WPARAM key,
   case WM_SETTINGCHANGE:
   case WM_DISPLAYCHANGE:
   case WM_EXITSIZEMOVE:
+    if (message == WM_SIZE && key == SIZE_MINIMIZED)
+      minimizeDockedPanel();
+    if (message == WM_SIZE && key == SIZE_RESTORED)
+      restoreDockPartner(h);
     if (message == WM_EXITSIZEMOVE)
       v->restorePosition = 0;
     if (message != WM_SIZE || key == SIZE_RESTORED)

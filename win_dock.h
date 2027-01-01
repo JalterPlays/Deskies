@@ -12,7 +12,9 @@ static int fitDockedPanel(void) {
   return 1;
 }
 
-static void panelHidden(void) {
+static void panelHidden(int minimized) {
+  if (!minimized)
+    house.minimizedTogether = 0;
   if (house.home && house.home->prefs.dock && homeVisible())
     PostMessage(house.hwnd, WM_APP + 2, 0, 0);
 }
@@ -27,6 +29,29 @@ static void raiseDeskiesWindow(HWND active) {
   if (attachedSide())
     SetWindowPos(active == house.hwnd ? controls.hwnd : house.hwnd, active, 0,
                  0, 0, 0, flags);
+}
+
+// Minimize only the panel that is still beside Home. A panel put away
+// separately stays that way, even if a dock side is saved.
+static void minimizeDockedPanel(void) {
+  if (house.ui.panelDocked && !house.movingPanel && panelVisible()) {
+    house.minimizedTogether = 1;
+    ShowWindow(controls.hwnd, SW_SHOWMINNOACTIVE);
+  }
+}
+
+// Either taskbar button can restore the pair. Clear the flag before
+// ShowWindow sends the other window its own synchronous WM_SIZE.
+static void restoreDockPartner(HWND restored) {
+  if (!house.minimizedTogether || IsIconic(restored))
+    return;
+  house.minimizedTogether = 0;
+  HWND partner = restored == house.hwnd ? controls.hwnd : house.hwnd;
+  if (IsWindowVisible(partner) && IsIconic(partner)) {
+    ShowWindow(partner, SW_SHOWNOACTIVATE);
+    if (GetForegroundWindow() == restored)
+      raiseDeskiesWindow(restored);
+  }
 }
 
 static void togglePanelDock(void) {
